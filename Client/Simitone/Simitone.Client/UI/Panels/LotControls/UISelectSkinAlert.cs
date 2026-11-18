@@ -58,7 +58,7 @@ namespace Simitone.Client.UI.Panels.LotControls
         public UISelectSkinAlert(string caption, VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption)
         {
             Caption = caption;
-            SetHeight(600);
+            SetHeight(110 + UISelectSkinPanel.HEAD_SCENE_H + 140);
             NPanel = new UISelectSkinPanel(vm, baseGUID, simCode, heads, headTex, body, okCaption, cancelCaption);
             NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
             NPanel.OnResult += (res) => { OnResult?.Invoke(res); Close(); };
@@ -96,6 +96,10 @@ namespace Simitone.Client.UI.Panels.LotControls
         public int BodyPositionLast = 0;
         public bool Pet;
         public bool HeadMode;
+        public const int HEAD_SCENE_H = 400;
+        private int SceneH = 500;
+        private float? StepTarget;
+        private UIBigButton PrevButton, NextButton;
         private Outfit HeadModeBody;
 
         public _3DTargetScene Scene;
@@ -155,6 +159,7 @@ namespace Simitone.Client.UI.Panels.LotControls
             HeadMode = true;
             BaseGUID = baseGUID;
             HeadModeBody = body;
+            SceneH = HEAD_SCENE_H;
             InitScene();
             InitializeLot();
             CurrentCode = simCode;
@@ -170,7 +175,7 @@ namespace Simitone.Client.UI.Panels.LotControls
         {
             Camera = new BasicCamera(GameFacade.GraphicsDevice, new Vector3(5, 1, 0), new Vector3(0, 0, 0), new Vector3(0, 1, 0));
             Camera.NearPlane = 0.001f;
-            Scene = new _3DTargetScene(GameFacade.GraphicsDevice, Camera, new Point(1030, 500), (GlobalSettings.Default.AntiAlias > 0)?8:0);
+            Scene = new _3DTargetScene(GameFacade.GraphicsDevice, Camera, new Point(1030, SceneH), (GlobalSettings.Default.AntiAlias > 0)?8:0);
             Scene.Initialize(GameFacade.Scenes);
         }
 
@@ -178,15 +183,29 @@ namespace Simitone.Client.UI.Panels.LotControls
         {
             OKButton = new UIBigButton(true);
             OKButton.Caption = okCaption;
-            OKButton.Position = new Microsoft.Xna.Framework.Vector2((515 + 300)-137, 370);
+            var buttonY = HeadMode ? SceneH + 20 : 370;
+            OKButton.Position = new Microsoft.Xna.Framework.Vector2((515 + 300)-137, buttonY);
             OKButton.OnButtonClick += (btn) => { OnResult?.Invoke(ResultInd); };
             OKButton.Width = 275;
             Add(OKButton);
 
             CancelButton = new UIBigButton(true);
             CancelButton.Caption = cancelCaption;
-            CancelButton.Position = new Microsoft.Xna.Framework.Vector2((515 - 300) - 137, 370);
+            CancelButton.Position = new Microsoft.Xna.Framework.Vector2((515 - 300) - 137, buttonY);
             CancelButton.OnButtonClick += (btn) => { OnResult?.Invoke(-1); };
+
+            if (HeadMode)
+            {
+                //arrows on each side of the carousel
+                PrevButton = new UIBigButton(false) { Caption = "<", Width = 100 };
+                PrevButton.Position = new Microsoft.Xna.Framework.Vector2(10, SceneH / 2 - 50);
+                PrevButton.OnButtonClick += (btn) => Step(-1);
+                Add(PrevButton);
+                NextButton = new UIBigButton(false) { Caption = ">", Width = 100 };
+                NextButton.Position = new Microsoft.Xna.Framework.Vector2(1030 - 110, SceneH / 2 - 50);
+                NextButton.OnButtonClick += (btn) => Step(1);
+                Add(NextButton);
+            }
             CancelButton.Width = 275;
             Add(CancelButton);
         }
@@ -212,8 +231,9 @@ namespace Simitone.Client.UI.Panels.LotControls
 
         public override void Draw(UISpriteBatch batch)
         {
-            base.Draw(batch);
+            //the Sims first, so the buttons stay on top of them
             DrawLocalTexture(batch, Scene.Target, new Vector2(0, 0));
+            base.Draw(batch);
         }
 
         public override void Update(UpdateState state)
@@ -298,6 +318,12 @@ namespace Simitone.Client.UI.Panels.LotControls
             return name;
         }
 
+        /// <summary>Turns the carousel by one Sim.</summary>
+        public void Step(int dir)
+        {
+            StepTarget = (float)Math.Round(StepTarget ?? BodyPosition) + dir; //">" brings the Sim on the right to the middle
+        }
+
         private void UpdateCarousel(UpdateState state)
         {
             var frac = 60f / FSOEnvironment.RefreshRate;
@@ -316,9 +342,11 @@ namespace Simitone.Client.UI.Panels.LotControls
                 }
                 else
                 {
-                    if (pos.Y > 0 && pos.Y < 375)
+                    var onArrow = HeadMode && (pos.X < 120 || pos.X > 1030 - 120);
+                    if (pos.Y > 0 && pos.Y < (HeadMode ? SceneH : 375) && !onArrow)
                     {
                         BodySpeed = ((XLast - state.MouseState.X) / 200f) * frac;
+                        if (BodySpeed != 0) StepTarget = null;
                         moving = 1;
                     }
                     XLast = state.MouseState.X;
@@ -330,6 +358,14 @@ namespace Simitone.Client.UI.Panels.LotControls
             }
 
             BodySpeed = BodySpeed * mult;
+            if (StepTarget != null)
+            {
+                //glide to the next Sim
+                var diff = StepTarget.Value - BodyPosition;
+                if (Math.Abs(diff) < 0.01f) { BodyPosition = StepTarget.Value; BodySpeed = 0; StepTarget = null; }
+                else BodySpeed = diff * 0.2f * frac;
+                moving = 1;
+            }
             if (Math.Abs(BodySpeed) < minSpeed && moving != 1)
             {
                 var targInt = (int)Math.Round(BodyPosition);

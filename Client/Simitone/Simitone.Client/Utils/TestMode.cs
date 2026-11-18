@@ -385,6 +385,10 @@ namespace Simitone.Client.Utils
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
                     break;
+                case "agestep":
+                    AgingController.Current?.NPanel.Step(int.Parse(arg));
+                    Log("agestep " + arg + " -> " + AgingController.Current?.NPanel.ResultInd);
+                    break;
                 case "agechoice":
                     //answer the head choice: index on the carousel, or -1 for the cancel button
                     var ageAlert = AgingController.Current;
