@@ -84,7 +84,8 @@ namespace Simitone.Client.UI.Panels
             new UICategory() { ID = 1, IconName = "live_job.png" },
             new UICategory() { ID = 2, IconName = "live_personality.png" },
             new UICategory() { ID = 3, IconName = "live_relationships.png" },
-            new UICategory() { ID = 4, IconName = "live_inventory.png" }
+            new UICategory() { ID = 4, IconName = "live_inventory.png" },
+            new UICategory() { ID = 5, IconName = "live_age.png" }
         };
 
 
@@ -260,6 +261,8 @@ namespace Simitone.Client.UI.Panels
                             panel = new UIRelationshipSubpanel(Game); break;
                         case 4:
                             panel = new UIInventorySubpanel(Game); break;
+                        case 5:
+                            panel = new UIAgeSubpanel(Game); break;
                     }
                     break;
                 case UIMainPanelMode.BUY:

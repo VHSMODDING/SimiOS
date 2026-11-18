@@ -44,8 +44,10 @@ namespace Simitone.Client.UI.Panels
         {
             var screen = UIScreen.Current;
             float y = 70;
-            foreach (var note in Items)
+            foreach (var note in Items.ToList())
             {
+                //never over the bottom bar: the oldest ones go
+                if (y + note.Height > screen.ScreenHeight - 150 && note != Items[0]) { Close(note); return; }
                 note.TargetY = y;
                 note.X = screen.ScreenWidth - WIDTH - 16;
                 y += note.Height + GAP;

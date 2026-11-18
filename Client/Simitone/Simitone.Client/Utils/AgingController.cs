@@ -250,6 +250,9 @@ namespace Simitone.Client.Utils
 
         public bool Has(short neighborID, string age) => Days.ContainsKey(Key(neighborID, age));
 
+        /// <summary>The day the Sim reached this age, if known (does not record anything).</summary>
+        public int? Peek(short neighborID, string age) => Days.TryGetValue(Key(neighborID, age), out var day) ? day : (int?)null;
+
         /// <summary>The day the Sim reached this age: today if it was never seen at it, or if the
         /// save went back before that date.</summary>
         public int Since(short neighborID, string age, int today)
