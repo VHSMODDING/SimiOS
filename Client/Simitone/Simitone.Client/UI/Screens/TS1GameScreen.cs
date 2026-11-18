@@ -239,6 +239,7 @@ namespace Simitone.Client.UI.Screens
         private static DateTime CitySyncedAt;
         static TS1GameScreen()
         {
+            NpcRegistry.Install();
             CityNet.OnFamilySynced += (text) => { CitySynced = "partie enregistrée chez l'hôte"; CitySyncedAt = DateTime.Now; };
         }
         private static int DebugUpdates;
@@ -488,6 +489,7 @@ namespace Simitone.Client.UI.Screens
             base.Update(state);
             UpdateAutoFastForward();
             UpdateNetStatus();
+            NpcRegistry.Update(this);
             if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
                 vm.Context.Architecture.BuildBuyEnabled = false; //not our house
             //visiting: the player only controls their own Sims, never the household living here

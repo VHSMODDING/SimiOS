@@ -27,6 +27,7 @@ namespace Simitone.Client.Utils
         private static readonly List<VMNetClient> Clients = new List<VMNetClient>();
 
         public static bool Hosting => Server != null;
+        public static bool HasVisitors { get { lock (Clients) return Clients.Count > 0; } }
 
         /// <summary>Lets the other player join the lot being played.</summary>
         private static DateTime LastFailure;

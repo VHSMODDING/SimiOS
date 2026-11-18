@@ -1398,6 +1398,9 @@ namespace FSO.SimAntics
             return CreateObjectInstance(GUID, pos, direction, 0, 0, false);
         }
 
+        /// <summary>Simitone: decides whether a Sim (person object) may be created on this lot.</summary>
+        public static Func<uint, bool> AllowPersonCreation;
+
         public VMMultitileGroup CreateObjectInstance(UInt32 GUID, LotTilePos pos, Direction direction, short MainStackOBJ, short MainParam, bool ghostImage)
         {
             VMMultitileGroup group = new VMMultitileGroup();
@@ -1406,6 +1409,9 @@ namespace FSO.SimAntics
             {
                 return null;
             }
+            //Simitone multiplayer: a Sim already on the other player's lot cannot come here too
+            if (!ghostImage && AllowPersonCreation != null && objDefinition.OBJ.ObjectType == OBJDType.Person && !AllowPersonCreation(GUID))
+                return null;
 
             var catalog = Content.Content.Get().WorldCatalog;
             var item = catalog.GetItemByGUID(GUID);

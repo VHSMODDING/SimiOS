@@ -198,6 +198,15 @@ namespace Simitone.Client.Utils
                     }
                     break;
                 case 3:
+                    if (Environment.GetEnvironmentVariable("SIMITONE_TEST_NPC") != null && screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
+                    {
+                        //NPC registry test: the host's Sims cannot come here, ours can
+                        Log("guest registry: peer has " + CityNet.PeerBusy.Count + " Sims");
+                        foreach (var guid in Environment.GetEnvironmentVariable("SIMITONE_TEST_NPC").Split(','))
+                            RunCommand(screen, "spawnguid " + (guid == "own" ? screen.ActiveFamily.FamilyGUIDs.Last().ToString("X") : guid));
+                        NetStep = 20; NetStart2 = DateTime.Now;
+                        break;
+                    }
                     if (Environment.GetEnvironmentVariable("SIMITONE_TEST_SYNC") == "1" && screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
                     {
                         //household sync test: earn money, save at home, let the host merge it
@@ -527,6 +536,14 @@ namespace Simitone.Client.Utils
                         var gid = Convert.ToUInt32(arg, 16);
                         var gobj = FSO.Content.Content.Get().WorldObjects.Get(gid);
                         Log("guid " + arg + ": " + (gobj == null ? "none" : gobj.OBJ.ChunkLabel + " file=" + gobj.Resource.Name + " semiglobal=" + gobj.Resource.SemiGlobal?.Iff?.Filename));
+                    }
+                    break;
+                case "spawnguid":
+                    {
+                        //create the Sim (or object) with this GUID at the mailbox; logs whether it was allowed
+                        var sgGuid = Convert.ToUInt32(arg, 16);
+                        var sgGroup = vm.Context.CreateObjectInstance(sgGuid, FSO.LotView.Model.LotTilePos.OUT_OF_WORLD, FSO.LotView.Model.Direction.NORTH);
+                        Log("spawnguid " + arg + " -> " + (sgGroup == null ? "refused" : "created " + sgGroup.BaseObject));
                     }
                     break;
                 case "famsetdisk":

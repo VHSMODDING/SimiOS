@@ -44,7 +44,7 @@ namespace Simitone.Client.Utils
         public static event Action OnChanged;
         public static string Status = "";
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10 }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
@@ -264,6 +264,7 @@ namespace Simitone.Client.Utils
             PeerStream = null;
             PeerName = null;
             PeerHouse = -1;
+            PeerBusy = new HashSet<uint>();
             if (wasGuest)
             {
                 Status = "L'hôte a quitté la partie.";
@@ -328,6 +329,12 @@ namespace Simitone.Client.Utils
                         Send(Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
                     });
                     break;
+                case Msg.Busy: //the Sims the other player has (NPC registry)
+                    var busy = new HashSet<uint>();
+                    foreach (var part in text.Split(','))
+                        if (uint.TryParse(part, out var guid)) busy.Add(guid);
+                    PeerBusy = busy;
+                    break;
                 case Msg.FamilySynced: //guest: the host has it
                     Log("household saved by the host: " + text);
                     GameThread.NextUpdate((s) => OnFamilySynced?.Invoke(text));
@@ -371,6 +378,14 @@ namespace Simitone.Client.Utils
             {
                 Log("could not send the household: " + e.Message);
             }
+        }
+
+        /// <summary>Sims on the other player's lot or in their household (they cannot come here).</summary>
+        public static HashSet<uint> PeerBusy { get; private set; } = new HashSet<uint>();
+
+        public static void SendBusy(IEnumerable<uint> guids)
+        {
+            if (Peer != null) Send(Msg.Busy, Encoding.UTF8.GetBytes(string.Join(",", guids)));
         }
 
         /// <summary>Guest: called once the host has saved our household.</summary>
