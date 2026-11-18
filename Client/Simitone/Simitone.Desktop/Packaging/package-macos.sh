@@ -1,0 +1,61 @@
+#!/bin/sh
+# Produce a Finder-launchable, Apple-Silicon Simitone.app after a Release build.
+# Usage (from the repository root):
+#   DOTNET_BIN=/path/to/dotnet DOTNET_RUNTIME_ROOT=/path/to/dotnet-sdk \
+#     Client/Simitone/Simitone.Desktop/Packaging/package-macos.sh
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../../../.." && pwd)
+project="$repo_root/Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj"
+app="$repo_root/Client/Simitone/Simitone.Desktop/bin/Release/net9.0/osx-arm64/Simitone.Desktop.app"
+dotnet_bin=${DOTNET_BIN:-dotnet}
+runtime_root=${DOTNET_RUNTIME_ROOT:-}
+
+if [ -z "$runtime_root" ]; then
+    runtime_root=$(CDPATH= cd -- "$(dirname -- "$dotnet_bin")" && pwd)
+fi
+
+"$dotnet_bin" build "$project" -c Release -r osx-arm64 --no-restore \
+    --no-dependencies -m:1 -nodeReuse:false -p:UseSharedCompilation=false \
+    -p:SimitoneStandalone=true -p:RestoreIgnoreFailedSources=true
+
+macos="$app/Contents/MacOS"
+resources="$app/Contents/Resources"
+test -d "$macos"
+test -x "$runtime_root/dotnet"
+
+# Eto overwrites the executable during every build. Preserve it for debugging,
+# then install our launcher which uses the runtime embedded in this bundle.
+cp "$repo_root/Client/Simitone/Simitone.Desktop/bin/Release/net9.0/osx-arm64/Simitone" "$macos/Simitone.bin"
+chmod 755 "$macos/Simitone.bin"
+cp "$repo_root/Client/Simitone/Simitone.Desktop/Packaging/macos-launcher.sh" "$macos/Simitone"
+chmod 755 "$macos/Simitone"
+
+mkdir -p "$resources/dotnet" "$resources/Content"
+cp -R "$runtime_root/host" "$runtime_root/shared" "$runtime_root/dotnet" "$resources/dotnet/"
+ditto "$macos/Content" "$resources/Content"
+
+# MonoGame DesktopGL exposes SDL's HiDPI flag but does not add it when it
+# creates the macOS window. Patch the bundled framework so the GL drawable is
+# allocated at the Retina backing resolution while the window remains in
+# logical points.
+"$dotnet_bin" run --project "$repo_root/Client/Simitone/Simitone.Desktop/Packaging/MonoGameHiDpiPatcher/MonoGameHiDpiPatcher.csproj" \
+    -- "$macos/MonoGame.Framework.dll"
+mkdir -p "$macos/Monogame/MacOS"
+cp "$macos/MonoGame.Framework.dll" "$macos/Monogame/MacOS/MonoGame.Framework.dll"
+plutil -replace NSHighResolutionCapable -bool YES "$app/Contents/Info.plist"
+
+# MonoGame's macOS native libraries are not copied by the framework pack.
+package_root=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}
+openal="$package_root/monogame.library.openal/1.23.1.10/runtimes/osx/native/libopenal.dylib"
+if [ -f "$openal" ]; then cp "$openal" "$macos/"; fi
+
+# Both the engine and MonoGame use SDL, under different library names.
+if [ -f "$macos/libSDL2-2.0.0.dylib" ]; then
+    ln -sf libSDL2-2.0.0.dylib "$macos/libSDL2.dylib"
+fi
+
+test -x "$macos/Simitone.bin"
+test -f "$resources/Content/OGL/Effects/2DWorldBatch.xnb"
+
+echo "Packaged: $app"

@@ -1,0 +1,592 @@
+using FSO.Client;
+using FSO.SimAntics;
+using FSO.SimAntics.Model;
+using FSO.SimAntics.NetPlay.Model.Commands;
+using FSO.SimAntics.Primitives;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Simitone.Client.UI.Panels;
+using Simitone.Client.UI.Panels.LiveSubpanels;
+using Simitone.Client.UI.Screens;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace Simitone.Client.Utils
+{
+    /// <summary>
+    /// Opt-in automation for development testing, so a test run needs no clicks, keys or window focus.
+    /// Nothing changes unless one of these environment variables is set:
+    ///   SIMITONE_TEST_LOT=5          play this house straight away instead of showing the neighbourhood
+    ///   SIMITONE_TEST_DIALOGS=auto   answer game dialogs automatically (see AnswerDialog)
+    ///   SIMITONE_TEST_SCRIPT=file    run the commands in this file once the lot is ready (see RunCommand)
+    ///   SIMITONE_TEST_OUT=dir        where "shot" saves screenshots (default: the working directory)
+    /// Dialogs, SimAntics exceptions, the game hour and script steps are logged to the console as "TEST ..." lines.
+    /// (To keep the window from taking focus on macOS, also set SDL_MAC_BACKGROUND_APP=1.)
+    /// </summary>
+    public static class TestMode
+    {
+        public static readonly bool Enabled;
+        public static bool AutoDialogs;
+        public static bool Quitting; //"quit": exit without the lot's save prompt
+
+        private static int Lot;
+        private static Queue<string> Script = new Queue<string>();
+        private static string OutDir;
+
+        private static string NextText = "";
+        private static byte NextAnswer = 0;
+        private static Func<TS1GameScreen, bool> Waiting;
+        private static string PendingShot;
+        private static int LastHour = -1;
+
+        static TestMode()
+        {
+            int.TryParse(Environment.GetEnvironmentVariable("SIMITONE_TEST_LOT"), out Lot);
+            AutoDialogs = Environment.GetEnvironmentVariable("SIMITONE_TEST_DIALOGS") == "auto";
+            var script = Environment.GetEnvironmentVariable("SIMITONE_TEST_SCRIPT");
+            OutDir = Environment.GetEnvironmentVariable("SIMITONE_TEST_OUT") ?? Directory.GetCurrentDirectory();
+
+            if (script != null)
+            {
+                foreach (var line in File.ReadAllLines(script))
+                {
+                    var cmd = line.Trim();
+                    if (cmd != "" && !cmd.StartsWith("#")) Script.Enqueue(cmd);
+                }
+                //a script can start with "lot 5" to choose its house
+                if (Script.Count > 0 && Script.Peek().StartsWith("lot ")) int.TryParse(Script.Dequeue().Substring(4), out Lot);
+            }
+            Enabled = Lot > 0 || AutoDialogs || script != null;
+        }
+
+        public static void Log(string message)
+        {
+            Console.WriteLine("TEST " + message);
+            if (Enabled && OutDir != null)
+            {
+                File.AppendAllText(Path.Combine(OutDir, "simitone-test.log"), "TEST " + message + Environment.NewLine);
+            }
+        }
+
+        /// <summary>
+        /// The house to play instead of showing the neighbourhood, once per run.
+        /// </summary>
+        public static bool TakeLot(out short house)
+        {
+            house = (short)Lot;
+            if (Lot <= 0) return false;
+            Lot = 0;
+            Log("playing house " + house + " (" + (long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds + " ms after the game started)");
+            return true;
+        }
+
+        /// <summary>
+        /// Logs a dialog from the VM. Returns true when test mode answered it, so the UI should not show it.
+        /// </summary>
+        public static bool HandleDialog(VM vm, VMDialogInfo info)
+        {
+            if (!Enabled) return false;
+            var type = (info.Operand == null) ? VMDialogType.Message : info.Operand.Type;
+            var message = (info.Message ?? "").Replace("\r", "").Replace("\n", " ");
+            Log("dialog " + type + " \"" + info.Title + "\": " + message);
+            if (!AutoDialogs) return false;
+            if (info.Block) AnswerDialog(vm, info, type);
+            return true;
+        }
+
+        /// <summary>
+        /// Answers a blocking dialog: the button chosen with "answer" (default the first), the text from "text"
+        /// for text entry, the first option for pet and clothes choices, and cancel for map and phone dialogs.
+        /// </summary>
+        private static void AnswerDialog(VM vm, VMDialogInfo info, VMDialogType type)
+        {
+            byte code = NextAnswer;
+            string text = "";
+            switch (type)
+            {
+                case VMDialogType.TextEntry:
+                    code = 0;
+                    text = NextText;
+                    NextText = "";
+                    break;
+                case VMDialogType.TS1PetChoice:
+                case VMDialogType.TS1Clothes:
+                    code = 1;
+                    text = "0";
+                    break;
+                case VMDialogType.NumericEntry:
+                case VMDialogType.TS1Vacation:
+                case VMDialogType.TS1Neighborhood:
+                case VMDialogType.TS1StudioTown:
+                case VMDialogType.TS1Magictown:
+                case VMDialogType.TS1PhoneBook:
+                    code = 0;
+                    break;
+            }
+            Log("answered " + code + ((text == "") ? "" : " \"" + text + "\""));
+            vm.SendCommand(new VMNetDialogResponseCmd
+            {
+                ActorUID = info.Caller?.PersistID ?? 0,
+                ResponseCode = code,
+                ResponseText = text
+            });
+        }
+
+        /// <summary>
+        /// Called every frame by the game screen: logs the game hour and runs the script.
+        /// </summary>
+        /// <summary>
+        /// SIMITONE_TEST_MENU=1: show the start menu even in test mode, screenshot it ("menu"),
+        /// open the settings ("settings"), screenshot again, then quit.
+        /// </summary>
+        public static readonly bool MenuTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_MENU") == "1";
+        private static int MenuFrames;
+        private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
+
+        private static void UpdateMenuTest(TS1GameScreen screen)
+        {
+            MenuFrames++;
+            if (MenuFrames == 300) PendingShot = Path.Combine(OutDir, "menu.png");
+            if (MenuFrames == 310) Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity();
+            if (MenuFrames == 360) PendingShot = Path.Combine(OutDir, "menu2.png");
+            if (MenuFrames == 370) { MenuDialog = new Simitone.Client.UI.Panels.UISettingsDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
+            if (MenuFrames == 470) PendingShot = Path.Combine(OutDir, "settings.png");
+            if (MenuFrames == 480) { MenuDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
+            if (MenuFrames == 520) Simitone.Client.UI.Panels.UIMainMenu.Current?.Play();
+            if (MenuFrames == 700) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
+            if (MenuFrames == 710) screen.TS1NeighPanel?.SelectHouse(5);
+            if (MenuFrames == 800) PendingShot = Path.Combine(OutDir, "house.png");
+            if (MenuFrames == 830) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+        }
+
+        public static void Update(TS1GameScreen screen)
+        {
+            if (MenuTest) { UpdateMenuTest(screen); return; }
+            var vm = screen.vm;
+            if (!Enabled || vm == null || !vm.Ready) return;
+
+            var clock = vm.Context.Clock;
+            if (clock.Hours != LastHour)
+            {
+                LastHour = clock.Hours;
+                Log("time " + clock.Hours + ":" + clock.Minutes.ToString("00") + " speed " + vm.SpeedMultiplier);
+            }
+
+            while (PendingShot == null)
+            {
+                if (Waiting != null)
+                {
+                    if (!Waiting(screen)) return;
+                    Waiting = null;
+                }
+                if (Script.Count == 0) return;
+                var cmd = Script.Dequeue();
+                Log("> " + cmd);
+                try
+                {
+                    RunCommand(screen, cmd);
+                }
+                catch (Exception e)
+                {
+                    Log("command failed: " + e.Message);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Script commands, one per line (# starts a comment):
+        ///   lot 5                      (first line only) the house to play, like SIMITONE_TEST_LOT
+        ///   speed 0-3                  pause, normal, fast, ultra
+        ///   wait 5                     wait 5 seconds of real time
+        ///   ticks 300                  wait 300 VM ticks
+        ///   until 14:30                wait for that time of day in the game
+        ///   select Bella               control this Sim (name prefix)
+        ///   interact Mailbox | Get Mail   make the controlled Sim use an object (both are name matches)
+        ///   dialogs auto|manual        answer dialogs automatically or show them
+        ///   answer 1                   button for later automatic answers (0 yes/ok, 1 no, 2 cancel)
+        ///   text Biscuit               text for the next text entry dialog
+        ///   shot name                  save a screenshot as name.png
+        ///   sims                       log the Sims on the lot and what each is doing
+        ///   log message                write a line to the log
+        ///   mode buy                   switch to live, buy, build or options mode
+        ///   category 1                 open that category of the current mode
+        ///   subcategory 1 1            open a Build catalog subcategory (category, then its index)
+        ///   search lamp                type this into the catalog search
+        ///   time category 1            run a step and log how long it took
+        ///   namecheck                  compare every catalog item's saved name with the name from loading its object
+        ///   scanreport                 log how the startup object scan went (catalog index use) and a fingerprint of its result
+        ///   catcount                   log how many catalog items each category has
+        ///   frames 30                  log how long the next 30 frames take (slowest and average)
+        ///   quit                       exit without saving
+        /// </summary>
+        private static void RunCommand(TS1GameScreen screen, string cmd)
+        {
+            var vm = screen.vm;
+            var space = cmd.IndexOf(' ');
+            var name = (space == -1) ? cmd : cmd.Substring(0, space);
+            var arg = (space == -1) ? "" : cmd.Substring(space + 1).Trim();
+
+            switch (name)
+            {
+                case "sprites":
+                    var pianoItems = new List<FSO.LotView.Utils.DGRPRendererItem>();
+                    foreach (var entity in vm.Entities.Where(x => x.Object?.Resource.Name?.ToLowerInvariant().Contains(string.IsNullOrEmpty(arg) ? "piano" : arg.ToLowerInvariant()) == true))
+                    {
+                        if (!(entity.WorldUI is FSO.LotView.Components.ObjectComponent component)) continue;
+                        component.ValidateSprite(vm.Context.World.State);
+                        var renderer = typeof(FSO.LotView.Components.ObjectComponent).GetField("dgrp",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(component);
+                        pianoItems.AddRange((List<FSO.LotView.Utils.DGRPRendererItem>)renderer.GetType().GetField("Items",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(renderer));
+                    }
+                    if (pianoItems.Count > 0)
+                    {
+                        var bounds = pianoItems.Select(x => x.Sprite.AbsoluteDestRect).Aggregate(Rectangle.Union);
+                        var pixels = new Color[bounds.Width * bounds.Height];
+                        foreach (var item in pianoItems)
+                        {
+                            Log("piano part rect=" + item.Sprite.AbsoluteDestRect + " offset=" + item.DGRPSprite.SpriteOffset
+                                + " objectOffset=" + item.DGRPSprite.ObjectOffset + " world=" + item.Sprite.AbsoluteWorldPosition
+                                + " id=" + item.DGRPSprite.SpriteID + ":" + item.DGRPSprite.SpriteFrameIndex);
+                            var texture = item.Sprite.Pixel;
+                            var sourcePixels = new Color[texture.Width * texture.Height];
+                            texture.GetData(sourcePixels);
+                            var rect = item.Sprite.AbsoluteDestRect;
+                            for (var py = 0; py < rect.Height; py++)
+                            for (var px = 0; px < rect.Width; px++)
+                            {
+                                var sx = item.Sprite.FlipHorizontally ? rect.Width - 1 - px : px;
+                                var color = sourcePixels[py * texture.Width + sx];
+                                if (color.A != 0) pixels[(py + rect.Y - bounds.Y) * bounds.Width + px + rect.X - bounds.X] = color;
+                            }
+                        }
+                        using (var texture = new Texture2D(vm.Context.World.State.Device, bounds.Width, bounds.Height))
+                        using (var output = File.Create(Path.Combine(OutDir, (string.IsNullOrEmpty(arg) ? "piano" : arg) + "-without-depth.png")))
+                        {
+                            texture.SetData(pixels);
+                            texture.SaveAsPng(output, bounds.Width, bounds.Height);
+                        }
+                    }
+                    var shaderFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var shaders = (Array)typeof(Effect).GetField("_shaders", shaderFlags)
+                        .GetValue(FSO.LotView.WorldContent._2DWorldBatchEffect);
+                    for (var shaderIndex = 0; shaderIndex < shaders.Length; shaderIndex++)
+                    {
+                        var shader = shaders.GetValue(shaderIndex);
+                        var source = shader.GetType().GetField("_glslCode", shaderFlags)?.GetValue(shader) as string;
+                        if (source != null) File.WriteAllText(Path.Combine(OutDir, "world-shader-" + shaderIndex + ".glsl"), source);
+                    }
+                    // Export CPU-decoded pixels without world shaders, lighting,
+                    // scaling or depth testing to separate asset and GPU defects.
+                    var exported = 0;
+                    var resources = vm.Entities.Where(x => x.Object != null)
+                        .Select(x => x.Object.Resource).Distinct();
+                    foreach (var resource in resources)
+                    {
+                        var frames = resource.List<FSO.Files.Formats.IFF.Chunks.SPR2>()?
+                            .SelectMany(x => x.Frames).Where(x => x.Width > 60 && x.Height > 60);
+                        if (frames == null) continue;
+                        var frame = frames.OrderByDescending(x => x.Width * x.Height).FirstOrDefault();
+                        if (frame == null) continue;
+                        frame.DecodeIfRequired(false);
+                        if (frame.PixelData == null) continue;
+                        var filename = Path.Combine(OutDir, "sprite-" + exported + ".png");
+                        using (var texture = new Texture2D(vm.Context.World.State.Device, frame.Width, frame.Height))
+                        using (var output = File.Create(filename))
+                        {
+                            texture.SetData(frame.PixelData);
+                            texture.SaveAsPng(output, frame.Width, frame.Height);
+                        }
+                        Log("sprite " + filename + " resource=" + resource.Name);
+                        if (++exported >= 20) break;
+                    }
+                    break;
+                case "zoom":
+                    screen.ZoomLevel = int.Parse(arg);
+                    break;
+                case "targetzoom":
+                    screen.LotControl.TargetZoom = float.Parse(arg, CultureInfo.InvariantCulture);
+                    break;
+                case "rotate":
+                    screen.Rotation = int.Parse(arg);
+                    break;
+                case "weatherinfo":
+                    var wClock = vm.Context.Clock;
+                    var wData = vm.Context.Blueprint?.Weather?.WeatherData ?? -1;
+                    Log("weather date " + wClock.DayOfMonth + "/" + wClock.Month + "/" + wClock.Year + " " + wClock.Hours + "h house " + vm.GetGlobalValue(10)
+                        + " data 0x" + wData.ToString("X4") + " manual " + ((wData >> 8) & 1) + " type " + ((wData >> 9) & 3) + " thunder " + ((wData >> 11) & 1) + " intensity " + (wData & 0xFF));
+                    break;
+                case "weatherstats":
+                    //weather over a simulated year on this lot (clock restored afterwards)
+                    var sClock = vm.Context.Clock;
+                    int oMonth = sClock.Month, oDay = sClock.DayOfMonth, oHour = sClock.Hours;
+                    for (int m = 1; m <= 12; m++)
+                    {
+                        int clear = 0, rain = 0, storm = 0, snow = 0;
+                        for (int d = 1; d <= 28; d++)
+                            for (int h = 0; h < 24; h += 6)
+                            {
+                                sClock.Month = m; sClock.DayOfMonth = d; sClock.Hours = h;
+                                var c = WeatherSettings.Code(GlobalSettings.Default, vm);
+                                if ((c & 0xFF) == 0) clear++;
+                                else if (((c >> 9) & 3) == 1) snow++;
+                                else if (((c >> 11) & 1) == 1) storm++;
+                                else rain++;
+                            }
+                        Log("weather month " + m + ": clear " + clear + " rain " + rain + " storm " + storm + " snow " + snow);
+                    }
+                    sClock.Month = oMonth; sClock.DayOfMonth = oDay; sClock.Hours = oHour;
+                    break;
+                case "lifespan":
+                    //old age after arg days (0: now), for this run only
+                    AgingController.LifespanOverride = int.Parse(arg);
+                    screen.Aging?.ForceCheck();
+                    break;
+                case "floorstats":
+                    //log the two most common ground floor patterns of every row and column
+                    var fArch = vm.Context.Architecture;
+                    var fFloors = fArch.Floors[0];
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        for (int line = 0; line < (axis == 0 ? fArch.Height : fArch.Width); line++)
+                        {
+                            var fCounts = new Dictionary<ushort, int>();
+                            var fLen = axis == 0 ? fArch.Width : fArch.Height;
+                            for (int i = 0; i < fLen; i++)
+                            {
+                                var p = (axis == 0 ? fFloors[line * fArch.Width + i] : fFloors[i * fArch.Width + line]).Pattern;
+                                fCounts.TryGetValue(p, out var fc);
+                                fCounts[p] = fc + 1;
+                            }
+                            Log((axis == 0 ? "row " : "col ") + line + ": " + string.Join(", ",
+                                fCounts.OrderByDescending(x => x.Value).Take(3).Select(x => x.Key + "x" + x.Value)));
+                        }
+                    }
+                    foreach (var portal in vm.Entities.Where(x => x.Object?.Resource.Name?.ToLowerInvariant().Contains("carportal") == true))
+                        Log("carportal " + portal.Object.OBJ.GUID.ToString("X8") + " at " + portal.Position + " dir " + portal.Direction);
+                    break;
+                case "spawn":
+                    //create the object whose catalog name contains arg next to the first sim, and center on it
+                    var spawnCatalog = FSO.Content.Content.Get().WorldObjects.Entries.Values;
+                    var spawnRef = spawnCatalog.FirstOrDefault(x => x.Name?.IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0);
+                    var anchor = vm.Context.ObjectQueries.Avatars.FirstOrDefault();
+                    if (spawnRef == null || anchor == null) { Log("spawn: nothing matching " + arg); break; }
+                    var spawnPos = anchor.Position;
+                    spawnPos.x += 16;
+                    var spawned = vm.Context.CreateObjectInstance((uint)spawnRef.ID, spawnPos, FSO.LotView.Model.Direction.SOUTH, false);
+                    var spawnedEnt = spawned?.BaseObject;
+                    Log("spawn " + spawnRef.Name + " (" + spawnRef.FileName + ") -> " + (spawnedEnt == null ? "failed" : spawnedEnt.ToString()));
+                    if (spawnedEnt is VMAvatar spawnedAvatar)
+                    {
+                        Log("spawned avatar body=" + spawnedAvatar.BodyOutfit + " head=" + spawnedAvatar.HeadOutfit);
+                    }
+                    if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
+                    break;
+                case "center":
+                    //center the camera on the first object whose resource name contains arg
+                    var centerTarget = vm.Entities.FirstOrDefault(x => x.Object?.Resource.Name?.ToLowerInvariant().Contains(arg.ToLowerInvariant()) == true);
+                    if (centerTarget?.WorldUI != null) vm.Context.World.CenterTo(centerTarget.WorldUI);
+                    else Log("center: no object matching " + arg);
+                    break;
+                case "walls":
+                    screen.LotControl.WallsMode = int.Parse(arg);
+                    break;
+                case "speed":
+                    screen.ChangeSpeedTo(int.Parse(arg));
+                    break;
+                case "wait":
+                    var end = DateTime.Now.AddSeconds(double.Parse(arg, CultureInfo.InvariantCulture));
+                    Waiting = (s) => DateTime.Now >= end;
+                    break;
+                case "ticks":
+                    var endTick = vm.Scheduler.CurrentTickID + uint.Parse(arg);
+                    Waiting = (s) => s.vm.Scheduler.CurrentTickID >= endTick;
+                    break;
+                case "until":
+                    var parts = arg.Split(':');
+                    var target = int.Parse(parts[0]) * 60 + int.Parse(parts[1]);
+                    var last = TimeOfDay(vm);
+                    Waiting = (s) =>
+                    {
+                        //the clock can skip minutes at high speed, so wait until it passes the target
+                        var now = TimeOfDay(s.vm);
+                        var passed = (last <= now) ? (last < target && target <= now) : (last < target || target <= now);
+                        last = now;
+                        return passed;
+                    };
+                    break;
+                case "select":
+                    var sim = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Name.StartsWith(arg, StringComparison.OrdinalIgnoreCase));
+                    if (sim == null) throw new Exception("no Sim called " + arg);
+                    vm.SendCommand(new VMNetChangeControlCmd() { TargetID = sim.ObjectID });
+                    //the change happens on a later tick; wait for it so the next command acts as this Sim
+                    Waiting = (s) => s.SelectedAvatar == sim;
+                    break;
+                case "interact":
+                    Interact(screen, arg);
+                    break;
+                case "dialogs":
+                    AutoDialogs = arg == "auto";
+                    break;
+                case "answer":
+                    NextAnswer = byte.Parse(arg);
+                    break;
+                case "text":
+                    NextText = arg;
+                    break;
+                case "shot":
+                    PendingShot = Path.Combine(OutDir, arg + ".png");
+                    break;
+                case "log":
+                    Log(arg);
+                    break;
+                case "sims":
+                    Log("sims on lot: " + string.Join(", ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
+                        .Select(x => x.Name + " (" + (x.Thread.ActiveAction?.Name ?? "idle") + ")")));
+                    break;
+                case "mode":
+                    screen.Frontend.SwitchMode((UIMainPanelMode)Enum.Parse(typeof(UIMainPanelMode), arg, true));
+                    break;
+                case "category":
+                    screen.Frontend.MainPanel.Switcher_OnCategorySelect(int.Parse(arg));
+                    break;
+                case "subcategory":
+                    var browse = screen.Frontend.MainPanel.SubPanel as UIBuyBrowsePanel;
+                    if (browse == null) throw new Exception("no catalog open");
+                    var sub = arg.Split(' ');
+                    browse.InitSubcategory(UIBuyBrowsePanel.BuildCategories[int.Parse(sub[0])][int.Parse(sub[1])]);
+                    break;
+                case "search":
+                    var catalog = screen.Frontend.MainPanel.SubPanel as UIBuyBrowsePanel;
+                    if (catalog == null) throw new Exception("no catalog open");
+                    catalog.ApplyNameFilter(arg);
+                    break;
+                case "time":
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    RunCommand(screen, arg);
+                    Log("took " + watch.Elapsed.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture) + " ms: " + arg);
+                    break;
+                case "frames":
+                    //log how long the next N frames take (the slowest and the average), e.g. right after a search
+                    var count = int.Parse(arg);
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var times = new List<double>();
+                    var lastFrame = 0.0;
+                    Waiting = (s) =>
+                    {
+                        var now = clock.Elapsed.TotalMilliseconds;
+                        times.Add(now - lastFrame);
+                        lastFrame = now;
+                        if (times.Count < count) return false;
+                        Log("frames: slowest " + times.Max().ToString("0.0", CultureInfo.InvariantCulture) + " ms, average "
+                            + times.Average().ToString("0.0", CultureInfo.InvariantCulture) + " ms over " + count);
+                        return true;
+                    };
+                    break;
+                case "catcount":
+                    //how many catalog items each category has (custom content shows up here)
+                    var cat = FSO.Content.Content.Get().WorldCatalog;
+                    Log("catalog: " + string.Join(", ", Enumerable.Range(0, 30).Select(c => c + "=" + cat.GetItemsByCategory((sbyte)c).Count).Where(x => !x.EndsWith("=0"))));
+                    break;
+                case "scanreport":
+                    //how the object scan at startup went, and a fingerprint of what it found (to compare runs)
+                    var scanned = FSO.Content.Content.Get().WorldObjects as FSO.Content.TS1.TS1ObjectProvider;
+                    Log("scan: " + FSO.Content.TS1.TS1ObjectProvider.LastScanReport + " | fingerprint " + scanned?.ScanFingerprint());
+                    break;
+                case "namecheck":
+                    //compares every catalog item's name from the scan (the catalog index) with the name the old way gave:
+                    //loading the whole object and asking its resources
+                    var wc = FSO.Content.Content.Get().WorldCatalog;
+                    var wo = FSO.Content.Content.Get().WorldObjects;
+                    int total = 0, same = 0, noName = 0; var odd = new List<string>();
+                    for (sbyte c = 0; c < 30; c++)
+                    {
+                        foreach (var item in wc.GetItemsByCategory(c))
+                        {
+                            total++;
+                            string oldName = null;
+                            var go = wo.Get(item.GUID);
+                            if (go != null) oldName = go.Resource.Get<FSO.Files.Formats.IFF.Chunks.CTSS>(go.OBJ.CatalogStringsID)?.GetString(0);
+                            var newName = string.IsNullOrEmpty(item.CatalogName) ? null : item.CatalogName;
+                            if (string.IsNullOrEmpty(oldName)) oldName = null;
+                            if (oldName == null) noName++;
+                            if (oldName == newName) same++;
+                            else if (odd.Count < 8) odd.Add(item.GUID.ToString("x8") + " old '" + oldName + "' new '" + newName + "'");
+                        }
+                    }
+                    Log("names: " + total + " catalog items, " + same + " the same (" + noName + " have no name), " + (total - same) + " differ" + (odd.Count > 0 ? ": " + string.Join("; ", odd) : ""));
+                    break;
+                case "type":
+                    screen.Frontend.MainPanel.SetSearchText(arg); //typing into the catalog search box (no text clears it)
+                    break;
+                case "focus":
+                    screen.Frontend.MainPanel.TestFocus = arg != "off"; //draw the search box as focused
+                    break;
+                case "quit":
+                    Quitting = true;
+                    GameFacade.Game.Exit();
+                    break;
+                default:
+                    throw new Exception("unknown command");
+            }
+        }
+
+        private static int TimeOfDay(VM vm)
+        {
+            return vm.Context.Clock.Hours * 60 + vm.Context.Clock.Minutes;
+        }
+
+        private static void Interact(TS1GameScreen screen, string arg)
+        {
+            var vm = screen.vm;
+            var split = arg.Split('|');
+            if (split.Length != 2) throw new Exception("expected: interact object | interaction");
+            var objName = split[0].Trim();
+            var actionName = split[1].Trim();
+
+            var caller = screen.SelectedAvatar;
+            if (caller == null) throw new Exception("no Sim is selected");
+            foreach (var obj in vm.Entities.Where(x => x.ToString().IndexOf(objName, StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                var action = obj.GetPieMenu(vm, caller, false, true)
+                    .FirstOrDefault(x => x.Name.IndexOf(actionName, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (action == null) continue;
+                Log("queueing \"" + action.Name + "\" on " + obj + " for " + caller.Name);
+                vm.SendCommand(new VMNetInteractionCmd
+                {
+                    Interaction = action.ID,
+                    ActorUID = caller.PersistID,
+                    CalleeID = obj.ObjectID,
+                    Param0 = action.Param0,
+                    Global = action.Global
+                });
+                return;
+            }
+            throw new Exception("no " + objName + " offers " + actionName);
+        }
+
+        /// <summary>
+        /// Called after each frame is drawn: saves the screenshot requested by "shot".
+        /// </summary>
+        public static void AfterDraw(GraphicsDevice gd)
+        {
+            if (PendingShot == null) return;
+            var w = gd.PresentationParameters.BackBufferWidth;
+            var h = gd.PresentationParameters.BackBufferHeight;
+            var data = new Color[w * h];
+            gd.GetBackBufferData(data);
+            for (int i = 0; i < data.Length; i++) data[i].A = 255;
+            using (var tex = new Texture2D(gd, w, h))
+            using (var file = File.Create(PendingShot))
+            {
+                tex.SetData(data);
+                tex.SaveAsPng(file, w, h);
+            }
+            Log("saved " + PendingShot);
+            PendingShot = null;
+        }
+    }
+}
