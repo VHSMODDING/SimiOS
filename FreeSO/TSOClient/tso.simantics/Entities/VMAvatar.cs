@@ -229,6 +229,12 @@ namespace FSO.SimAntics
             PlatformState = state; //todo: ts1 switch
             AvatarState = (VMIAvatarState)state;
             BodyStrings = Object.Resource.Get<STR>(Object.OBJ.BodyStringID);
+            if (BodyStrings != null)
+            {
+                //appearance data: read the English entries (translations can be wrong), names stay translated
+                BodyStrings.DataOnly = true;
+                BodyStrings.TextIndices = new int[] { 11 };
+            }
 
             SetAvatarType(BodyStrings);
             SkinTone = AppearanceType.Light;

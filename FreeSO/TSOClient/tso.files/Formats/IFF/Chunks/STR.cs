@@ -97,8 +97,21 @@ namespace FSO.Files.Formats.IFF.Chunks
         /// <param name="index">Index of string.</param>
         /// <returns>A string at specific index, null if not found.</returns>
         /// 
+        /// <summary>
+        /// Simitone: this table holds data, not text (a Sim's body strings: meshes, textures,
+        /// gender). Translated tables can be wrong (French: placeholder female bodies), so the
+        /// English entry wins, except for the entries listed in TextIndices (names).
+        /// </summary>
+        public bool DataOnly;
+        public int[] TextIndices;
+
         public string GetString(int index)
         {
+            if (DataOnly && (TextIndices == null || System.Array.IndexOf(TextIndices, index) < 0))
+            {
+                var english = GetString(index, STRLangCode.EnglishUS);
+                if (!string.IsNullOrEmpty(english)) return english;
+            }
             return GetString(index, STRLangCode.Default);
         }
         public string GetString(int index, STRLangCode language)

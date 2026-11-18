@@ -750,6 +750,14 @@ namespace Simitone.Client.Utils
                     Log("agechoice " + arg + " of " + ageAlert.NPanel.ActiveBodies.Count + ": " + string.Join(" ", ageAlert.NPanel.ActiveBodies));
                     ageAlert.NPanel.Answer(short.Parse(arg));
                     break;
+                case "bodystr":
+                    foreach (var bsSim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Where(x => x.Name.IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        var bs = Simitone.Client.Utils.AgeChange.BodyStrings(bsSim);
+                        for (int bi = 0; bs != null && bi < 15; bi++)
+                            Log("bodystr " + bsSim.Name + " [" + bi + "] fr=" + bs.GetString(bi) + " | en=" + bs.GetString(bi, FSO.Files.Formats.IFF.Chunks.STRLangCode.EnglishUS));
+                    }
+                    break;
                 case "ages":
                     {
                         var headCol = FSO.Content.Content.Get().BCFGlobal.CollectionsByName["c"];
@@ -761,7 +769,10 @@ namespace Simitone.Client.Utils
                     foreach (var ageSim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
                         Log("age " + ageSim.Name + " age=" + ageSim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.PersonsAge)
                             + " child=" + ageSim.IsChild + " head=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(2)
-                            + " body=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(1));
+                            + " body=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(1)
+                            + " gender=" + ageSim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.Gender) + " guid=" + ageSim.Object.OBJ.GUID.ToString("X8")
+                            + " file=" + ageSim.Object.Resource.Name + " type=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(0)
+                            + " names=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(11) + " g12=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(12));
                     break;
                 case "traffic":
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer
