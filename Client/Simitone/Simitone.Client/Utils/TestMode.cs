@@ -385,6 +385,13 @@ namespace Simitone.Client.Utils
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
                     break;
+                case "worldclock":
+                    //"worldclock" logs the neighbourhood and lot times; "worldclock save" saves the lot time
+                    if (arg == "save") Simitone.Client.Utils.WorldClock.Save(vm);
+                    var worldLotClock = vm.Context.Clock;
+                    Log("worldclock saved=" + (Simitone.Client.Utils.WorldClock.Read()?.ToString() ?? "none")
+                        + " lot=" + worldLotClock.DayOfMonth + "/" + worldLotClock.Month + "/" + worldLotClock.Year + " " + worldLotClock.Hours + ":" + worldLotClock.Minutes);
+                    break;
                 case "nbinfo":
                     //neighbourhood picture size and house positions for each neighbourhood view
                     for (ushort nbMode = 1; nbMode <= 8; nbMode++)

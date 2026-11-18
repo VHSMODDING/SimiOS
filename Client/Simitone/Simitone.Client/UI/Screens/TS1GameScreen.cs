@@ -799,7 +799,8 @@ namespace Simitone.Client.UI.Screens
                     }
                 };
 
-                if (Downtown)
+                //with the neighbourhood clock, downtown is simply at the neighbourhood's time
+                if (Downtown && !WorldClock.Exists)
                 {
                     var ngbh = Content.Get().Neighborhood;
                     var crossData = ngbh.GameState;
@@ -820,6 +821,8 @@ namespace Simitone.Client.UI.Screens
 
                 var server = (VMServerDriver)Driver;
                 server.ConnectClient(myClient);
+                //one continuous time on every lot
+                WorldClock.Apply(vm);
                 LoadSurrounding(short.Parse(lotName.Substring(lotName.Length - 6, 2)));
                 var gameSettings = GlobalSettings.Default;
                 Traffic = new TrafficController(vm)
@@ -1108,6 +1111,7 @@ namespace Simitone.Client.UI.Screens
 
             Content.Get().Neighborhood.SaveHouse(vm.GetGlobalValue(10), iff);
             Content.Get().Neighborhood.SaveNeighbourhood(true);
+            WorldClock.Save(vm);
 
             // Write weather sidecar alongside the save
             var weatherData = vm.Context.Blueprint?.Weather?.WeatherData ?? (short)(1 << 8);
