@@ -49,7 +49,7 @@ namespace Simitone.Client.UI.Panels
         public bool MouseIsOn;
         public I3DRotate Rotate { get { return World.State.Cameras.Camera3D; } }
 
-        private UIPieMenu PieMenu;
+        public UIPieMenu PieMenu;
 
         private bool ShowTooltip;
         private bool TipIsError;
@@ -431,6 +431,7 @@ namespace Simitone.Client.UI.Panels
             }
             else if (type == UIMouseEventType.MouseDown)
             {
+                if (TestMode.Enabled) TestMode.Log("lot mouse down at " + state.MouseState.Position + " live=" + LiveMode);
                 if (!FSOEnvironment.SoftwareKeyboard)
                 {
                     if (!LiveMode)
@@ -485,8 +486,22 @@ namespace Simitone.Client.UI.Panels
                 CustomControl.Modifiers &= ~mod;
         }
 
+        /// <summary>
+        /// Mouse position (framebuffer pixels) -> position in the world's image. At the near zoom
+        /// (pixel-doubled) the world is drawn magnified around the middle of the backbuffer.
+        /// </summary>
+        public Point ToWorldPixels(Point mouse)
+        {
+            var scale = World?.BackbufferScale ?? 1f;
+            if (scale == 1f) return mouse;
+            var size = FSO.Common.Utils.PPXDepthEngine.GetWidthHeight();
+            var mid = new Vector2(size.X / 2f, size.Y / 2f);
+            return ((mouse.ToVector2() - mid) / scale + mid).ToPoint();
+        }
+
         public void ShowPieMenu(Point pt, UpdateState state)
         {
+            if (TestMode.Enabled) TestMode.Log("showpie at " + pt + " live=" + LiveMode + " active=" + ActiveEntity + " hover=" + World.GetObjectIDAtScreenPos(pt.X, pt.Y, GameFacade.GraphicsDevice));
             if (!LiveMode)
             {
                 /*
@@ -562,6 +577,7 @@ namespace Simitone.Client.UI.Panels
                         {
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
                             VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
+                            if (TestMode.Enabled) TestMode.Log("pie for " + obj + " by " + ActiveEntity + ": " + menu.Count + " entries");
                             if (menu.Count != 0)
                             {
                                 HITVM.Get().PlaySoundEvent(UISounds.PieMenuAppear);
@@ -606,6 +622,7 @@ namespace Simitone.Client.UI.Panels
         {
             if (PieMenu != null)
             {
+                if (TestMode.Enabled) TestMode.Log("pie closed: " + Environment.StackTrace.Split('\n').Skip(2).Take(3).Aggregate((x, y) => x.Trim() + " < " + y.Trim()));
                 PieMenu.RemoveSimScene();
                 Queue.PieMenuClickPos = PieMenu.Position;
                 this.Remove(PieMenu);
@@ -627,8 +644,9 @@ namespace Simitone.Client.UI.Panels
                 {
                     OldMX = state.MouseState.X;
                     OldMY = state.MouseState.Y;
-                    var newHover = World.GetObjectIDAtScreenPos(state.MouseState.X,
-                        state.MouseState.Y,
+                    var hoverAt = ToWorldPixels(state.MouseState.Position);
+                    var newHover = World.GetObjectIDAtScreenPos(hoverAt.X,
+                        hoverAt.Y,
                         GameFacade.GraphicsDevice);
 
                     if (ObjectHover != newHover)

@@ -39,6 +39,9 @@ namespace FSO.Common.Rendering.Framework
             TextCharacters.Add(e.Character);
         }
 
+        /// <summary>Test mode: replaces the real mouse (framebuffer pixels) while set.</summary>
+        public static MouseState? TestMouse;
+
         private static MouseState ScaleMouseToFramebuffer(MouseState mouse)
         {
             var scale = FSOEnvironment.InputScaleFactor;
@@ -117,7 +120,13 @@ namespace FSO.Common.Rendering.Framework
             else
             {
                 //single mouse state
-                if (hasFocus)
+                if (TestMouse != null)
+                {
+                    //test mode: a simulated mouse, in framebuffer pixels
+                    State.MouseState = TestMouse.Value;
+                    State.KeyboardState = hasFocus ? Keyboard.GetState() : new KeyboardState();
+                }
+                else if (hasFocus)
                 {
                     State.MouseState = ScaleMouseToFramebuffer(Mouse.GetState());
                     State.KeyboardState = Keyboard.GetState();

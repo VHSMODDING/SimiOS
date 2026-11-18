@@ -538,6 +538,98 @@ namespace Simitone.Client.Utils
                         Log("guid " + arg + ": " + (gobj == null ? "none" : gobj.OBJ.ChunkLabel + " file=" + gobj.Resource.Name + " semiglobal=" + gobj.Resource.SemiGlobal?.Iff?.Filename));
                     }
                     break;
+                case "targetzoom2":
+                    screen.LotControl.TargetZoom = float.Parse(arg, CultureInfo.InvariantCulture);
+                    break;
+                case "mouseobj":
+                    {
+                        //move the simulated mouse onto a clickable point of the first object matching arg
+                        var moObj = vm.Entities.FirstOrDefault(x => x.ToString().IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0 && x.WorldUI != null && x.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD);
+                        if (moObj == null) { Log("mouseobj: no " + arg); break; }
+                        screen.World.CenterTo((FSO.LotView.Components.EntityComponent)moObj.WorldUI);
+                        screen.World.State.InvalidateCamera();
+                        var moSp = moObj.WorldUI.GetScreenPos(screen.World.State);
+                        Point? moHit = null;
+                        for (int dy = -300; dy <= 60 && moHit == null; dy += 6)
+                            for (int dx = -120; dx <= 120 && moHit == null; dx += 6)
+                                if (screen.World.GetObjectIDAtScreenPos((int)moSp.X + dx, (int)moSp.Y + dy, FSO.Client.GameFacade.GraphicsDevice) == moObj.ObjectID)
+                                    moHit = new Point((int)moSp.X + dx, (int)moSp.Y + dy);
+                        if (moHit == null) { Log("mouseobj: " + moObj + " not clickable on screen"); break; }
+                        //the world point as seen on screen (near zoom magnifies around the middle)
+                        var moScale = screen.World.BackbufferScale;
+                        var moSize = FSO.Common.Utils.PPXDepthEngine.GetWidthHeight();
+                        var moMid = new Vector2(moSize.X / 2f, moSize.Y / 2f);
+                        moHit = ((moHit.Value.ToVector2() - moMid) * moScale + moMid).ToPoint();
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState(moHit.Value.X, moHit.Value.Y, 0,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                        Log("mouseobj " + moObj + " id=" + moObj.ObjectID + " at " + moHit.Value);
+                    }
+                    break;
+                case "mousexy":
+                    {
+                        //"mousexy x y" in UI units (as laid out on screen)
+                        var mxy = arg.Split(' ');
+                        var mscale = FSO.Common.FSOEnvironment.DPIScaleFactor;
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState((int)(float.Parse(mxy[0], CultureInfo.InvariantCulture) * mscale), (int)(float.Parse(mxy[1], CultureInfo.InvariantCulture) * mscale), 0,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                    }
+                    break;
+                case "press":
+                case "release":
+                    {
+                        var mcur = FSO.Common.Rendering.Framework.GameScreen.TestMouse ?? new Microsoft.Xna.Framework.Input.MouseState();
+                        var mbtn = name == "press" ? Microsoft.Xna.Framework.Input.ButtonState.Pressed : Microsoft.Xna.Framework.Input.ButtonState.Released;
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState(mcur.X, mcur.Y, 0, mbtn,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                    }
+                    break;
+                case "mousepie":
+                    {
+                        //move the simulated mouse onto the pie menu button whose caption contains arg
+                        var mpPie = screen.LotControl.PieMenu;
+                        var mpBtn = mpPie?.m_PieButtons.FirstOrDefault(b => (b.Caption ?? "").IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (mpBtn == null) { Log("mousepie: no button " + arg + " in " + string.Join(" | ", mpPie?.m_PieButtons.Select(b => b.Caption) ?? new string[0])); break; }
+                        var mpB = mpBtn.GetBounds();
+                        var mpAt = mpBtn.LocalPoint(new Vector2(mpB.X + mpB.Width / 2f, mpB.Y + mpB.Height / 2f));
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState((int)mpAt.X, (int)mpAt.Y, 0,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                        Log("mousepie '" + mpBtn.Caption + "' at " + mpAt);
+                    }
+                    break;
+                case "queues":
+                    foreach (var qa in vm.Context.ObjectQueries.Avatars)
+                        Log("queue " + qa.Name + ": " + string.Join(" | ", qa.Thread.Queue.Select(q => q.Name + (q.Callee != null ? "@" + q.Callee : ""))));
+                    break;
+                case "stripes":
+                    {
+                        var stack = new Stack<FSO.Client.UI.Framework.UIElement>();
+                        stack.Push(screen);
+                        while (stack.Count > 0)
+                        {
+                            var el = stack.Pop();
+                            if (el is Simitone.Client.UI.Controls.UIDiagonalStripe st)
+                                Log("stripe in " + st.Parent?.GetType().Name + "/" + st.Parent?.Parent?.GetType().Name + " size=" + st.BodySize + " start=" + st.StartOff + " color=" + st.Color + " visible=" + st.Visible + " pos=" + st.Position);
+                            if (el is FSO.Client.UI.Framework.UIContainer c) foreach (var ch in c.GetChildren()) stack.Push(ch);
+                        }
+                    }
+                    break;
+                case "objcount":
+                    Log("objcount " + arg + "=" + vm.Entities.Count(x => x.ToString().IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0 && x.MultitileGroup.BaseObject == x)
+                        + " budget=" + vm.TS1State?.CurrentFamily?.Budget + " holding=" + screen.LotControl.ObjectHolder.Holding?.Group?.BaseObject
+                        + " screen=" + FSO.Client.UI.Framework.UIScreen.Current.ScreenWidth + "x" + FSO.Client.UI.Framework.UIScreen.Current.ScreenHeight);
+                    break;
+                case "closepie":
+                    screen.LotControl.ClosePie();
+                    break;
+                case "piestate":
+                    Log("piestate mouseOn=" + screen.LotControl.MouseIsOn + " selected=" + screen.SelectedAvatar?.Name + "#" + screen.SelectedAvatar?.PersistID + " active=" + screen.LotControl.ActiveEntity?.ToString() + "#" + screen.LotControl.ActiveEntity?.PersistID
+                        + " myUID=" + vm.MyUID + " pie=" + (screen.LotControl.PieMenu == null ? "none" : screen.LotControl.PieMenu.m_Obj + " for " + screen.LotControl.PieMenu.m_Caller)
+                        + " holding=" + screen.LotControl.ObjectHolder.Holding?.Group?.BaseObject);
+                    break;
                 case "spawnguid":
                     {
                         //create the Sim (or object) with this GUID at the mailbox; logs whether it was allowed

@@ -216,8 +216,9 @@ namespace Simitone.Client.UI.Panels
         public void MouseDown(UpdateState state)
         {
             MouseIsDown = true;
-            MouseDownX = state.MouseState.X;
-            MouseDownY = state.MouseState.Y;
+            var downAt = ParentControl.ToWorldPixels(state.MouseState.Position);
+            MouseDownX = downAt.X;
+            MouseDownY = downAt.Y;
             if (Holding != null)
             {
                 Rotation = Holding.Dir;
@@ -358,7 +359,7 @@ namespace Simitone.Client.UI.Panels
             if (Holding != null && Roommate)
             {
                 if (MouseClicked) Holding.Clicked = true;
-                var mpos = FSOEnvironment.SoftwareKeyboard ? new Point(UIScreen.Current.ScreenWidth / 2, UIScreen.Current.ScreenHeight / 2) : state.MouseState.Position;
+                var mpos = FSOEnvironment.SoftwareKeyboard ? new Point(UIScreen.Current.ScreenWidth / 2, UIScreen.Current.ScreenHeight / 2) : ParentControl.ToWorldPixels(state.MouseState.Position);
                 if (MouseIsDown && Holding.Clicked)
                 {
                     bool updatePos = MouseClicked;
@@ -421,7 +422,8 @@ namespace Simitone.Client.UI.Panels
             else if (MouseClicked)
             {
                 //not holding an object, but one can be selected
-                var newHover = World.GetObjectIDAtScreenPos(state.MouseState.X, state.MouseState.Y, GameFacade.GraphicsDevice);
+                var hoverAt = ParentControl.ToWorldPixels(state.MouseState.Position);
+                var newHover = World.GetObjectIDAtScreenPos(hoverAt.X, hoverAt.Y, GameFacade.GraphicsDevice);
 
                 // Eyedropper mode - pick object GUID or architecture pattern
                 // Priority: Objects (doors/windows in walls) → Walls → Floors
@@ -450,7 +452,7 @@ namespace Simitone.Client.UI.Panels
                     if (!handled)
                     {
                         var tilePos = World.EstTileAtPosWithScroll(
-                            new Vector2(state.MouseState.X, state.MouseState.Y));
+                            ParentControl.ToWorldPixels(state.MouseState.Position).ToVector2());
                         var tileX = (short)Math.Floor(tilePos.X);
                         var tileY = (short)Math.Floor(tilePos.Y);
                         var level = World.State.Level;
@@ -483,7 +485,7 @@ namespace Simitone.Client.UI.Panels
                         if (UseNet) RecursiveHide(Holding.RealEnt);
                         Holding.CanDelete = canDelete;
                         Holding.MoveTarget = newHover;
-                        var estBase = state.MouseState.Position; //FSOEnvironment.SoftwareKeyboard ? new Point(UIScreen.Current.ScreenWidth / 2, UIScreen.Current.ScreenHeight / 2) : state.MouseState.Position;
+                        var estBase = ParentControl.ToWorldPixels(state.MouseState.Position); //FSOEnvironment.SoftwareKeyboard ? new Point(UIScreen.Current.ScreenWidth / 2, UIScreen.Current.ScreenHeight / 2) : state.MouseState.Position;
                         Holding.TilePosOffset = new Vector2(objBasePos.x / 16f, objBasePos.y / 16f) - World.EstTileAtPosWithScroll(new Vector2(estBase.X, estBase.Y));
                         if (OnPickup != null) OnPickup(Holding, state);
                         //ExecuteEntryPoint(12); //User Pickup
