@@ -385,6 +385,22 @@ namespace Simitone.Client.Utils
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
                     break;
+                case "nbinfo":
+                    //neighbourhood picture size and house positions for each neighbourhood view
+                    for (ushort nbMode = 1; nbMode <= 8; nbMode++)
+                    {
+                        var nbCfg = Simitone.Client.UI.Panels.UINeighborhoodSelectionPanel.Neighborhoods[nbMode - 1];
+                        if (nbCfg.Graphic == null) continue;
+                        var nbTex = ((FSO.Content.Model.ITextureRef)FSO.Content.Content.Get().TS1Global.Get(nbCfg.Graphic))?.Get(FSO.Client.GameFacade.GraphicsDevice);
+                        var nbLocs = FSO.Content.Content.Get().Neighborhood.LotLocations.Get<FSO.Files.Formats.IFF.Chunks.STR>(nbMode);
+                        var nbPts = new List<string>();
+                        for (int li = 0; nbLocs != null && li < nbLocs.Length; li++) nbPts.Add(nbLocs.GetString(li).Replace(" ", ""));
+                        var nbEn = new List<string>();
+                        for (int li = 0; nbLocs != null && li < nbLocs.Length; li++) nbEn.Add(nbLocs.GetString(li, FSO.Files.Formats.IFF.Chunks.STRLangCode.EnglishUS).Replace(" ", ""));
+                        Log("nb-en " + nbMode + " : " + string.Join(" ", nbEn));
+                        Log("nb " + nbMode + " " + nbCfg.Graphic + " " + nbTex?.Width + "x" + nbTex?.Height + " scale=" + nbCfg.Scale + " : " + string.Join(" ", nbPts));
+                    }
+                    break;
                 case "agestep":
                     AgingController.Current?.NPanel.Step(int.Parse(arg));
                     Log("agestep " + arg + " -> " + AgingController.Current?.NPanel.ResultInd);

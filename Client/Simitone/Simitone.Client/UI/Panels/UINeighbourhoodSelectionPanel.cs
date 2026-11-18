@@ -177,7 +177,11 @@ namespace Simitone.Client.UI.Panels
 
             for (int i = 0; i < locations.Length; i++)
             {
-                var loc = locations.GetString(i).Split(',');
+                //positions are data, not text: the translated tables are wrong in some languages (French
+                //Unleashed: base game positions and placeholders), so read the English one first
+                var text = locations.GetString(i, STRLangCode.EnglishUS);
+                if (string.IsNullOrWhiteSpace(text)) text = locations.GetString(i);
+                var loc = text.Split(',');
                 //non-English language sets can carry untranslated placeholder strings instead of "num, x, y" (Maxis data)
                 if (loc.Length < 3 || !int.TryParse(loc[0].TrimStart(), out var num)
                     || !int.TryParse(loc[1].TrimStart(), out var x) || !int.TryParse(loc[2].TrimStart(), out var y)) continue;
