@@ -438,6 +438,21 @@ namespace Simitone.Client.Utils
                         }
                     }
                     break;
+                case "zoning":
+                    {
+                        var zIff = new FSO.Files.Formats.IFF.IffFile(System.IO.Path.Combine(FSO.Content.Content.Get().Neighborhood.UserPath, "LotZoning.iff"));
+                        var zStr = zIff.Get<FSO.Files.Formats.IFF.Chunks.STR>(1);
+                        var zLocal = new List<string>(); var zEn = new List<string>();
+                        for (int zi = 0; zStr != null && zi < zStr.Length; zi++)
+                        {
+                            zLocal.Add(zStr.GetString(zi));
+                            zEn.Add(zStr.GetString(zi, FSO.Files.Formats.IFF.Chunks.STRLangCode.EnglishUS));
+                        }
+                        Log("zoning local: " + string.Join(" | ", zLocal));
+                        Log("zoning en: " + string.Join(" | ", zEn));
+                        Log("zoning dictionary: " + string.Join(" ", FSO.Content.Content.Get().Neighborhood.ZoningDictionary.Where(z => z.Value == 1).Select(z => z.Key)));
+                    }
+                    break;
                 case "nbinfo":
                     //neighbourhood picture size and house positions for each neighbourhood view
                     for (ushort nbMode = 1; nbMode <= 8; nbMode++)
