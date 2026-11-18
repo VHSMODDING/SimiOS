@@ -203,11 +203,20 @@ namespace Simitone.Client.UI.Screens
             WindowContainer = new UIContainer();
             Add(WindowContainer);
 
+            NetStatus = new UILabel();
+            NetStatus.CaptionStyle = NetStatus.CaptionStyle.Clone();
+            NetStatus.CaptionStyle.Size = 18;
+            NetStatus.CaptionStyle.Color = new Color(120, 235, 170);
+            NetStatus.Alignment = TextAlignment.Center | TextAlignment.Top;
+            NetStatus.Size = new Vector2(ScreenWidth, 30);
+            NetStatus.Position = new Vector2(0, 8);
+            Add(NetStatus);
+
             if (Content.Get().TS1)
             {
                 //the game starts with the original neighbourhood: switch to the save being played
                 SaveManager.EnsureCurrentLoaded();
-                if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.MenuTest))
+                if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.ShowMenu))
                 {
                     //start menu once per launch: city, play, settings, quit
                     MainMenuShown = true;
@@ -225,6 +234,25 @@ namespace Simitone.Client.UI.Screens
                 UpdateChecker.CheckForUpdatesAsync();
             }
         }
+        private UILabel NetStatus;
+        private static int DebugUpdates;
+
+        /// <summary>Multiplayer: who is in the city, shown at the top of the screen.</summary>
+        private void UpdateNetStatus()
+        {
+            if (NetStatus == null) return;
+            NetStatus.Visible = CityNet.Active;
+            if (!CityNet.Active) return;
+            //stay above the neighbourhood map and the lot, which are added later
+            var children = GetChildren();
+            if (children.Count > 0 && children[children.Count - 1] != NetStatus) { Remove(NetStatus); Add(NetStatus); }
+            var role = CityNet.Mode == CityNet.NetMode.Host ? "Vous hébergez « " + CityNet.SaveName + " »" : "Ville de " + CityNet.PeerName;
+            var peer = CityNet.Connected ? " · " + CityNet.PeerName + (CityNet.PeerHouse > 0 ? " est au terrain " + CityNet.PeerHouse : " est dans le quartier") : " · " + CityNet.Status;
+            NetStatus.Caption = role + peer;
+            NetStatus.Size = new Vector2(ScreenWidth, 30);
+            if (CityNet.Connected && vm != null && vm.Ready && vm.SpeedMultiplier > 1) ChangeSpeedTo(1);
+        }
+
         public int? MoveInFamily;
 
         public void StartMoveIn(int familyID)
@@ -240,6 +268,7 @@ namespace Simitone.Client.UI.Screens
 
         public void NeighSelection(ushort neighborhoodMode, bool moveInMode = false)
         {
+            CityNet.SetPresence(0);
             Content.Get().Neighborhood.PreparePersonDataFromObject = PersonGeneratorHelper.PreparePersonDataFromObject;
             Content.Get().Neighborhood.AddMissingNeighbors();
             TS1NeighPanel = new UINeighborhoodSelectionPanel(neighborhoodMode);
@@ -324,6 +353,7 @@ namespace Simitone.Client.UI.Screens
 
         private void UpdateAutoFastForward()
         {
+            if (CityNet.Connected) return; //the city's time is shared
             var family = vm?.TS1State?.CurrentFamily;
             if (vm == null || !vm.Ready || family == null) return;
             var present = vm.Context.ObjectQueries.Avatars.Any(x => !x.Dead && family.RuntimeSubset.Contains(x.Object.OBJ.GUID));
@@ -354,6 +384,8 @@ namespace Simitone.Client.UI.Screens
 
         public void ChangeSpeedTo(int speed)
         {
+            //multiplayer: one time for the whole city, so normal speed, no pause
+            if (CityNet.Connected) speed = 1;
             //0 speed is 0x
             //1 speed is 1x
             //2 speed is 3x
@@ -426,7 +458,9 @@ namespace Simitone.Client.UI.Screens
             
             Visible = World?.Visible != false && World?.State.Cameras.HideUI != true;
             GameFacade.Game.IsMouseVisible = Visible;
-            TestMode.Update(this);
+            if (TestMode.Enabled && ++DebugUpdates % 300 == 0) Console.WriteLine("TS1GameScreen update " + DebugUpdates);
+            try { TestMode.Update(this); }
+            catch (Exception e) { Console.WriteLine("test mode error: " + e); }
 
             var nofocus = state.InputManager.GetFocus() == null;
             if (nofocus && state.NewKeys.Contains(Keys.D1)) ChangeSpeedTo(1);
@@ -441,6 +475,7 @@ namespace Simitone.Client.UI.Screens
             }
             base.Update(state);
             UpdateAutoFastForward();
+            UpdateNetStatus();
 
             // Update weather effects (sounds and terrain)
             UpdateSettingsWeather();
@@ -682,6 +717,7 @@ namespace Simitone.Client.UI.Screens
             vm.Load(marshal);
             //coming back home: the house was frozen while away, but time went on
             WorldClock.Apply(vm);
+            CityNet.SetPresence(vm.GetGlobalValue(10));
             Content.Get().Neighborhood.GameState.TravelSubset = null;
 
             vm.TS1State.ActivateFamily(vm, ActiveFamily);
@@ -837,6 +873,7 @@ namespace Simitone.Client.UI.Screens
                 server.ConnectClient(myClient);
                 //one continuous time on every lot
                 WorldClock.Apply(vm);
+                CityNet.SetPresence(vm.GetGlobalValue(10));
                 LoadSurrounding(short.Parse(lotName.Substring(lotName.Length - 6, 2)));
                 var gameSettings = GlobalSettings.Default;
                 Traffic = new TrafficController(vm)

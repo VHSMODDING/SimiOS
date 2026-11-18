@@ -73,6 +73,9 @@ namespace Simitone.Windows
                     userDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Simitone/");
                 }
             }
+            //a second copy of the game with its own data (multiplayer tests on one computer)
+            var userDirOverride = Environment.GetEnvironmentVariable("SIMITONE_USERDIR");
+            if (!string.IsNullOrEmpty(userDirOverride)) userDir = userDirOverride.TrimEnd('/') + "/";
             userDir = userDir.Replace('\\', '/');
             FSOEnvironment.UserDir = userDir;
             Directory.CreateDirectory(FSOEnvironment.UserDir);

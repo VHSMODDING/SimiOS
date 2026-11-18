@@ -51,6 +51,34 @@ namespace Simitone.Client.Utils
             Live = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
         }
 
+        /// <summary>Multiplayer host: the city's time right now, as sent to the guest.</summary>
+        public static string Now()
+        {
+            var vm = (FSO.Client.GameFacade.Screens?.CurrentUIScreen as Simitone.Client.UI.Screens.TS1GameScreen)?.vm;
+            if (vm != null && vm.Ready) Remember(vm);
+            var t = Live ?? Read();
+            return t == null ? null : string.Join(" ", t.Value.Year, t.Value.Month, t.Value.Day, t.Value.Hour, t.Value.Minute);
+        }
+
+        /// <summary>
+        /// Multiplayer guest: the host's time. The lot being played follows it when it drifts by
+        /// more than a couple of minutes (dialogs pause one game, not the other).
+        /// </summary>
+        public static void SetShared(string text)
+        {
+            var parts = text.Split(' ');
+            if (parts.Length < 5) return;
+            var v = new int[5];
+            for (int i = 0; i < 5; i++) if (!int.TryParse(parts[i], out v[i])) return;
+            var t = new Time { Year = v[0], Month = v[1], Day = v[2], Hour = v[3], Minute = v[4] };
+            Live = t;
+            var vm = (FSO.Client.GameFacade.Screens?.CurrentUIScreen as Simitone.Client.UI.Screens.TS1GameScreen)?.vm;
+            if (vm == null || !vm.Ready) return;
+            var c = vm.Context.Clock;
+            var mine = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
+            if (Math.Abs(Key(mine) - Key(t)) > 2) Apply(vm);
+        }
+
         /// <summary>Another save was loaded: back to its saved time.</summary>
         public static void Forget() { Live = null; }
 

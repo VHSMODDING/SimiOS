@@ -49,6 +49,7 @@ namespace Simitone.Client.UI.Panels
 
             var y = 100 + PER_PAGE * ROW_H + 20;
             var create = new UIBigButton(true) { Caption = "Nouvelle partie", Width = 360 };
+            create.CaptionStyle.Size = 30;
             create.Position = new Vector2(Left, y);
             create.OnButtonClick += (b) => CreateNew();
             Body.Add(create);
@@ -118,11 +119,13 @@ namespace Simitone.Client.UI.Panels
                 Rows.Add(detail);
 
                 var load = new UIBigButton(true) { Caption = "Charger", Width = 230 };
+                load.CaptionStyle.Size = 30;
                 load.Position = new Vector2(Left + CONTENT_W - 500, y);
                 load.OnButtonClick += (b) => LoadSave(save);
                 Rows.Add(load);
 
                 var delete = new UIBigButton(false) { Caption = "Supprimer", Width = 250 };
+                delete.CaptionStyle.Size = 30;
                 delete.Position = new Vector2(Left + CONTENT_W - 250, y);
                 delete.OnButtonClick += (b) => ConfirmDelete(save);
                 Rows.Add(delete);

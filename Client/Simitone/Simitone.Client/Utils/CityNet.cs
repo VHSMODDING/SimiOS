@@ -1,0 +1,448 @@
+using FSO.Client;
+using FSO.Common;
+using FSO.Common.Utils;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+
+namespace Simitone.Client.Utils
+{
+    /// <summary>
+    /// Multiplayer city link on the local network, two players.
+    ///
+    /// The host owns the city: its save, its clock. It announces itself on the network
+    /// (UDP broadcast) and accepts one guest (TCP). The guest receives a copy of the save, follows
+    /// the host's clock, and both tell each other where they are (presence).
+    ///
+    /// Messages are frames: [int32 length][byte type][payload]. Network threads only queue work
+    /// for the game thread (GameThread.NextUpdate).
+    /// </summary>
+    public static class CityNet
+    {
+        public const int TCP_PORT = 37570, DISCOVERY_PORT = 37571;
+        public const string PROTOCOL = "simitone-city-1";
+
+        public enum NetMode { Off, Host, Guest }
+        public static NetMode Mode { get; private set; } = NetMode.Off;
+        public static bool Active => Mode != NetMode.Off;
+        public static bool Connected => Peer != null;
+
+        public static string PlayerName => Environment.MachineName.Replace(".local", "");
+        public static string PeerName { get; private set; }
+        public static string SaveName { get; private set; }
+
+        /// <summary>Where the other player is: house number (0: neighbourhood view).</summary>
+        public static int PeerHouse { get; private set; } = -1;
+        public static event Action OnChanged;
+        public static string Status = "";
+
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7 }
+
+        private static TcpListener Listener;
+        private static TcpClient Peer;
+        private static NetworkStream PeerStream;
+        private static readonly object SendLock = new object();
+        private static UdpClient Beacon;
+        private static Timer BeaconTimer, ClockTimer;
+        private static int MyHouse;
+
+        // ---------------- hosting ----------------
+
+        /// <summary>Hosts the save being played: announce it and wait for a guest.</summary>
+        public static void StartHost(string saveName)
+        {
+            Stop();
+            Mode = NetMode.Host;
+            SaveName = saveName;
+            Status = "En attente d'un joueur…";
+            try
+            {
+                Listener = new TcpListener(IPAddress.Any, TCP_PORT);
+                Listener.Start();
+                new Thread(AcceptLoop) { IsBackground = true, Name = "CityNet accept" }.Start();
+
+                Beacon = new UdpClient { EnableBroadcast = true };
+                BeaconTimer = new Timer((o) => SendBeacon(), null, 0, 1000);
+                ClockTimer = new Timer((o) => SendClock(), null, 2000, 5000);
+            }
+            catch (Exception e)
+            {
+                Status = "Impossible d'héberger : " + e.Message;
+                Log(Status);
+                Mode = NetMode.Off;
+            }
+            Changed();
+        }
+
+        private static void SendBeacon()
+        {
+            try
+            {
+                if (Peer != null) return; //only two players: stop announcing once someone joined
+                var msg = Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName, SaveName, TCP_PORT));
+                Beacon?.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, DISCOVERY_PORT));
+            }
+            catch (Exception) { }
+        }
+
+        private static void AcceptLoop()
+        {
+            while (Mode == NetMode.Host && Listener != null)
+            {
+                TcpClient client;
+                try { client = Listener.AcceptTcpClient(); }
+                catch (Exception) { return; }
+                if (Peer != null)
+                {
+                    //two players for now
+                    try { Write(client.GetStream(), Msg.Refused, Encoding.UTF8.GetBytes("La ville est complète.")); client.Close(); } catch { }
+                    continue;
+                }
+                Attach(client);
+            }
+        }
+
+        // ---------------- joining ----------------
+
+        public class HostInfo
+        {
+            public string Name, Save, Address;
+            public int Port;
+            public DateTime Seen;
+            public override string ToString() => Save + " (" + Name + ")";
+        }
+
+        private static UdpClient DiscoveryListener;
+        private static readonly Dictionary<string, HostInfo> Found = new Dictionary<string, HostInfo>();
+
+        /// <summary>Listens for cities announced on the network.</summary>
+        public static void StartDiscovery()
+        {
+            StopDiscovery();
+            try
+            {
+                DiscoveryListener = new UdpClient();
+                DiscoveryListener.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                DiscoveryListener.Client.Bind(new IPEndPoint(IPAddress.Any, DISCOVERY_PORT));
+                //wake up regularly to notice when to stop: closing a socket that a thread is
+                //blocked on hangs on macOS
+                DiscoveryListener.Client.ReceiveTimeout = 500;
+                new Thread(DiscoveryLoop) { IsBackground = true, Name = "CityNet discovery" }.Start();
+            }
+            catch (Exception e)
+            {
+                Log("discovery failed: " + e.Message);
+            }
+        }
+
+        public static void StopDiscovery()
+        {
+            //the discovery thread sees this and closes its socket itself
+            DiscoveryListener = null;
+        }
+
+        /// <summary>Closes a socket off the game thread (closing can wait for a blocked reader).</summary>
+        private static void CloseLater(IDisposable socket)
+        {
+            if (socket == null) return;
+            new Thread(() => { try { socket.Dispose(); } catch { } }) { IsBackground = true, Name = "CityNet close" }.Start();
+        }
+
+        private static void DiscoveryLoop()
+        {
+            var listener = DiscoveryListener;
+            while (listener != null && listener == DiscoveryListener)
+            {
+                try
+                {
+                    if (listener.Available == 0 && !listener.Client.Poll(500000, SelectMode.SelectRead)) continue;
+                    var from = new IPEndPoint(IPAddress.Any, 0);
+                    var data = listener.Receive(ref from);
+                    var parts = Encoding.UTF8.GetString(data).Split('|');
+                    if (parts.Length < 4 || parts[0] != PROTOCOL) continue;
+                    lock (Found)
+                    {
+                        Found[from.Address + ":" + parts[3]] = new HostInfo
+                        {
+                            Name = parts[1], Save = parts[2], Address = from.Address.ToString(),
+                            Port = int.TryParse(parts[3], out var port) ? port : TCP_PORT, Seen = DateTime.Now
+                        };
+                    }
+                }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.TimedOut) { }
+                catch (Exception) { break; }
+            }
+            try { listener?.Dispose(); } catch { }
+        }
+
+        /// <summary>Cities heard from in the last few seconds.</summary>
+        public static List<HostInfo> Hosts
+        {
+            get
+            {
+                lock (Found) return Found.Values.Where(x => (DateTime.Now - x.Seen).TotalSeconds < 5).OrderBy(x => x.Name).ToList();
+            }
+        }
+
+        /// <summary>Called on the game thread once the city's save has been received and saved.</summary>
+        public static event Action<string, string> OnSaveReceived; //folder, name
+
+        public static void Join(string address, int port = TCP_PORT)
+        {
+            Stop();
+            Mode = NetMode.Guest;
+            Status = "Connexion à " + address + "…";
+            Changed();
+            new Thread(() =>
+            {
+                try
+                {
+                    var client = new TcpClient();
+                    var connect = client.BeginConnect(address, port, null, null);
+                    if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception("pas de réponse");
+                    client.EndConnect(connect);
+                    Attach(client);
+                    Send(Msg.Hello, Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName)));
+                    Status = "Réception de la ville…";
+                    Changed();
+                }
+                catch (Exception e)
+                {
+                    Status = "Connexion impossible : " + e.Message;
+                    Log(Status);
+                    Mode = NetMode.Off;
+                    Changed();
+                }
+            }) { IsBackground = true, Name = "CityNet connect" }.Start();
+        }
+
+        // ---------------- connection ----------------
+
+        private static void Attach(TcpClient client)
+        {
+            client.NoDelay = true;
+            Peer = client;
+            PeerStream = client.GetStream();
+            new Thread(() => ReadLoop(client)) { IsBackground = true, Name = "CityNet read" }.Start();
+        }
+
+        private static void ReadLoop(TcpClient client)
+        {
+            var stream = client.GetStream();
+            var reader = new BinaryReader(stream);
+            try
+            {
+                while (client == Peer)
+                {
+                    var length = reader.ReadInt32();
+                    if (length < 1 || length > 512 * 1024 * 1024) throw new Exception("bad frame");
+                    var type = (Msg)reader.ReadByte();
+                    var payload = reader.ReadBytes(length - 1);
+                    Handle(type, payload);
+                }
+            }
+            catch (Exception e)
+            {
+                if (client == Peer) Disconnected(e.Message);
+            }
+        }
+
+        private static void Disconnected(string why)
+        {
+            Log("peer left: " + why);
+            var wasGuest = Mode == NetMode.Guest;
+            CloseLater(Peer);
+            Peer = null;
+            PeerStream = null;
+            PeerName = null;
+            PeerHouse = -1;
+            if (wasGuest)
+            {
+                Status = "L'hôte a quitté la partie.";
+                Mode = NetMode.Off;
+            }
+            else Status = "Le joueur est parti. En attente d'un joueur…";
+            Changed();
+        }
+
+        private static void Handle(Msg type, byte[] payload)
+        {
+            var text = (type == Msg.SaveData) ? null : Encoding.UTF8.GetString(payload);
+            switch (type)
+            {
+                case Msg.Hello: //host side
+                    var hello = text.Split('|');
+                    if (hello.Length < 2 || hello[0] != PROTOCOL)
+                    {
+                        Send(Msg.Refused, Encoding.UTF8.GetBytes("Version de Simitone différente."));
+                        return;
+                    }
+                    PeerName = hello[1];
+                    Status = PeerName + " a rejoint la ville.";
+                    Log(Status);
+                    GameThread.NextUpdate((s) => SendCity());
+                    Changed();
+                    break;
+                case Msg.Welcome: //guest side
+                    var welcome = text.Split('|');
+                    PeerName = welcome[0];
+                    SaveName = welcome.Length > 1 ? welcome[1] : "Ville";
+                    Changed();
+                    break;
+                case Msg.SaveData:
+                    var folder = Unpack(payload);
+                    Status = "Ville reçue.";
+                    Log("city save received: " + folder);
+                    GameThread.NextUpdate((s) => OnSaveReceived?.Invoke(folder, SaveName + " (avec " + PeerName + ")"));
+                    Changed();
+                    break;
+                case Msg.Clock:
+                    Log("clock " + text);
+                    if (Mode == NetMode.Guest) GameThread.NextUpdate((s) => WorldClock.SetShared(text));
+                    break;
+                case Msg.Presence:
+                    PeerHouse = int.TryParse(text, out var house) ? house : 0;
+                    Changed();
+                    break;
+                case Msg.Refused:
+                    Status = "Refusé : " + text;
+                    Log(Status);
+                    Stop();
+                    break;
+                case Msg.Bye:
+                    Disconnected("bye");
+                    break;
+            }
+        }
+
+        /// <summary>Host: sends the save being played to the guest.</summary>
+        private static void SendCity()
+        {
+            try
+            {
+                Send(Msg.Welcome, Encoding.UTF8.GetBytes(PlayerName + "|" + SaveName));
+                Send(Msg.SaveData, Pack(SaveManager.CurrentPath));
+                SendClock();
+                Send(Msg.Presence, Encoding.UTF8.GetBytes(MyHouse.ToString()));
+            }
+            catch (Exception e)
+            {
+                Log("could not send the city: " + e.Message);
+            }
+        }
+
+        private static void SendClock()
+        {
+            if (Mode != NetMode.Host || Peer == null) return;
+            var time = WorldClock.Now();
+            if (time != null) Send(Msg.Clock, Encoding.UTF8.GetBytes(time));
+        }
+
+        /// <summary>Tells the other player where we are (house number, 0 for the neighbourhood view).</summary>
+        public static void SetPresence(int house)
+        {
+            MyHouse = house;
+            if (Peer != null) Send(Msg.Presence, Encoding.UTF8.GetBytes(house.ToString()));
+        }
+
+        private static void Send(Msg type, byte[] payload)
+        {
+            var stream = PeerStream;
+            if (stream == null) return;
+            try
+            {
+                lock (SendLock) Write(stream, type, payload);
+            }
+            catch (Exception e)
+            {
+                Disconnected(e.Message);
+            }
+        }
+
+        private static void Write(Stream stream, Msg type, byte[] payload)
+        {
+            var header = new byte[5];
+            BitConverter.GetBytes(payload.Length + 1).CopyTo(header, 0);
+            header[4] = (byte)type;
+            stream.Write(header, 0, 5);
+            stream.Write(payload, 0, payload.Length);
+            stream.Flush();
+        }
+
+        // ---------------- save transfer ----------------
+
+        private static byte[] Pack(string folder)
+        {
+            using (var mem = new MemoryStream())
+            {
+                using (var zip = new ZipArchive(mem, ZipArchiveMode.Create, true))
+                {
+                    foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = Path.GetRelativePath(folder, file).Replace('\\', '/');
+                        zip.CreateEntryFromFile(file, rel, CompressionLevel.Fastest);
+                    }
+                }
+                return mem.ToArray();
+            }
+        }
+
+        private static string Unpack(byte[] data)
+        {
+            var name = "city-" + new string(PeerName.Where(char.IsLetterOrDigit).ToArray()) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var folder = Path.Combine(FSOEnvironment.UserDir, "Saves", name);
+            Directory.CreateDirectory(folder);
+            using (var mem = new MemoryStream(data))
+            using (var zip = new ZipArchive(mem, ZipArchiveMode.Read))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    var target = Path.GetFullPath(Path.Combine(folder, entry.FullName));
+                    if (!target.StartsWith(Path.GetFullPath(folder))) continue; //no paths outside the save
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    if (entry.Name != "") entry.ExtractToFile(target, true);
+                }
+            }
+            return folder;
+        }
+
+        // ---------------- stop ----------------
+
+        public static void Stop()
+        {
+            if (Peer != null) { try { Send(Msg.Bye, new byte[0]); } catch { } }
+            try { BeaconTimer?.Dispose(); } catch { }
+            try { ClockTimer?.Dispose(); } catch { }
+            CloseLater(Beacon);
+            var listener = Listener;
+            if (listener != null) new Thread(() => { try { listener.Stop(); } catch { } }) { IsBackground = true }.Start();
+            CloseLater(Peer);
+            BeaconTimer = ClockTimer = null;
+            Beacon = null;
+            Listener = null;
+            Peer = null;
+            PeerStream = null;
+            PeerName = null;
+            PeerHouse = -1;
+            Mode = NetMode.Off;
+            Changed();
+        }
+
+        private static void Changed()
+        {
+            GameThread.NextUpdate((s) => OnChanged?.Invoke());
+        }
+
+        private static void Log(string text)
+        {
+            Console.WriteLine("CityNet: " + text);
+            TestMode.Log("citynet " + text);
+        }
+    }
+}

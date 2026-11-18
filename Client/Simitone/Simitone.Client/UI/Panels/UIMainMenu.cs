@@ -52,7 +52,8 @@ namespace Simitone.Client.UI.Panels
             Add(SettingsButton);
 
             MultiButton = new UIBigButton(false) { Caption = "Multijoueur", Width = BUTTON_W };
-            MultiButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UIMultiplayerDialog(), true);
+            MultiButton.CaptionStyle.Size = 32;
+            MultiButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UIMultiplayerDialog(SelectedCity, () => OnPlay?.Invoke()), true);
             Add(MultiButton);
 
             QuitButton = new UIBigButton(false) { Caption = "Quitter", Width = BUTTON_W };

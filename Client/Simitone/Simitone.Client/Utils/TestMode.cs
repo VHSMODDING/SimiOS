@@ -152,6 +152,40 @@ namespace Simitone.Client.Utils
         /// open the settings ("settings"), screenshot again, then quit.
         /// </summary>
         public static readonly bool MenuTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_MENU") == "1";
+        /// <summary>
+        /// SIMITONE_TEST_NET=host: host the city straight away (with SIMITONE_TEST_LOT, from that lot).
+        /// SIMITONE_TEST_NET=guest: from the start menu, join the first city found, then screenshot
+        /// the neighbourhood ("guest", "guest2") and quit.
+        /// </summary>
+        public static readonly string NetTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_NET");
+        public static bool ShowMenu => MenuTest || NetTest == "guest";
+        private static bool NetHostStarted;
+        private static int NetFrames;
+
+        private static System.Threading.Timer NetWatchdog;
+
+        private static void UpdateNetGuest(TS1GameScreen screen)
+        {
+            if (NetWatchdog == null)
+            {
+                //status and exit on a timer: they must happen even if the game loop slows down
+                var start = DateTime.Now;
+                NetWatchdog = new System.Threading.Timer((o) =>
+                {
+                    var t = (DateTime.Now - start).TotalSeconds;
+                    Log("guest t=" + (int)t + " frames=" + NetFrames + " screen=" + FSO.Client.GameFacade.Screens?.CurrentUIScreen?.GetType().Name + "#" + FSO.Client.GameFacade.Screens?.CurrentUIScreen?.GetHashCode() + " dialogs=" + string.Join(",", FSO.Client.UI.Framework.UIScreen.Current?.GetChildren().Select(c => c.GetType().Name) ?? new string[0]) + " mode=" + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " clock=" + WorldClock.Now());
+                    if (t > 110) { CityNet.Stop(); Environment.Exit(0); }
+                }, null, 20000, 15000);
+            }
+            NetFrames++;
+            if (NetFrames == 200) FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new Simitone.Client.UI.Panels.UIJoinDialog(() => Simitone.Client.UI.Panels.UIMainMenu.Current?.Play()), true);
+            if (NetFrames == 330) PendingShot = Path.Combine(OutDir, "join.png");
+            if (NetFrames >= 340 && NetFrames < 900 && NetFrames % 60 == 0 && Simitone.Client.UI.Panels.UIJoinDialog.Current != null && !CityNet.Active)
+                Log("join: " + (Simitone.Client.UI.Panels.UIJoinDialog.Current.JoinFirst() ? "joining " + CityNet.Status : "no city found yet"));
+            if (NetFrames == 1200) { PendingShot = Path.Combine(OutDir, "guest.png"); Log("guest status: " + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " save=" + SaveManager.CurrentPath + " clock=" + WorldClock.Now()); }
+            if (NetFrames == 1500) { PendingShot = Path.Combine(OutDir, "guest2.png"); Log("guest status: " + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " clock=" + WorldClock.Now()); }
+            if (NetFrames == 1560) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+        }
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
         private static Simitone.Client.UI.Panels.UIMultiplayerDialog MultiDialog;
@@ -167,7 +201,7 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 480) { MenuDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
             if (MenuFrames == 500) Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves();
             if (MenuFrames == 580) PendingShot = Path.Combine(OutDir, "saves.png");
-            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); MultiDialog = new Simitone.Client.UI.Panels.UIMultiplayerDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MultiDialog, true); }
+            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); MultiDialog = new Simitone.Client.UI.Panels.UIMultiplayerDialog("simville", null); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MultiDialog, true); }
             if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
             if (MenuFrames == 680) { MultiDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
             if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
@@ -179,6 +213,8 @@ namespace Simitone.Client.Utils
         public static void Update(TS1GameScreen screen)
         {
             if (MenuTest) { UpdateMenuTest(screen); return; }
+            if (NetTest == "guest") { UpdateNetGuest(screen); return; }
+            if (NetTest == "host" && !NetHostStarted) { NetHostStarted = true; CityNet.StartHost("Ville de test"); }
             var vm = screen.vm;
             if (!Enabled || vm == null || !vm.Ready) return;
 

@@ -209,6 +209,17 @@ namespace Simitone.Client.UI.Panels
                 BgSound = HITVM.Get().PlaySoundEvent(config.BGSound);
                 BgSound?.AddOwner(-25); // null when sound is disabled (-nosound)
             }
+            //multiplayer: where the other player is
+            PeerLabel = new UILabel();
+            PeerLabel.CaptionStyle = PeerLabel.CaptionStyle.Clone();
+            PeerLabel.CaptionStyle.Size = 12;
+            PeerLabel.CaptionStyle.Color = new Color(120, 235, 170);
+            PeerLabel.CaptionStyle.Shadow = true;
+            PeerLabel.Alignment = TextAlignment.Center | TextAlignment.Bottom;
+            PeerLabel.Size = new Vector2(160, 20);
+            PeerLabel.Visible = false;
+            Add(PeerLabel);
+
             Mode = mode;
             Zoom = Zoom;
             CenterPositionX = CenterPositionX;
@@ -262,9 +273,21 @@ namespace Simitone.Client.UI.Panels
             //DrawLocalTexture(batch, texture, new Vector2());
         }
 
+        private UILabel PeerLabel;
+
         public override void Update(UpdateState state)
         {
             base.Update(state);
+            if (PeerLabel != null)
+            {
+                Vector2 pos;
+                PeerLabel.Visible = CityNet.Connected && HousePositions != null && HousePositions.TryGetValue(CityNet.PeerHouse, out pos);
+                if (PeerLabel.Visible && HousePositions.TryGetValue(CityNet.PeerHouse, out pos))
+                {
+                    PeerLabel.Caption = CityNet.PeerName + " est ici";
+                    PeerLabel.Position = pos - new Vector2(80, 50);
+                }
+            }
         }
     }
 
