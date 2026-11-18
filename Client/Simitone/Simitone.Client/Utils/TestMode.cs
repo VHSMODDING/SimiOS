@@ -622,6 +622,19 @@ namespace Simitone.Client.Utils
                         + " budget=" + vm.TS1State?.CurrentFamily?.Budget + " holding=" + screen.LotControl.ObjectHolder.Holding?.Group?.BaseObject
                         + " screen=" + FSO.Client.UI.Framework.UIScreen.Current.ScreenWidth + "x" + FSO.Client.UI.Framework.UIScreen.Current.ScreenHeight);
                     break;
+                case "notestate":
+                    {
+                        var ns = screen.Notifications;
+                        var kids = screen.GetChildren();
+                        Log("notestate parent=" + (ns?.Parent == screen) + " index=" + kids.IndexOf(ns) + "/" + kids.Count + " visible=" + ns?.Visible + " items=" + ns?.GetChildren().Count
+                            + " first=" + string.Join(",", ns?.GetChildren().Take(2).Select(c => c.Position + " op=" + c.Opacity + " vis=" + c.Visible) ?? new string[0]) + " screenW=" + screen.ScreenWidth
+                            + " last=" + kids.LastOrDefault()?.GetType().Name);
+                    }
+                    break;
+                case "notify":
+                    var nParts = arg.Split('|');
+                    screen.Notifications.Add(nParts[0], nParts.Length > 1 ? nParts[1] : "");
+                    break;
                 case "closepie":
                     screen.LotControl.ClosePie();
                     break;

@@ -212,6 +212,9 @@ namespace Simitone.Client.UI.Screens
             NetStatus.Position = new Vector2(0, 8);
             Add(NetStatus);
 
+            Notifications = new UINotifications();
+            Add(Notifications);
+
             if (Content.Get().TS1)
             {
                 //the game starts with the original neighbourhood: switch to the save being played
@@ -235,6 +238,7 @@ namespace Simitone.Client.UI.Screens
             }
         }
         private UILabel NetStatus;
+        public UINotifications Notifications;
         private static string CitySynced;
         private static DateTime CitySyncedAt;
         static TS1GameScreen()
@@ -488,6 +492,12 @@ namespace Simitone.Client.UI.Screens
             }
             base.Update(state);
             UpdateAutoFastForward();
+            //notifications above the lot and its panels, which are added later
+            if (Notifications != null)
+            {
+                var kids = GetChildren();
+                if (kids.Count > 0 && kids[kids.Count - 1] != Notifications && kids[kids.Count - 1] != NetStatus) { Remove(Notifications); Add(Notifications); }
+            }
             UpdateNetStatus();
             NpcRegistry.Update(this);
             if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)

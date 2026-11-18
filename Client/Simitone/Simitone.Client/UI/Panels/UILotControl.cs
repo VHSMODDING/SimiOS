@@ -196,6 +196,19 @@ namespace Simitone.Client.UI.Panels
         {
             if (info != null && ((info.DialogID == LastDialogID && info.DialogID != 0 && info.Block))) return;
             if (info != null && info.Block && info.IsTravel && vm.TS1 && AskTravelCompanions(info)) return;
+            //simple messages (OK only) become notifications on the side: the game goes on
+            if (info != null && vm.TS1 && (info.Operand == null || info.Operand.Type == VMDialogType.Message)
+                && info.Title != "SimAntics Exception!" && Parent is TS1GameScreen noteScreen && noteScreen.Notifications != null)
+            {
+                TestMode.Log("notification \"" + info.Title + "\": " + (info.Message ?? "").Replace("\n", " "));
+                noteScreen.Notifications.Add(info.Title, info.Message);
+                if (info.Block)
+                {
+                    LastDialogID = info.DialogID;
+                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 0, ResponseText = "" });
+                }
+                return;
+            }
             if (info != null && TestMode.HandleDialog(vm, info)) return;
             //return if same dialog as before, or not ours
             if ((info == null || info.Block) && BlockingDialog != null)
