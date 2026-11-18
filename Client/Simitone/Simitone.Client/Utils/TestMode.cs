@@ -164,28 +164,55 @@ namespace Simitone.Client.Utils
 
         private static System.Threading.Timer NetWatchdog;
 
+        private static DateTime NetStart;
+        private static int NetStep;
+
+        /// <summary>
+        /// Guest test: join the first city found, play house 7, visit the host live at house 5,
+        /// log who is there, come back home, quit. Steps are timed in seconds.
+        /// </summary>
         private static void UpdateNetGuest(TS1GameScreen screen)
         {
-            if (NetWatchdog == null)
-            {
-                //status and exit on a timer: they must happen even if the game loop slows down
-                var start = DateTime.Now;
-                NetWatchdog = new System.Threading.Timer((o) =>
-                {
-                    var t = (DateTime.Now - start).TotalSeconds;
-                    Log("guest t=" + (int)t + " frames=" + NetFrames + " screen=" + FSO.Client.GameFacade.Screens?.CurrentUIScreen?.GetType().Name + "#" + FSO.Client.GameFacade.Screens?.CurrentUIScreen?.GetHashCode() + " dialogs=" + string.Join(",", FSO.Client.UI.Framework.UIScreen.Current?.GetChildren().Select(c => c.GetType().Name) ?? new string[0]) + " mode=" + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " clock=" + WorldClock.Now());
-                    if (t > 110) { CityNet.Stop(); Environment.Exit(0); }
-                }, null, 20000, 15000);
-            }
             NetFrames++;
-            if (NetFrames == 200) FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new Simitone.Client.UI.Panels.UIJoinDialog(() => Simitone.Client.UI.Panels.UIMainMenu.Current?.Play()), true);
-            if (NetFrames == 330) PendingShot = Path.Combine(OutDir, "join.png");
-            if (NetFrames >= 340 && NetFrames < 900 && NetFrames % 60 == 0 && Simitone.Client.UI.Panels.UIJoinDialog.Current != null && !CityNet.Active)
-                Log("join: " + (Simitone.Client.UI.Panels.UIJoinDialog.Current.JoinFirst() ? "joining " + CityNet.Status : "no city found yet"));
-            if (NetFrames == 1200) { PendingShot = Path.Combine(OutDir, "guest.png"); Log("guest status: " + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " save=" + SaveManager.CurrentPath + " clock=" + WorldClock.Now()); }
-            if (NetFrames == 1500) { PendingShot = Path.Combine(OutDir, "guest2.png"); Log("guest status: " + CityNet.Mode + " peer=" + CityNet.PeerName + " peerHouse=" + CityNet.PeerHouse + " clock=" + WorldClock.Now()); }
-            if (NetFrames == 1560) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+            if (NetStart == default)
+            {
+                NetStart = DateTime.Now;
+                NetWatchdog = new System.Threading.Timer((o) => { CityNet.Stop(); Environment.Exit(0); }, null, 170000, System.Threading.Timeout.Infinite);
+            }
+            var t = (DateTime.Now - NetStart).TotalSeconds;
+            Func<string> lotSims = () => screen.vm == null ? "no lot" : "lot " + screen.vm.GetGlobalValue(10) + " remote=" + screen.RemoteVisit
+                + " me=" + screen.SelectedAvatar?.Name + " sims=" + string.Join(", ", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name));
+            switch (NetStep)
+            {
+                case 0: if (t > 3) { FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new Simitone.Client.UI.Panels.UIJoinDialog(() => Simitone.Client.UI.Panels.UIMainMenu.Current?.Play()), true); NetStep++; } break;
+                case 1: if (t > 6) { PendingShot = Path.Combine(OutDir, "join.png"); NetStep++; } break;
+                case 2:
+                    if (Simitone.Client.UI.Panels.UIJoinDialog.Current != null && !CityNet.Active && NetFrames % 60 == 0)
+                        Log("join: " + (Simitone.Client.UI.Panels.UIJoinDialog.Current.JoinFirst() ? "joining" : "no city yet"));
+                    if (CityNet.Connected && screen.TS1NeighPanel != null && Simitone.Client.UI.Panels.UIJoinDialog.Current == null && t > 15)
+                    {
+                        var switcher = screen.GetChildren().FirstOrDefault(x => x is Simitone.Client.UI.Panels.UINeighbourhoodSwitcher);
+                        Log("guest: playing house 7");
+                        screen.PlayHouse(7, switcher);
+                        NetStep++;
+                    }
+                    break;
+                case 3:
+                    if (screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
+                    {
+                        Log("guest at home: " + lotSims() + " ; host is at house " + CityNet.PeerHouse);
+                        VisitTravel.VisitNow(screen, (short)CityNet.PeerHouse, false);
+                        NetStep++; NetStart2 = DateTime.Now;
+                    }
+                    break;
+                case 4: if ((DateTime.Now - NetStart2).TotalSeconds > 20) { Log("guest visiting: " + lotSims()); PendingShot = Path.Combine(OutDir, "guest_visit.png"); NetStep++; } break;
+                case 5: if ((DateTime.Now - NetStart2).TotalSeconds > 35) { Log("guest visiting: " + lotSims() + " time " + screen.vm?.Context.Clock.Hours + ":" + screen.vm?.Context.Clock.Minutes); PendingShot = Path.Combine(OutDir, "guest_visit2.png"); NetStep++; } break;
+                case 6: if ((DateTime.Now - NetStart2).TotalSeconds > 40) { Log("guest: going home"); screen.GoHomeFromRemote(); NetStep++; } break;
+                case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest back: " + lotSims()); NetStep++; } break;
+                case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
+            }
         }
+        private static DateTime NetStart2;
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
         private static Simitone.Client.UI.Panels.UIMultiplayerDialog MultiDialog;

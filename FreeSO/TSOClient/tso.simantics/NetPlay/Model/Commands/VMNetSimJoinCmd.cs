@@ -22,6 +22,25 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
 
         public override bool Execute(VM vm)
         {
+            if (vm.TS1 && AvatarState != null && AvatarState.CustomGUID != 0)
+            {
+                //Simitone multiplayer: a visitor from another computer joins with their own Sim
+                //(it exists in both copies of the city), placed at the mailbox
+                var visitor = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == AvatarState.CustomGUID) as VMAvatar;
+                if (visitor == null)
+                {
+                    visitor = vm.Context.CreateObjectInstance(AvatarState.CustomGUID, LotTilePos.OUT_OF_WORLD, Direction.NORTH)?.BaseObject as VMAvatar;
+                    if (visitor == null) return true;
+                    var door = vm.Entities.FirstOrDefault(x => (x.Object.OBJ.GUID == 0xEF121974 || x.Object.OBJ.GUID == 0x1D95C9B0));
+                    if (door != null) VMFindLocationFor.FindLocationFor(visitor, door, vm.Context, VMPlaceRequestFlags.Default);
+                    else visitor.SetPosition(LotTilePos.FromBigTile(3, 3, 1), Direction.NORTH, vm.Context);
+                }
+                visitor.PersistID = ActorUID;
+                visitor.AvatarState.Permissions = VMTSOAvatarPermissions.Owner; //TS1 objects check the household, not TSO permissions; build mode is closed to visitors by the client
+                vm.Context.ObjectQueries.RegisterAvatarPersist(visitor, visitor.PersistID);
+                if (VM.UseWorld) FSO.HIT.HITVM.Get().PlaySoundEvent("lot_enter");
+                return true;
+            }
             if (vm.TS1)
             {
                 if (vm.TS1State.CurrentFamily == null) return true;

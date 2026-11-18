@@ -72,6 +72,13 @@ namespace Simitone.Client.Utils
                 screen.LotControl.Visible = true;
                 screen.Bg.Visible = false;
                 if (house <= 0 || house == home) return;
+                //the other player is there: join them live
+                if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
+                {
+                    TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house);
+                    screen.StartRemoteVisit(CityNet.PeerAddress, sim, (short)house);
+                    return;
+                }
                 ChooseCompanions(screen, sim, (short)house);
             };
         }
@@ -99,6 +106,12 @@ namespace Simitone.Client.Utils
         {
             var sim = screen.SelectedAvatar as VMAvatar;
             if (sim == null) return;
+            if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
+            {
+                TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house);
+                screen.StartRemoteVisit(CityNet.PeerAddress, sim, house);
+                return;
+            }
             var travellers = new List<VMAvatar> { sim };
             if (everyone) travellers.AddRange(Household(screen.vm, sim));
             VisitedHouse = house;
@@ -108,6 +121,7 @@ namespace Simitone.Client.Utils
         /// <summary>Back home with the household Sims on the visited lot.</summary>
         public static void GoHome(TS1GameScreen screen, VMAvatar sim)
         {
+            if (screen.RemoteVisit) { screen.GoHomeFromRemote(); return; }
             var travellers = new List<VMAvatar> { sim };
             travellers.AddRange(Household(screen.vm, sim));
             TestMode.Log("visit: back home with " + string.Join(", ", travellers.Select(x => x.Name)));

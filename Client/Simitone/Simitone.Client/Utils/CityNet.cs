@@ -35,6 +35,8 @@ namespace Simitone.Client.Utils
 
         public static string PlayerName => Environment.MachineName.Replace(".local", "");
         public static string PeerName { get; private set; }
+        /// <summary>The other player's address (to join the lot they are on).</summary>
+        public static string PeerAddress => (Peer?.Client?.RemoteEndPoint as IPEndPoint)?.Address.ToString();
         public static string SaveName { get; private set; }
 
         /// <summary>Where the other player is: house number (0: neighbourhood view).</summary>

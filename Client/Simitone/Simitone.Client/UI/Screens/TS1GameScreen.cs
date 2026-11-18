@@ -242,6 +242,9 @@ namespace Simitone.Client.UI.Screens
         private void UpdateNetStatus()
         {
             if (NetStatus == null) return;
+            //both players connected: the lot we play is open to the other's visits
+            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && !LotNet.Hosting && Driver is VMServerDriver sd)
+                LotNet.Host(sd);
             NetStatus.Visible = CityNet.Active;
             if (!CityNet.Active) return;
             //stay above the neighbourhood map and the lot, which are added later
@@ -385,6 +388,7 @@ namespace Simitone.Client.UI.Screens
 
         public void ChangeSpeedTo(int speed)
         {
+            if (RemoteVisit) return; //the lot's host sets the speed
             //multiplayer: one time for the whole city, so normal speed, no pause
             if (CityNet.Connected) speed = 1;
             //0 speed is 0x
@@ -507,7 +511,7 @@ namespace Simitone.Client.UI.Screens
                 var speed = Math.Min(Math.Max((int)vm.SpeedMultiplier, 0), 3);
                 Traffic.Update((float)state.Time.ElapsedGameTime.TotalSeconds, speed == 0);
             }
-            Aging?.Update();
+            if (!RemoteVisit) Aging?.Update();
 
             if (state.NewKeys.Contains(Microsoft.Xna.Framework.Input.Keys.F12) && GraphicsModeControl.Mode != GlobalGraphicsMode.Full2D)
             {
@@ -651,6 +655,7 @@ namespace Simitone.Client.UI.Screens
 
         public void CleanupLastWorld()
         {
+            LotNet.StopHosting();
             if (vm == null) return;
 
             //clear our cache too, if the setting lets us do that
@@ -687,10 +692,14 @@ namespace Simitone.Client.UI.Screens
 
         private VMMarshal SavedLot;
 
-        public void InitializeLot()
+        public void InitializeLot() => InitializeLot((VMNetDriver)null);
+
+        /// <param name="driver">Null: this computer simulates the lot. A client driver: the lot is
+        /// simulated by the other player's computer (live visit).</param>
+        public void InitializeLot(VMNetDriver driver)
         {
             //the lot being left gives the neighbourhood's time to the next one
-            if (vm != null && vm.Ready) WorldClock.Remember(vm);
+            if (vm != null && vm.Ready && !RemoteVisit) WorldClock.Remember(vm);
             CleanupLastWorld();
             World = new FSO.LotView.World(GameFacade.GraphicsDevice);
 
@@ -698,7 +707,7 @@ namespace Simitone.Client.UI.Screens
             GameFacade.Scenes.Add(World);
 
             var globalLink = new VMTS1GlobalLinkStub();
-            Driver = new VMServerDriver(globalLink);
+            Driver = driver ?? new VMServerDriver(globalLink);
 
             vm = new VM(new VMContext(World), Driver, new UIHeadlineRendererProvider());
             vm.ListenBHAVChanges();
@@ -738,6 +747,7 @@ namespace Simitone.Client.UI.Screens
             //coming back home: the house was frozen while away, but time went on
             WorldClock.Apply(vm);
             CityNet.SetPresence(vm.GetGlobalValue(10));
+            if (CityNet.Connected) LotNet.Host(Driver as VMServerDriver);
             Content.Get().Neighborhood.GameState.TravelSubset = null;
 
             vm.TS1State.ActivateFamily(vm, ActiveFamily);
@@ -913,6 +923,7 @@ namespace Simitone.Client.UI.Screens
                 //one continuous time on every lot
                 WorldClock.Apply(vm);
                 CityNet.SetPresence(vm.GetGlobalValue(10));
+                if (CityNet.Connected) LotNet.Host(Driver as VMServerDriver);
                 LoadSurrounding(short.Parse(lotName.Substring(lotName.Length - 6, 2)));
                 var gameSettings = GlobalSettings.Default;
                 Traffic = new TrafficController(vm)
@@ -1090,7 +1101,20 @@ namespace Simitone.Client.UI.Screens
             if (vm == null) return;
             LotControl.ActiveEntity = null;
             LotControl.RefreshCut();
+            if (RemoteVisit && !RemoteVisitShown)
+            {
+                //the other player's lot has arrived: show it like any lot, on our Sim
+                RemoteVisitShown = true;
+                GameFacade.Cursor.SetCursor(CursorType.Normal);
+                if (Frontend != null) Remove(Frontend);
+                Frontend = new UISimitoneFrontend(this);
+                Add(Frontend);
+                ZoomLevel = 1;
+                var me = SelectedAvatar;
+                if (me?.WorldUI != null) vm.Context.World.CenterTo((FSO.LotView.Components.EntityComponent)me.WorldUI);
+            }
         }
+        private bool RemoteVisitShown;
 
         private void SaveHouseButton_OnButtonClick(UIElement button)
         {
@@ -1239,9 +1263,62 @@ namespace Simitone.Client.UI.Screens
             return png;
         }
 
+        /// <summary>Live visit: this computer runs the other player's lot as a client.</summary>
+        public bool RemoteVisit;
+        private const uint VISITOR_UID = 70001;
+
+        /// <summary>
+        /// Joins the lot the other player is on, as "sim". The home lot is kept aside (as for any
+        /// trip) and comes back with GoHomeFromRemote.
+        /// </summary>
+        public void StartRemoteVisit(string address, VMAvatar sim, short house)
+        {
+            if (vm == null) return;
+            if (!Downtown) SavedLot = vm.Save();
+            WorldClock.Remember(vm);
+            var avatar = new VMNetAvatarPersistState
+            {
+                Name = sim.Name,
+                PersistID = VISITOR_UID,
+                CustomGUID = sim.Object.OBJ.GUID,
+                Permissions = FSO.SimAntics.Model.TSOPlatform.VMTSOAvatarPermissions.Owner,
+                DefaultSuits = new VMAvatarDefaultSuits(false)
+            };
+            var driver = LotNet.Join(address, VISITOR_UID, avatar, (state, progress) => { });
+            LotNet.OnVisitEnded -= GoHomeFromRemote;
+            LotNet.OnVisitEnded += GoHomeFromRemote;
+            Downtown = true;
+            RemoteVisit = true;
+            RemoteVisitShown = false;
+            VisitTravel.VisitedHouse = house;
+            InitializeLot(driver);
+            vm.MyUID = VISITOR_UID;
+            CityNet.SetPresence(house);
+            Traffic = null;
+            Aging = null;
+        }
+
+        public void GoHomeFromRemote()
+        {
+            if (!RemoteVisit) return;
+            LotNet.OnVisitEnded -= GoHomeFromRemote;
+            LotNet.LeaveVisit();
+            RemoteVisit = false;
+            VisitTravel.VisitedHouse = 0;
+            Downtown = false;
+            if (SavedLot != null)
+            {
+                var home = SavedLot;
+                SavedLot = null;
+                InitializeLot(home);
+            }
+            else ExitLot();
+        }
+
         public void ExitLot()
         {
             VisitTravel.VisitedHouse = 0;
+            if (RemoteVisit) { RemoteVisit = false; LotNet.LeaveVisit(); }
             CleanupLastWorld();
             NeighSelection(CurrentNeighborhoodMode);
             Downtown = false;
