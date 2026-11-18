@@ -126,6 +126,33 @@ namespace Simitone.Client
             return true;
         }
 
+        private Point LastDrawable, LastLogical;
+
+        /// <summary>
+        /// macOS resizes the Retina drawable a little after the window: the size seen in
+        /// ClientSizeChanged can be stale (wrong mouse scale, world drawn at the old size).
+        /// Check every frame and apply the new size once it has really changed.
+        /// </summary>
+        private void CheckMacDrawableSize()
+        {
+            if (!OperatingSystem.IsMacOS() || !GlobalSettings.Default.Windowed || Window.Handle == IntPtr.Zero) return;
+            int dw, dh;
+            try { SDL_GL_GetDrawableSize(Window.Handle, out dw, out dh); }
+            catch { return; }
+            var logical = new Point(Window.ClientBounds.Width, Window.ClientBounds.Height);
+            var drawable = new Point(dw, dh);
+            if (drawable == LastDrawable && logical == LastLogical) return;
+            var first = LastDrawable == Point.Zero;
+            LastDrawable = drawable;
+            LastLogical = logical;
+            if (first || logical.X <= 0 || logical.Y <= 0) return;
+            if (ApplyMacRetinaDrawable(logical.X, logical.Y, out var w, out var h) && uiLayer?.CurrentUIScreen != null)
+            {
+                uiLayer.SpriteBatch.ResizeBuffer(w, h);
+                uiLayer.CurrentUIScreen.GameResized();
+            }
+        }
+
         void Window_ClientSizeChanged(object sender, EventArgs e)
         {
             if (newChange || !GlobalSettings.Default.Windowed) return;
@@ -454,6 +481,7 @@ namespace Simitone.Client
                 GameController.EnterLoading();
             }
             GameThread.UpdateExecuting = true;
+            CheckMacDrawableSize();
 
             if (HITVM.Get() != null) HITVM.Get().Tick();
 
