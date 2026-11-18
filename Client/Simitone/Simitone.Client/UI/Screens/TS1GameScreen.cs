@@ -634,6 +634,8 @@ namespace Simitone.Client.UI.Screens
 
         public void InitializeLot()
         {
+            //the lot being left gives the neighbourhood's time to the next one
+            if (vm != null && vm.Ready) WorldClock.Remember(vm);
             CleanupLastWorld();
             World = new FSO.LotView.World(GameFacade.GraphicsDevice);
 
@@ -678,6 +680,9 @@ namespace Simitone.Client.UI.Screens
             InitializeLot();
             vm.MyUID = 65537;
             vm.Load(marshal);
+            //coming back home: the house was frozen while away, but time went on
+            WorldClock.Apply(vm);
+            Content.Get().Neighborhood.GameState.TravelSubset = null;
 
             vm.TS1State.ActivateFamily(vm, ActiveFamily);
 
@@ -762,7 +767,14 @@ namespace Simitone.Client.UI.Screens
                 var tripInProgress = (Content.Get().Neighborhood?.GameState?.LotTransitInfo ?? 0) == 1;
                 if (ActiveFamily != null && (!Downtown || tripInProgress))
                 {
-                    ActiveFamily.SelectWholeFamily();
+                    //Simitone: on a trip, only the Sims the player chose to take along
+                    var cross = Content.Get().Neighborhood.GameState;
+                    if (Downtown && tripInProgress && cross.TravelSubset != null && cross.TravelSubset.Length > 0)
+                        ActiveFamily.RuntimeSubset = cross.TravelSubset;
+                    else
+                        ActiveFamily.SelectWholeFamily();
+                    //back home: the trip is over
+                    if (!Downtown) cross.TravelSubset = null;
                     vm.TS1State.ActivateFamily(vm, ActiveFamily);
                     var tripScreen = this;
                     GameThread.NextUpdate((state) =>

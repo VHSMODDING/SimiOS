@@ -17,6 +17,8 @@ namespace FSO.SimAntics.Model
         public string No;
         public string Cancel;
 
-        public ulong DialogID; //what primitive this dialog belongs to. (GUID<<32) | (BHAVID<<16) | (pointer) informs ui of duplicates.
+        public ulong DialogID;
+        /// <summary>TS1: a "leave the lot?" question (its yes answer changes lot).</summary>
+        public bool IsTravel; //what primitive this dialog belongs to. (GUID<<32) | (BHAVID<<16) | (pointer) informs ui of duplicates.
     }
 }

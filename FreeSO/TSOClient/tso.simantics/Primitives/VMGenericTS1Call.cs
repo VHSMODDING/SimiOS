@@ -109,7 +109,19 @@ namespace FSO.SimAntics.Primitives
                     var people = new List<VMAvatar>();
 
                     people.Add((VMAvatar)context.Caller);
-                    if (crossData.LotTransitInfo == 1)
+                    var chosen = crossData.TravelSubset;
+                    if (chosen != null)
+                    {
+                        //Simitone: the Sims the player chose to take along
+                        foreach (VMAvatar person in context.VM.Context.ObjectQueries.Avatars)
+                        {
+                            if (person != context.Caller && System.Array.IndexOf(chosen, person.Object.OBJ.GUID) >= 0)
+                                people.Add(person);
+                        }
+                        crossData.TravelSubset = people.Select(x => x.Object.OBJ.GUID).ToArray();
+                        crossData.LotTransitInfo = (short)(people.Count > 1 ? 1 : (global34 == 1 ? 0 : global34));
+                    }
+                    else if (crossData.LotTransitInfo == 1)
                     {
                         foreach (VMAvatar person in context.VM.Context.ObjectQueries.Avatars)
                         {
@@ -159,6 +171,7 @@ namespace FSO.SimAntics.Primitives
                     context.VM.SendCommand(new VMNetChangeControlCmd() { TargetID = control.ObjectID });
                     crossDataDT.ActiveFamily.SelectOneMember(crossDataDT.DowntownSimGUID);
                     context.VM.TS1State.ActivateFamily(context.VM, crossDataDT.ActiveFamily);
+                    BringCompanions(context, crossDataDT);
 
                     context.Thread.TempRegisters[0] = context.VM.GetGlobalValue(3);
                     if (VM.UseWorld) context.VM.Context.World.CenterTo((AvatarComponent)(context.VM.GetObjectById(context.VM.GetGlobalValue(3))?.WorldUI));
@@ -236,7 +249,9 @@ namespace FSO.SimAntics.Primitives
                     var crossData2 = Content.Content.Get().Neighborhood.GameState;
                     if (crossData2.LotTransitInfo == 1)
                     {
-                        crossData2.ActiveFamily.SelectWholeFamily();
+                        if (crossData2.TravelSubset != null && crossData2.TravelSubset.Length > 0)
+                            crossData2.ActiveFamily.RuntimeSubset = crossData2.TravelSubset;
+                        else crossData2.ActiveFamily.SelectWholeFamily();
                         context.VM.TS1State.ActivateFamily(context.VM, crossData2.ActiveFamily);
                         context.Thread.TempRegisters[0] = context.VM.GetGlobalValue(9);
 
@@ -369,6 +384,34 @@ namespace FSO.SimAntics.Primitives
             if (family.FamilyGUIDs.Length == 0)
             {
                 family.ChunkParent.FullRemoveChunk(family);
+            }
+        }
+
+        /// <summary>
+        /// Simitone: the Sims chosen to come along with the downtown Sim arrive too, at the
+        /// mailbox, with the motives they left with.
+        /// </summary>
+        private void BringCompanions(VMStackFrame context, Content.TS1.TS1GameState cross)
+        {
+            var subset = cross.TravelSubset;
+            if (subset == null || subset.Length < 2 || cross.ActiveFamily == null) return;
+            cross.ActiveFamily.RuntimeSubset = subset;
+            context.VM.TS1State.VerifyFamily(context.VM);
+            foreach (var guid in subset)
+            {
+                if (guid == cross.DowntownSimGUID) continue;
+                var person = context.VM.Context.ObjectQueries.GetObjectsByGUID(guid)?.FirstOrDefault() as VMAvatar;
+                if (person == null) continue;
+                var inv = InitInventory(person.GetPersonData(VMPersonDataVariable.NeighborId));
+                if (inv.Count(x => x.Type == 2 && x.GUID < 7) == 0) continue;
+                person.SetMotiveData(VMMotive.Bladder, GetIData(inv, 0));
+                person.SetMotiveData(VMMotive.Comfort, GetIData(inv, 1));
+                person.SetMotiveData(VMMotive.Energy, GetIData(inv, 2));
+                person.SetMotiveData(VMMotive.Fun, GetIData(inv, 3));
+                person.SetMotiveData(VMMotive.Hunger, GetIData(inv, 4));
+                person.SetMotiveData(VMMotive.Hygiene, GetIData(inv, 5));
+                person.SetMotiveData(VMMotive.Social, GetIData(inv, 6));
+                inv.RemoveAll(x => x.Type == 2 && x.GUID < 7 && x.GUID >= 0);
             }
         }
 

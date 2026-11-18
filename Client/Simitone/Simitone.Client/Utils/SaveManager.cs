@@ -103,6 +103,7 @@ namespace Simitone.Client.Utils
             GlobalSettings.Default.CurrentSave = save.Original ? "" : save.Path;
             GlobalSettings.Default.NeighbourhoodCity = save.City;
             GlobalSettings.Default.Save();
+            WorldClock.Forget();
             Content.Get().Neighborhood.InitFolder(save.Path);
         }
 
@@ -142,6 +143,7 @@ namespace Simitone.Client.Utils
             GlobalSettings.Default.CurrentSave = info.Path;
             GlobalSettings.Default.NeighbourhoodCity = city;
             GlobalSettings.Default.Save();
+            WorldClock.Forget();
             Content.Get().Neighborhood.InitFolder(info.Path);
             WriteInfo(info);
             info.LastPlayed = DateTime.Now;

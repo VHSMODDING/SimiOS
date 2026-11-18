@@ -33,9 +33,26 @@ namespace Simitone.Client.Utils
             get
             {
                 var path = FilePath;
-                return path != null && File.Exists(path);
+                return Live != null || (path != null && File.Exists(path));
             }
         }
+
+        /// <summary>
+        /// The neighbourhood's time right now, while playing: it follows the Sims from lot to lot
+        /// (trips downtown, back home) even before the game is saved.
+        /// </summary>
+        private static Time? Live;
+
+        /// <summary>The lot being left: its time is the neighbourhood's time now.</summary>
+        public static void Remember(VM vm)
+        {
+            if (vm?.Context?.Clock == null) return;
+            var c = vm.Context.Clock;
+            Live = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
+        }
+
+        /// <summary>Another save was loaded: back to its saved time.</summary>
+        public static void Forget() { Live = null; }
 
         /// <summary>
         /// Puts the lot at the neighbourhood's time. The first time (no saved time yet), the
@@ -43,7 +60,7 @@ namespace Simitone.Client.Utils
         /// </summary>
         public static void Apply(VM vm)
         {
-            var saved = Read();
+            var saved = Live ?? Read();
             if (saved == null)
             {
                 //first time: start from the latest date among the houses, so no lot goes back in time
@@ -67,7 +84,8 @@ namespace Simitone.Client.Utils
             var path = FilePath;
             if (path == null || vm == null) return;
             var c = vm.Context.Clock;
-            Write(new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes });
+            Live = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
+            Write(Live.Value);
         }
 
         private static void Write(Time t)

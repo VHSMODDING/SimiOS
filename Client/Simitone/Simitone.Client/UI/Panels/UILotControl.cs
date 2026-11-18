@@ -195,6 +195,7 @@ namespace Simitone.Client.UI.Panels
         void vm_OnDialog(FSO.SimAntics.Model.VMDialogInfo info)
         {
             if (info != null && ((info.DialogID == LastDialogID && info.DialogID != 0 && info.Block))) return;
+            if (info != null && info.Block && info.IsTravel && vm.TS1 && AskTravelCompanions(info)) return;
             if (info != null && TestMode.HandleDialog(vm, info)) return;
             //return if same dialog as before, or not ours
             if ((info == null || info.Block) && BlockingDialog != null)
@@ -346,6 +347,53 @@ namespace Simitone.Client.UI.Panels
             });
             Parent.Remove(TS1NeighSelector);
             TS1NeighSelector = null;
+        }
+
+        /// <summary>
+        /// TS1's "leave the lot?" question is replaced: with other household Sims on the lot,
+        /// a small window asks who goes along; alone, the Sim just leaves. Time is shared by every
+        /// lot, so the warning about the house being saved as it is no longer applies.
+        /// </summary>
+        private bool AskTravelCompanions(FSO.SimAntics.Model.VMDialogInfo info)
+        {
+            var leaving = info.Caller as VMAvatar;
+            var family = vm.TS1State?.CurrentFamily;
+            if (leaving == null || family == null) return false;
+            LastDialogID = info.DialogID;
+            var cross = Content.Get().Neighborhood.GameState;
+            var candidates = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
+                .Where(x => x != leaving && !x.IsPet && family.FamilyGUIDs.Contains(x.Object.OBJ.GUID)
+                    && x.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.IsGhost) == 0
+                    && x.Position != LotTilePos.OUT_OF_WORLD)
+                .ToList();
+            TestMode.Log("travel question from " + leaving.Name + ", household on the lot: " + string.Join(", ", candidates.Select(x => x.Name)));
+
+            Action<List<VMAvatar>> answer = (chosen) =>
+            {
+                if (chosen == null)
+                {
+                    cross.TravelSubset = null;
+                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 1, ResponseText = "" });
+                }
+                else
+                {
+                    var subset = new List<uint> { leaving.Object.OBJ.GUID };
+                    subset.AddRange(chosen.Select(x => x.Object.OBJ.GUID));
+                    cross.TravelSubset = subset.ToArray();
+                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 0, ResponseText = "" });
+                }
+                LastDialogID = 0;
+            };
+
+            if (candidates.Count == 0)
+            {
+                answer(new List<VMAvatar>());
+                return true;
+            }
+            var dialog = new UITravelCompanionsDialog(leaving, candidates);
+            dialog.OnResult += answer;
+            UIScreen.GlobalShowDialog(dialog, true);
+            return true;
         }
 
         private void DialogButton0(UIElement button) { DialogResponse(0); }

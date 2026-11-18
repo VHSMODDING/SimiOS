@@ -38,6 +38,7 @@ namespace Simitone.Client.Utils
 
         private static string NextText = "";
         private static byte NextAnswer = 0;
+        private static int NextMapLot = 0;
         private static Func<TS1GameScreen, bool> Waiting;
 
         [System.Runtime.InteropServices.DllImport("libSDL2-2.0.0.dylib", CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
@@ -94,7 +95,7 @@ namespace Simitone.Client.Utils
             if (!Enabled) return false;
             var type = (info.Operand == null) ? VMDialogType.Message : info.Operand.Type;
             var message = (info.Message ?? "").Replace("\r", "").Replace("\n", " ");
-            Log("dialog " + type + " \"" + info.Title + "\": " + message);
+            Log("dialog " + type + " \"" + info.Title + "\": " + message + " [id 0x" + info.DialogID.ToString("X16") + " caller " + info.Caller + " icon " + info.Icon + "]");
             if (!AutoDialogs) return false;
             if (info.Block) AnswerDialog(vm, info, type);
             return true;
@@ -120,11 +121,16 @@ namespace Simitone.Client.Utils
                     code = 1;
                     text = "0";
                     break;
-                case VMDialogType.NumericEntry:
                 case VMDialogType.TS1Vacation:
                 case VMDialogType.TS1Neighborhood:
                 case VMDialogType.TS1StudioTown:
                 case VMDialogType.TS1Magictown:
+                    //"maplot N" picks lot N on the next map, otherwise cancel
+                    code = (byte)(NextMapLot > 0 ? 1 : 0);
+                    text = NextMapLot > 0 ? NextMapLot.ToString() : "";
+                    NextMapLot = 0;
+                    break;
+                case VMDialogType.NumericEntry:
                 case VMDialogType.TS1PhoneBook:
                     code = 0;
                     break;
@@ -442,6 +448,30 @@ namespace Simitone.Client.Utils
                             if (++pcCount >= 6) break;
                         }
                     }
+                    break;
+                case "guid":
+                    {
+                        var gid = Convert.ToUInt32(arg, 16);
+                        var gobj = FSO.Content.Content.Get().WorldObjects.Get(gid);
+                        Log("guid " + arg + ": " + (gobj == null ? "none" : gobj.OBJ.ChunkLabel + " file=" + gobj.Resource.Name + " semiglobal=" + gobj.Resource.SemiGlobal?.Iff?.Filename));
+                    }
+                    break;
+                case "maplot":
+                    NextMapLot = int.Parse(arg);
+                    break;
+                case "companions":
+                    //answer "who goes along?": all, none (leave alone) or cancel
+                    var compDialog = Simitone.Client.UI.Panels.UITravelCompanionsDialog.Current;
+                    if (compDialog == null) { Log("companions: no question open"); break; }
+                    var compChoice = arg == "cancel" ? null : arg == "all" ? compDialog.Candidates : arg == "first" ? compDialog.Candidates.Take(1).ToList() : new List<VMAvatar>();
+                    Log("companions " + arg + ": " + (compChoice == null ? "cancelled" : string.Join(", ", compChoice.Select(x => x.Name))));
+                    compDialog.Finish(compChoice);
+                    break;
+                case "travel":
+                    //who is on the lot, and the subset waiting to travel
+                    Log("travel lot=" + vm.GetGlobalValue(10) + " sims=" + string.Join(", ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Select(x => x.Name))
+                        + " subset=" + string.Join(",", FSO.Content.Content.Get().Neighborhood.GameState.TravelSubset ?? new uint[0])
+                        + " time=" + vm.Context.Clock.DayOfMonth + "/" + vm.Context.Clock.Month + " " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes);
                     break;
                 case "worldclock":
                     //"worldclock" logs the neighbourhood and lot times; "worldclock save" saves the lot time

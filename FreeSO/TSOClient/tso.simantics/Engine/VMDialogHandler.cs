@@ -41,6 +41,8 @@ namespace FSO.SimAntics.Engine
                 Cancel = (operand.CancelStringID == 0) ? null : ParseDialogString(context, source.GetString(operand.CancelStringID - 1), source),
                 DialogID = (context.CodeOwner.GUID << 32) | ((ulong)context.Routine.ID << 16) | context.InstructionPointer
             };
+            if (context.VM.TS1 && operand.Type == VMDialogType.YesNo)
+                info.IsTravel = FSO.SimAntics.Utils.VMTravelDetect.IsTravelQuestion(context);
             context.VM.SignalDialog(info);
         }
 

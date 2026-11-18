@@ -16,8 +16,14 @@ namespace Simitone.Client.UI.Controls
         {
             CaptionStyle = CaptionStyle.Clone();
             CaptionStyle.Size = 37;
-            CaptionStyle.Color = (green)?UIStyle.Current.GreenBtnTxt:UIStyle.Current.BtnTxt;
             CaptionStyle.DisabledColor = UIStyle.Current.BtnDisable;
+            SetGreen(green);
+        }
+
+        /// <summary>Green (selected) or white style.</summary>
+        public void SetGreen(bool green)
+        {
+            CaptionStyle.Color = (green)?UIStyle.Current.GreenBtnTxt:UIStyle.Current.BtnTxt;
             Texture = Content.Get().CustomUI.Get(green ? "greenbutton.png" : "button.png").Get(GameFacade.GraphicsDevice);
         }
     }

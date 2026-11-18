@@ -431,5 +431,10 @@ namespace FSO.Content.TS1
         public FAMI ActiveFamily;
         public uint DowntownSimGUID;
         public short LotTransitInfo;
+        /// <summary>
+        /// Simitone: the Sims leaving together (the caller first), chosen by the player. Null:
+        /// the game's own rule (one Sim downtown, the household on vacation).
+        /// </summary>
+        public uint[] TravelSubset;
     }
 }
