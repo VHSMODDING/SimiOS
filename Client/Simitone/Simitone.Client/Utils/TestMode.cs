@@ -39,6 +39,9 @@ namespace Simitone.Client.Utils
         private static string NextText = "";
         private static byte NextAnswer = 0;
         private static Func<TS1GameScreen, bool> Waiting;
+
+        [System.Runtime.InteropServices.DllImport("libSDL2-2.0.0.dylib", CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
+        private static extern void SDL_SetWindowSize(IntPtr window, int w, int h);
         private static string PendingShot;
         private static int LastHour = -1;
 
@@ -389,6 +392,56 @@ namespace Simitone.Client.Utils
                         Log("spawned avatar body=" + spawnedAvatar.BodyOutfit + " head=" + spawnedAvatar.HeadOutfit);
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
+                    break;
+                case "window":
+                    //resize the window, in points: "window 1512 852"
+                    var wsz = arg.Split(' ');
+                    SDL_SetWindowSize(FSO.Client.GameFacade.Game.Window.Handle, int.Parse(wsz[0]), int.Parse(wsz[1]));
+                    break;
+                case "pie":
+                    //pie menu of the objects matching arg, for the selected Sim, and where the object can be clicked
+                    foreach (var pieObj in vm.Entities.Where(x => x.ToString().IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0).ToList())
+                    {
+                        var pieCaller = screen.SelectedAvatar;
+                        var pieItems = pieCaller == null ? null : pieObj.GetPieMenu(vm, pieCaller, false, true);
+                        Log("pie " + pieObj + " id=" + pieObj.ObjectID + " for " + pieCaller?.Name + ": " + (pieItems == null ? "no Sim" : string.Join(" | ", pieItems.Select(x => x.Name))));
+                        if (pieObj.WorldUI == null) continue;
+                        var pieSp = pieObj.WorldUI.GetScreenPos(screen.World.State);
+                        int hits = 0; var hitAt = "";
+                        for (int dy = -300; dy <= 60; dy += 12)
+                            for (int dx = -120; dx <= 120; dx += 12)
+                            {
+                                var id = screen.World.GetObjectIDAtScreenPos((int)pieSp.X + dx, (int)pieSp.Y + dy, FSO.Client.GameFacade.GraphicsDevice);
+                                if (id == pieObj.ObjectID) { hits++; if (hitAt == "") hitAt = ((int)pieSp.X + dx) + "," + ((int)pieSp.Y + dy); }
+                            }
+                        Log("pie clickable points=" + hits + " first=" + hitAt);
+                    }
+                    break;
+                case "pickcheck":
+                    //feed objects' screen positions through the mouse path and compare with their real tile
+                    {
+                        var world = screen.World;
+                        Log("pickcheck dpi=" + FSO.Common.FSOEnvironment.DPIScaleFactor + " input=" + FSO.Common.FSOEnvironment.InputScaleFactor
+                            + " viewport=" + FSO.Client.GameFacade.GraphicsDevice.Viewport.Width + "x" + FSO.Client.GameFacade.GraphicsDevice.Viewport.Height
+                            + " backbuffer=" + FSO.Common.Utils.PPXDepthEngine.GetWidthHeight() + " worldpx=" + world.State.WorldSpace.WorldPx
+                            + " ui=" + FSO.Client.GlobalSettings.Default.GraphicsWidth + "x" + FSO.Client.GlobalSettings.Default.GraphicsHeight
+                            + " zoom=" + world.BackbufferScale);
+                        int pcCount = 0;
+                        foreach (var pcEnt in vm.Entities)
+                        {
+                            if (!(pcEnt is VMGameObject) || pcEnt.Position == FSO.LotView.Model.LotTilePos.OUT_OF_WORLD || pcEnt.Position.Level != world.State.Level) continue;
+                            if (pcEnt.MultitileGroup.BaseObject != pcEnt || pcEnt.MultitileGroup.Objects.Count > 1) continue;
+                            var sp = pcEnt.WorldUI.GetScreenPos(world.State);
+                            var asSimitone = world.EstTileAtPosWithScroll(sp); //what the game uses now
+                            var asPixels = world.EstTileAtPosWithScroll(sp);
+                            var picked = world.GetObjectIDAtScreenPos((int)sp.X, (int)sp.Y, FSO.Client.GameFacade.GraphicsDevice);
+                            Log("pick " + pcEnt.ToString() + " tile=" + pcEnt.Position.TileX + "," + pcEnt.Position.TileY + " screen=" + (int)sp.X + "," + (int)sp.Y
+                                + " est=" + asSimitone.X.ToString("0.0") + "," + asSimitone.Y.ToString("0.0")
+                                + " est/px=" + asPixels.X.ToString("0.0") + "," + asPixels.Y.ToString("0.0")
+                                + " pickedID=" + picked + " id=" + pcEnt.ObjectID);
+                            if (++pcCount >= 6) break;
+                        }
+                    }
                     break;
                 case "worldclock":
                     //"worldclock" logs the neighbourhood and lot times; "worldclock save" saves the lot time

@@ -48,7 +48,7 @@ namespace Simitone.Client.UI.Screens
 
         public UILotControl LotControl { get; set; }
         public UISimitoneFrontend Frontend { get; set; }
-        private FSO.LotView.World World;
+        public FSO.LotView.World World;
         public FSO.SimAntics.VM vm { get; set; }
         public VMNetDriver Driver;
         public UISimitoneBg Bg;
