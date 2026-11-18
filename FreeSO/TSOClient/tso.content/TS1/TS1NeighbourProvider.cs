@@ -129,7 +129,11 @@ namespace FSO.Content.TS1
             var zones = lotZoning.Get<STR>(1);
             for (int i = 0; zones != null && i < zones.Length; i++)
             {
-                var split = zones.GetString(i).Split(',');
+                //zoning is data, not text: some translated tables are wrong (French: Old Town's
+                //community lots marked residential), so read the English one first
+                var zone = zones.GetString(i, STRLangCode.EnglishUS);
+                if (string.IsNullOrWhiteSpace(zone)) zone = zones.GetString(i);
+                var split = zone.Split(',');
                 if (split.Length < 2 || !short.TryParse(split[0], out short lotId)) continue;
                 ZoningDictionary[lotId] = (short)((split[1] == " community") ? 1 : 0);
             }
