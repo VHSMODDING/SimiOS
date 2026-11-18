@@ -444,11 +444,12 @@ namespace Simitone.Client.UI.Screens
             UpdateSettingsWeather();
             UpdateWeatherEffects();
 
-            // Ambient traffic follows the game speed and stops when paused or in build/buy
+            // Ambient traffic stops when the game is paused
             if (Traffic != null && vm != null)
             {
+                //real time, so cars drive at a believable speed whatever the game speed
                 var speed = Math.Min(Math.Max((int)vm.SpeedMultiplier, 0), 3);
-                Traffic.Update((float)state.Time.ElapsedGameTime.TotalSeconds * speed, speed == 0);
+                Traffic.Update((float)state.Time.ElapsedGameTime.TotalSeconds, speed == 0);
             }
             Aging?.Update();
 

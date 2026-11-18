@@ -1,4 +1,5 @@
 using FSO.Content;
+using FSO.LotView.Components;
 using FSO.LotView.Model;
 using FSO.SimAntics;
 using FSO.SimAntics.Entities;
@@ -29,7 +30,7 @@ namespace Simitone.Client.Utils
 
         public bool Enabled = true;
         public float MinInterval = 6, MaxInterval = 20; //seconds between cars
-        public float Speed = 3.5f;                       //tiles per second
+        public float Speed = 6f;                         //tiles per second (real time)
 
         private VM VM;
         private Random Rand = new Random();
@@ -51,6 +52,7 @@ namespace Simitone.Client.Utils
             public float Along;
             public float Lane;
             public int Dir;            //+1 or -1 along the road
+            public float Speed;
         }
 
         public TrafficController(VM vm)
@@ -121,8 +123,37 @@ namespace Simitone.Client.Utils
             return best;
         }
 
+        private float GameCarScan;
+
+        /// <summary>
+        /// The game's own cars (car pool, school bus, visitors) are animated by their scripts.
+        /// Keep them in the dynamic layer too, or they only move when the static layer is redrawn.
+        /// </summary>
+        private void KeepGameCarsDynamic(float seconds)
+        {
+            GameCarScan -= seconds;
+            if (GameCarScan > 0) return;
+            GameCarScan = 1;
+            if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
+            foreach (var ent in VM.Entities)
+            {
+                if (ent is VMGameObject && CarGUIDs.Contains(ent.Object.OBJ.GUID) && ent.WorldUI is ObjectComponent comp && !comp.ForceDynamic)
+                    comp.ForceDynamic = true;
+            }
+        }
+        private HashSet<uint> CarGUIDs;
+
+        private static IEnumerable<uint> FindCarObjects()
+        {
+            var entries = Content.Get().WorldObjects.Entries.Values;
+            return entries.Where(x => x.FileName != null && CAR_FILES.Contains(
+                Path.GetFileName(x.FileName.Replace('\\', '/').Split('\n').Last()).ToLowerInvariant()))
+                .Select(x => (uint)x.ID);
+        }
+
         public void Update(float seconds, bool paused)
         {
+            KeepGameCarsDynamic(seconds);
             if (MyRoad == null || Cars.Count == 0) return;
             if (paused) return;
 
@@ -138,7 +169,7 @@ namespace Simitone.Client.Utils
 
             foreach (var car in Active.ToList())
             {
-                car.Along += car.Dir * Speed * seconds;
+                car.Along += car.Dir * car.Speed * seconds;
                 if (car.Along < 0.5f || car.Along > MyRoad.Length - 0.5f || car.Group.Objects.Count == 0)
                 {
                     Remove(car);
@@ -172,8 +203,13 @@ namespace Simitone.Client.Utils
                 Dir = dir,
                 //drive on the right
                 Lane = (dir > 0) ? MyRoad.LaneA : MyRoad.LaneB,
-                Along = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f
+                Along = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f,
+                Speed = Speed * (0.85f + (float)Rand.NextDouble() * 0.3f)
             };
+            //moving objects must be drawn every frame: in the static layer they would only move
+            //when something else redraws it, in jumps
+            foreach (var obj in group.Objects)
+                if (obj.WorldUI is ObjectComponent comp) comp.ForceDynamic = true;
             Active.Add(car);
             Place(car);
         }
@@ -200,6 +236,10 @@ namespace Simitone.Client.Utils
             Active.Remove(car);
             try { car.Group.Delete(VM.Context); } catch (Exception) { }
         }
+
+        public void SpawnNow() { if (MyRoad != null && Cars.Count > 0) Spawn(); }
+        public string DebugInfo() => (MyRoad == null ? "no road" : "road alongY=" + MyRoad.AlongY) + " cars=" + string.Join(", ", Active.Select(c =>
+            c.Along.ToString("0.0") + "/" + string.Join("", c.Group.Objects.Select(o => (o.WorldUI as ObjectComponent)?.RenderInfo.Layer.ToString()[0]))));
 
         public void Clear()
         {

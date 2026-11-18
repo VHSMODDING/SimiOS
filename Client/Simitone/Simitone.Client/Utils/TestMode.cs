@@ -385,6 +385,11 @@ namespace Simitone.Client.Utils
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
                     break;
+                case "traffic":
+                    //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer
+                    if (arg == "spawn") screen.Traffic?.SpawnNow();
+                    Log("traffic " + (screen.Traffic?.DebugInfo() ?? "none"));
+                    break;
                 case "center":
                     //center the camera on the first object whose resource name contains arg
                     var centerTarget = vm.Entities.FirstOrDefault(x => x.Object?.Resource.Name?.ToLowerInvariant().Contains(arg.ToLowerInvariant()) == true);
