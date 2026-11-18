@@ -7,17 +7,20 @@ using System.Linq;
 
 namespace Simitone.Windows.UI
 {
-    /// <summary>Native macOS start screen for the packaged game.</summary>
-    public sealed class MacLauncherDialog : Dialog<MacLaunchSelection>
+    /// <summary>
+    /// First start (macOS and Windows): where The Sims 1 is installed (Complete Collection or
+    /// Legacy Collection) and the game language. Shown again when that folder disappears.
+    /// </summary>
+    public sealed class GameSetupDialog : Dialog<GameSetupSelection>
     {
         private readonly TextBox gamePath;
         private readonly DropDown language;
         private readonly List<LanguageChoice> languages;
 
-        public MacLauncherDialog(string configuredPath, byte configuredLanguage)
+        public GameSetupDialog(string configuredPath, byte configuredLanguage)
         {
             Title = "Simitone";
-            ClientSize = new Size(620, 350);
+            ClientSize = new Size(640, 380);
             Resizable = false;
             Padding = new Padding(28);
 
@@ -31,6 +34,7 @@ namespace Simitone.Windows.UI
             };
 
             gamePath = new TextBox { Text = configuredPath ?? string.Empty, ReadOnly = true };
+            edition = new Label { Text = Describe(configuredPath) };
             language = new DropDown { DataStore = languages };
             language.SelectedIndex = Math.Max(0, languages.FindIndex(x => x.Code == configuredLanguage));
 
@@ -57,9 +61,10 @@ namespace Simitone.Windows.UI
                 Rows =
                 {
                     new TableRow(new Label { Text = "Simitone", Font = new Font(SystemFont.Bold, 24) }),
-                    new TableRow(new Label { Text = "Lance The Sims 1 depuis vos fichiers déjà installés." }),
+                    new TableRow(new Label { Text = "Choisissez le dossier des Sims 1 : Complete Collection ou Legacy Collection." }),
                     new TableRow(new Label { Text = "Dossier du jeu", Font = SystemFonts.Bold() }),
                     new TableRow(gamePath, choose),
+                    new TableRow(edition),
                     new TableRow(settings),
                     new TableRow { ScaleHeight = true },
                     new TableRow(null, quit, play)
@@ -80,6 +85,7 @@ namespace Simitone.Windows.UI
                 return;
             }
             gamePath.Text = candidate;
+            edition.Text = Describe(candidate);
         }
 
         private void Play()
@@ -90,15 +96,39 @@ namespace Simitone.Windows.UI
                 MessageBox.Show(this, "Sélectionnez d’abord le dossier principal de The Sims 1.", "Installation requise", MessageBoxType.Warning);
                 return;
             }
+            var missing = MissingPacks(path);
+            if (missing.Count > 0 && MessageBox.Show(this,
+                "Il manque des extensions dans ce dossier (" + string.Join(", ", missing) + ").\n" +
+                "Simitone est prévu pour la Complete Collection ou la Legacy Collection. Continuer quand même ?",
+                "Installation incomplète", MessageBoxButtons.YesNo, MessageBoxType.Warning) != DialogResult.Yes)
+                return;
             var selected = language.SelectedValue as LanguageChoice ?? languages.First();
-            Close(new MacLaunchSelection(path, selected.Code));
+            Close(new GameSetupSelection(path, selected.Code));
         }
 
-        private static bool IsGameFolder(string path) => File.Exists(Path.Combine(path, "GameData", "Behavior.iff"));
+        private readonly Label edition;
+
+        //Livin' Large to Makin' Magic
+        private static readonly string[] PACKS = { "ExpansionPack", "ExpansionPack2", "ExpansionPack3", "ExpansionPack4", "ExpansionPack5", "ExpansionPack6", "ExpansionPack7" };
+
+        public static List<string> MissingPacks(string path) =>
+            PACKS.Where(x => !Directory.Exists(Path.Combine(path, x))).ToList();
+
+        private static string Describe(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !IsGameFolder(path)) return "Aucun dossier choisi.";
+            var missing = MissingPacks(path);
+            var legacy = Directory.Exists(Path.Combine(path, "Core")) || Directory.Exists(Path.Combine(path, "Deluxe"));
+            var name = legacy ? "Legacy Collection" : "Complete Collection";
+            return missing.Count == 0 ? name + " détectée, toutes les extensions sont là."
+                : "Installation incomplète : " + missing.Count + " extension(s) manquante(s).";
+        }
+
+        public static bool IsGameFolder(string path) => File.Exists(Path.Combine(path, "GameData", "Behavior.iff"));
         private static string Normalize(string path) => (path ?? string.Empty).Replace('\\', '/').TrimEnd('/') + "/";
     }
 
-    public sealed record MacLaunchSelection(string Path, byte LanguageCode);
+    public sealed record GameSetupSelection(string Path, byte LanguageCode);
     public sealed record LanguageChoice(string Name, byte Code)
     {
         public override string ToString() => Name;

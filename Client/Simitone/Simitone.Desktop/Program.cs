@@ -166,21 +166,34 @@ namespace Simitone.Windows
             }
             #endregion
 
-            // macOS: the installation/language launcher only appears when it is needed (first
-            // start, installation moved) or when asked for from the in-game settings. Otherwise
-            // the game starts straight into its own start menu.
-            var macInstallReady = path != null && Directory.Exists(path) && GlobalSettings.Default.TS1InstallationConfigured;
-            if (OperatingSystem.IsMacOS() && !pathProvidedViaCommandLine && macInstallReady && !GlobalSettings.Default.ShowLauncher)
+            // macOS: the installation/language window only appears when it is needed
+            // (first start, installation moved or deleted) or when asked for from the in-game
+            // settings. Otherwise the game starts straight into its own start menu.
+            var installReady = path != null && GameSetupDialog.IsGameFolder(path) && GlobalSettings.Default.TS1InstallationConfigured;
+            var setupWindow = OperatingSystem.IsMacOS(); //Windows: see Simitone.Windows
+            if (setupWindow && !pathProvidedViaCommandLine && installReady && !GlobalSettings.Default.ShowLauncher)
             {
                 pathProvidedViaCommandLine = true;
             }
-            if (OperatingSystem.IsMacOS() && !pathProvidedViaCommandLine)
+            if (setupWindow && !pathProvidedViaCommandLine)
             {
+                //suggest an installation found on this computer
+                if (path == null || !GameSetupDialog.IsGameFolder(path))
+                {
+                    try
+                    {
+                        path = gameLocator.GetAllTheSims1Installations()
+                            .Select(x => x.path.Replace('\\', '/'))
+                            .OrderBy(x => GameSetupDialog.MissingPacks(x).Count)
+                            .FirstOrDefault(GameSetupDialog.IsGameFolder);
+                    }
+                    catch (Exception) { }
+                }
                 GlobalSettings.Default.ShowLauncher = false;
                 var savedDir = Directory.GetCurrentDirectory();
-                MacLaunchSelection selection = null;
+                GameSetupSelection selection = null;
                 using (var app = new Application(Eto.Platform.Detect))
-                using (var launcher = new MacLauncherDialog(path, GlobalSettings.Default.LanguageCode))
+                using (var launcher = new GameSetupDialog(path, GlobalSettings.Default.LanguageCode))
                 {
                     selection = launcher.ShowModal();
                     launcher.Visible = false;

@@ -120,169 +120,47 @@ namespace Simitone.Windows
                 Directory.CreateDirectory(FSOEnvironment.UserDir);
             }
 
-            // If no path provided via command line, check if we need to configure installation
+            // The installation/language window appears on first start, when the installation
+            // folder has moved or been deleted, or when asked for from the in-game settings.
             if (!pathProvidedViaCommandLine && !linux)
             {
-                var windowsLocator = gameLocator as WindowsLocator;
-                if (windowsLocator != null)
+                var app = new Application(Eto.Platform.Detect);
+                path = GlobalSettings.Default.TS1HybridPath;
+                var ready = GlobalSettings.Default.TS1InstallationConfigured && !string.IsNullOrEmpty(path)
+                    && GameSetupDialog.IsGameFolder(path) && !GlobalSettings.Default.ShowLauncher;
+                if (!ready)
                 {
-                    // Check if installation has already been configured
-                    if (!GlobalSettings.Default.TS1InstallationConfigured)
+                    //suggest an installation found on this computer
+                    if (string.IsNullOrEmpty(path) || !GameSetupDialog.IsGameFolder(path))
                     {
-                        // Create single Application instance for all dialogs in first-time setup
-                        var app = new Application(Eto.Platform.Detect);
-
-                        // First time setup - show installation selector
-                        var installations = windowsLocator.GetAllTheSims1Installations();
-                        
-                        if (installations.Count == 0)
+                        try
                         {
-                            // No installations found - show empty selector so user can browse
-                            var dialog = new InstallationSelectorDialog(new System.Collections.Generic.List<InstallationInfo>());
-                            var result = dialog.ShowModal();
-
-                            if (result != null)
-                            {
-                                // Normalize path - ensure it ends with /
-                                path = result.Path.Replace('\\', '/');
-                                if (!path.EndsWith("/")) path += "/";
-                                SaveInstallationConfig(path, result.IsSteam);
-                                
-                                // Show info dialog
-                                string savesPath = result.IsSteam
-                                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                                                 "Saved Games", "Electronic Arts", "The Sims 25", "UserData")
-                                    : Path.Combine(result.Path, "UserData");
-                                string simitoneSavesPath = Path.Combine(FSOEnvironment.UserDir, "UserData");
-                                
-                                var infoDialog = new InstallationInfoDialog(path, savesPath, simitoneSavesPath, result.IsSteam);
-                                infoDialog.ShowModal();
-                            }
-                            else
-                            {
-                                // User cancelled
-                                return;
-                            }
+                            path = gameLocator.GetAllTheSims1Installations()
+                                .Select(x => x.path.Replace('\\', '/'))
+                                .OrderBy(x => GameSetupDialog.MissingPacks(x).Count)
+                                .FirstOrDefault(GameSetupDialog.IsGameFolder);
                         }
-                        else
-                        {
-                            // Installations found - continue with existing logic
-                        
-                            // Check if user already has Simitone saves
-                        bool hasExistingSaves = Directory.Exists(Path.Combine(FSOEnvironment.UserDir, "UserData/"));
-                        if (hasExistingSaves)
-                        {
-                            var result = MessageBox.Show(
-                                "Existing Simitone save data was detected.\n\n" +
-                                "If you select a different installation type than before, your saves may not be compatible.\n\n" +
-                                "Do you want to continue with installation selection?",
-                                "Existing Saves Detected",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxType.Warning
-                            );
-                            
-                            if (result == DialogResult.No)
-                            {
-                                return;
-                            }
-                        }
-                        
-                        if (installations.Count == 1)
-                        {
-                            // Only one installation found, use it automatically
-                            path = installations[0].path;
-                            bool isSteam = installations[0].type == TS1InstallationType.Steam;
-                            if (isSteam && !CheckSteamSavesExist()) return;
-                            SaveInstallationConfig(path, isSteam);
-                            
-                            // Show info dialog
-                            string savesPath = isSteam
-                                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                                             "Saved Games", "Electronic Arts", "The Sims 25", "UserData")
-                                : Path.Combine(path, "UserData");
-                            string simitoneSavesPath = Path.Combine(FSOEnvironment.UserDir, "UserData");
-
-                            var infoDialog = new InstallationInfoDialog(path, savesPath, simitoneSavesPath, isSteam);
-                            infoDialog.ShowModal();
-                        }
-                        else
-                        {
-                            // Multiple installations, show selector
-                            var installInfos = installations
-                                .Select(i => new InstallationInfo(i.description, i.path, i.type))
-                                .ToList();
-
-                            var dialog = new InstallationSelectorDialog(installInfos);
-                            var result = dialog.ShowModal();
-
-                            if (result != null)
-                            {
-                                // Normalize path - ensure it ends with /
-                                path = result.Path.Replace('\\', '/');
-                                if (!path.EndsWith("/")) path += "/";
-                                if (result.IsSteam && !CheckSteamSavesExist()) return;
-                                SaveInstallationConfig(path, result.IsSteam);
-
-                                // Show info dialog using the existing app instance
-                                string savesPath = result.IsSteam
-                                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                                                 "Saved Games", "Electronic Arts", "The Sims 25", "UserData")
-                                    : Path.Combine(result.Path, "UserData");
-                                string simitoneSavesPath = Path.Combine(FSOEnvironment.UserDir, "UserData");
-
-                                var infoDialog = new InstallationInfoDialog(path, savesPath, simitoneSavesPath, result.IsSteam);
-                                infoDialog.ShowModal();
-                            }
-                            else
-                            {
-                                // User cancelled
-                                return;
-                            }
-                        }
-                        }
+                        catch (Exception) { }
                     }
-                    else
+                    GlobalSettings.Default.ShowLauncher = false;
+                    GameSetupSelection selection;
+                    using (var dialog = new GameSetupDialog(path, GlobalSettings.Default.LanguageCode))
                     {
-                        // Already configured, use saved settings
-                        path = GlobalSettings.Default.TS1HybridPath;
-
-                        // For Steam installs, check that save data exists before proceeding.
-                        // Also need an Application instance for any MessageBox that may follow.
-                        var configuredApp = new Application(Eto.Platform.Detect);
-
-                        if (GlobalSettings.Default.TS1IsSteamInstall && !CheckSteamSavesExist()) return;
-
-                        // Validate the path still exists
-                        if (!Directory.Exists(path) || !File.Exists(Path.Combine(path, "GameData", "Behavior.iff")))
-                        {
-                            var result = MessageBox.Show(
-                                $"The configured installation path is no longer valid:\n{path}\n\n" +
-                                "Would you like to reconfigure your installation?\n\n" +
-                                "Click Yes to select a new installation, or No to exit.",
-                                "Installation Not Found",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxType.Warning
-                            );
-                            
-                            if (result == DialogResult.Yes)
-                            {
-                                // Reset configuration and restart the detection
-                                GlobalSettings.Default.TS1InstallationConfigured = false;
-                                GlobalSettings.Default.Save();
-                                
-                                MessageBox.Show(
-                                    "Configuration has been reset. Please restart Simitone to select your installation.",
-                                    "Configuration Reset",
-                                    MessageBoxType.Information
-                                );
-                            }
-                            
-                            return;
-                        }
+                        selection = dialog.ShowModal();
+                        dialog.Visible = false;
                     }
+                    app.RunIteration();
+                    if (selection == null) return;
+                    path = selection.Path;
+                    GlobalSettings.Default.LanguageCode = selection.LanguageCode;
+                    var steam = gameLocator.GetAllTheSims1Installations()
+                        .Any(x => x.type == TS1InstallationType.Steam && x.path.Replace('\\', '/').TrimEnd('/') == path.TrimEnd('/'));
+                    SaveInstallationConfig(path, steam);
                 }
+                // For Steam installs, check that save data exists before proceeding.
+                if (GlobalSettings.Default.TS1IsSteamInstall && !CheckSteamSavesExist()) return;
             }
-            
+
             // If still no path (Linux or other edge case), try to detect
             if (path == null)
             {

@@ -167,7 +167,7 @@ namespace Simitone.Client.UI.Panels
         }
 
         /// <summary>
-        /// Starts a new copy of the app bundle and quits this one.
+        /// Starts a new copy of the game (the app bundle on macOS) and quits this one.
         /// </summary>
         private static void Relaunch()
         {
@@ -177,6 +177,8 @@ namespace Simitone.Client.UI.Panels
                 var bundle = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
                 if (OperatingSystem.IsMacOS() && bundle.EndsWith(".app"))
                     Process.Start("open", "-n \"" + bundle + "\"");
+                else if (OperatingSystem.IsWindows() && Environment.ProcessPath != null)
+                    Process.Start(Environment.ProcessPath);
             }
             catch (Exception) { }
             GameFacade.Game.Exit();
