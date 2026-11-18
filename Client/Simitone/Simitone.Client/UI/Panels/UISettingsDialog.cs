@@ -86,6 +86,21 @@ namespace Simitone.Client.UI.Panels
             install.OnButtonClick += (btn) => ConfirmRelaunch();
             Add(install);
 
+            //back to the start menu (saves, city, multiplayer), from the neighbourhood only
+            var screen = GameFacade.Screens.CurrentUIScreen as TS1GameScreen;
+            if (screen != null && screen.vm == null)
+            {
+                var menu = new UIBigButton(false) { Caption = "Menu principal", Width = COL_W };
+                menu.Position = new Vector2(col1, 710);
+                menu.OnButtonClick += (btn) =>
+                {
+                    Settings.Save();
+                    Close();
+                    GameController.ReturnToMainMenu();
+                };
+                Add(menu);
+            }
+
             var close = new UIBigButton(true) { Caption = "Fermer", Width = COL_W };
             close.Position = new Vector2(col3, 710);
             close.OnButtonClick += (btn) =>

@@ -7,20 +7,29 @@ using System;
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Start menu: choose the city in a carousel, then Play, Settings or Quit.
+    /// Start menu: choose the city in a carousel, then Play (saves), Multiplayer, Settings or Quit.
     /// </summary>
     public class UIMainMenu : UIContainer
     {
         public event Action OnPlay;
 
         private UICityCarousel Carousel;
-        private UIBigButton PlayButton, SettingsButton, QuitButton;
+        private UIBigButton PlayButton, SettingsButton, MultiButton, QuitButton;
 
-        private const int BUTTON_W = 300, GAP = 30;
+        private const int BUTTON_W = 280, GAP = 26;
 
         public static UIMainMenu Current;
         public void NextCity() => Carousel.Move(1);
         public void Play() => OnPlay?.Invoke();
+        public string SelectedCity => Carousel.Selected.ID;
+
+        /// <summary>Opens the saves; loading or creating one goes on to the neighbourhood.</summary>
+        public void ShowSaves()
+        {
+            var saves = new UISavesDialog(SelectedCity);
+            saves.OnLoaded += () => OnPlay?.Invoke();
+            UIScreen.GlobalShowDialog(saves, true);
+        }
 
         public UIMainMenu()
         {
@@ -35,12 +44,16 @@ namespace Simitone.Client.UI.Panels
             Add(Carousel);
 
             PlayButton = new UIBigButton(true) { Caption = "Jouer", Width = BUTTON_W };
-            PlayButton.OnButtonClick += (btn) => OnPlay?.Invoke();
+            PlayButton.OnButtonClick += (btn) => ShowSaves();
             Add(PlayButton);
 
             SettingsButton = new UIBigButton(false) { Caption = "Réglages", Width = BUTTON_W };
             SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true);
             Add(SettingsButton);
+
+            MultiButton = new UIBigButton(false) { Caption = "Multijoueur", Width = BUTTON_W };
+            MultiButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UIMultiplayerDialog(), true);
+            Add(MultiButton);
 
             QuitButton = new UIBigButton(false) { Caption = "Quitter", Width = BUTTON_W };
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
@@ -68,12 +81,13 @@ namespace Simitone.Client.UI.Panels
 
             Carousel.Position = new Vector2((w - UICityCarousel.PICTURE_W) / 2, top);
 
-            var rowW = BUTTON_W * 3 + GAP * 2;
+            var rowW = BUTTON_W * 4 + GAP * 3;
             var x = (w - rowW) / 2;
             var y = top + carouselH + 40;
             SettingsButton.Position = new Vector2(x, y);
             PlayButton.Position = new Vector2(x + BUTTON_W + GAP, y);
-            QuitButton.Position = new Vector2(x + (BUTTON_W + GAP) * 2, y);
+            MultiButton.Position = new Vector2(x + (BUTTON_W + GAP) * 2, y);
+            QuitButton.Position = new Vector2(x + (BUTTON_W + GAP) * 3, y);
         }
     }
 }

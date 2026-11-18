@@ -145,6 +145,7 @@ namespace Simitone.Client.Utils
         public static readonly bool MenuTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_MENU") == "1";
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
+        private static Simitone.Client.UI.Panels.UIMultiplayerDialog MultiDialog;
 
         private static void UpdateMenuTest(TS1GameScreen screen)
         {
@@ -155,11 +156,15 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 370) { MenuDialog = new Simitone.Client.UI.Panels.UISettingsDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
             if (MenuFrames == 470) PendingShot = Path.Combine(OutDir, "settings.png");
             if (MenuFrames == 480) { MenuDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
-            if (MenuFrames == 520) Simitone.Client.UI.Panels.UIMainMenu.Current?.Play();
-            if (MenuFrames == 700) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
-            if (MenuFrames == 710) screen.TS1NeighPanel?.SelectHouse(5);
-            if (MenuFrames == 800) PendingShot = Path.Combine(OutDir, "house.png");
-            if (MenuFrames == 830) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+            if (MenuFrames == 500) Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves();
+            if (MenuFrames == 580) PendingShot = Path.Combine(OutDir, "saves.png");
+            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); MultiDialog = new Simitone.Client.UI.Panels.UIMultiplayerDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MultiDialog, true); }
+            if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
+            if (MenuFrames == 680) { MultiDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
+            if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
+            if (MenuFrames == 870) screen.TS1NeighPanel?.SelectHouse(5);
+            if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");
+            if (MenuFrames == 990) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
         }
 
         public static void Update(TS1GameScreen screen)

@@ -205,6 +205,8 @@ namespace Simitone.Client.UI.Screens
 
             if (Content.Get().TS1)
             {
+                //the game starts with the original neighbourhood: switch to the save being played
+                SaveManager.EnsureCurrentLoaded();
                 if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.MenuTest))
                 {
                     //start menu once per launch: city, play, settings, quit
@@ -842,7 +844,7 @@ namespace Simitone.Client.UI.Screens
         }
 
         public TrafficController Traffic;
-        private static bool MainMenuShown;
+        public static bool MainMenuShown;
 
         /// <summary>
         /// Applies changed settings to the game in progress.

@@ -46,15 +46,23 @@ namespace FSO.Content.TS1
         /// <param name="id"></param>
         public void InitSpecific(int id)
         {
-            DirtyAvatars.Clear();
-            ZoningDictionary.Clear();
-            FamilyForHouse.Clear();
-
             var udName = "UserData" + ((id == 0) ? "" : (id + 1).ToString());
             //simitone shouldn't modify existing ts1 data, since our house saves are incompatible.
             //therefore we should copy to the simitone user data.
-            
-            var userPath = Path.Combine(FSOEnvironment.UserDir, udName + "/");
+            InitFolder(Path.Combine(FSOEnvironment.UserDir, udName + "/"), udName);
+        }
+
+        /// <summary>
+        /// Loads the neighbourhood saved in "userPath" (Simitone save slots). A missing folder is
+        /// first filled with a copy of the installed game's "udName" neighbourhood.
+        /// Also counts as a save discard, since it unloads the current neighbourhood.
+        /// </summary>
+        public void InitFolder(string userPath, string udName = "UserData")
+        {
+            DirtyAvatars.Clear();
+            ZoningDictionary.Clear();
+            FamilyForHouse.Clear();
+            if (!userPath.EndsWith("/") && !userPath.EndsWith("\\")) userPath += "/";
             
             if (!Directory.Exists(userPath))
             {

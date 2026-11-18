@@ -86,6 +86,7 @@ namespace FSO.Client
             { "TrafficEnabled", "true" },
             { "TrafficIntervalSeconds", "12" },
             { "NeighbourhoodCity", "simville" },
+            { "CurrentSave", "" },
             { "WeatherMode", "auto" },
             { "WeatherIntensity", "50" },
             { "ShowLauncher", "false" },
@@ -173,6 +174,8 @@ namespace FSO.Client
         public int SurroundingLotMode { get; set; }
         /// <summary>Simitone: Sims of the played family grow up, grow old and die of old age.</summary>
         public bool AgingEnabled { get; set; }
+        /// <summary>Simitone: folder of the save being played (empty: the original UserData).</summary>
+        public string CurrentSave { get; set; }
         /// <summary>Simitone: in-game days a Sim stays a child before growing up.</summary>
         public int ChildhoodDays { get; set; }
         /// <summary>Simitone: in-game days a Sim stays an adult before growing old.</summary>

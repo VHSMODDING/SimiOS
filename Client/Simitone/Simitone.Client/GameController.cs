@@ -22,6 +22,13 @@ namespace Simitone.Client
             GameFacade.Screens.AddScreen(screen);
         }
 
+        /// <summary>Back to the start menu (to change save, city or start multiplayer).</summary>
+        public static void ReturnToMainMenu()
+        {
+            Simitone.Client.UI.Screens.TS1GameScreen.MainMenuShown = false;
+            EnterGameMode("", false);
+        }
+
         public static void EnterGameMode(string lotName, bool external)
         {
             GameThread.NextUpdate((x) =>
