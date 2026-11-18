@@ -113,7 +113,7 @@ namespace Simitone.Client.UI.Panels
                 var name = Label(save.Name + (current ? "  (en cours)" : ""), 30, current ? new Color(120, 235, 170) : Color.White);
                 name.Position = new Vector2(Left, y + 10);
                 Rows.Add(name);
-                var city = save.City == "sunrisecrater" ? "Sunrise Crater" : "Simville";
+                var city = SaveManager.CityName(save.City);
                 var detail = Label(city + " · dernière partie le " + save.LastPlayed.ToString("dd/MM/yyyy HH:mm"), 20, new Color(200, 200, 200));
                 detail.Position = new Vector2(Left, y + 55);
                 Rows.Add(detail);

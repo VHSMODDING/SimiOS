@@ -71,7 +71,10 @@ namespace Simitone.Client.UI.Panels
             DescLabel = Label(20, Color.White);
             DescLabel.Position = new Vector2(0, PICTURE_H + 60);
 
-            Index = Math.Max(0, Cities.FindIndex(x => x.ID == selectedID));
+            //old setting "simville" is neighbourhood 1; default: Simville, right of Sunrise Crater
+            if (selectedID == "simville" || string.IsNullOrEmpty(selectedID)) selectedID = "ud1";
+            Index = Cities.FindIndex(x => x.ID == selectedID);
+            if (Index < 0) Index = Math.Min(1, Cities.Count - 1);
             Show();
         }
 
@@ -99,9 +102,7 @@ namespace Simitone.Client.UI.Panels
                     ?? ((ITextureRef)Content.Get().TS1Global.Get("Nbhd\\NScreen.BMP"))?.Get(gd);
             }
             catch (Exception) { }
-            Cities.Add(new City { ID = "simville", Name = "Simville", Description = "Le quartier des Sims", Picture = simville });
-
-            //Sunrise Crater: FreeSO's city
+            //Sunrise Crater, FreeSO's city, on the left
             Texture2D crater = null;
             try
             {
@@ -109,7 +110,13 @@ namespace Simitone.Client.UI.Panels
                 using (var stream = File.OpenRead(path)) crater = ImageLoader.FromStream(gd, stream);
             }
             catch (Exception) { }
-            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = "La ville de FreeSO", Picture = crater });
+            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = "La ville des Sims Online", Picture = crater });
+
+            //then TS1's own neighbourhoods, as they are in the game files (UserData, UserData2...)
+            var hoods = Simitone.Client.Utils.SaveManager.InstalledNeighbourhoods();
+            if (hoods.Count == 0) hoods.Add(1);
+            foreach (var n in hoods)
+                Cities.Add(new City { ID = "ud" + n, Name = Simitone.Client.Utils.SaveManager.CityName("ud" + n), Description = "Quartier " + n + " des Sims (fichiers du jeu)", Picture = simville });
         }
 
         public void Move(int dir)

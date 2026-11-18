@@ -69,6 +69,8 @@ namespace Simitone.Client.UI.Panels
         public override void Update(UpdateState state)
         {
             base.Update(state);
+            //the whole bottom bar sells the object held, not just its left part
+            ClickHandler.Region = new Rectangle(0, 0, Math.Max(400, (int)(FSO.Client.UI.Framework.UIScreen.Current.ScreenWidth / Math.Max(0.1f, ScaleX))), 128);
             if (Visible)
             {
                 SubtextLabel.CaptionStyle.Color = UIStyle.Current.Text * Opacity;

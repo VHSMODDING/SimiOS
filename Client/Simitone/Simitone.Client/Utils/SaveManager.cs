@@ -127,11 +127,48 @@ namespace Simitone.Client.Utils
             return true;
         }
 
-        /// <summary>A new save: a fresh copy of the installed game's neighbourhood.</summary>
+        public const int NEIGHBOURHOODS_SHOWN = 4;
+
+        /// <summary>TS1's neighbourhoods: "ud1" is UserData, "ud2" UserData2...</summary>
+        public static string UserDataName(int n) => n <= 1 ? "UserData" : "UserData" + n;
+
+        /// <summary>Where the installed game keeps neighbourhood n (untouched by Simitone).</summary>
+        public static string InstalledNeighbourhood(int n)
+        {
+            var name = UserDataName(n);
+            if (Content.TS1SteamInstall)
+                return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Saved Games", "Electronic Arts", "The Sims 25", name);
+            return System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", name);
+        }
+
+        /// <summary>The installed neighbourhoods shown in the city carousel.</summary>
+        public static List<int> InstalledNeighbourhoods()
+        {
+            var result = new List<int>();
+            for (int n = 1; n <= 8 && result.Count < NEIGHBOURHOODS_SHOWN; n++)
+                if (File.Exists(System.IO.Path.Combine(InstalledNeighbourhood(n), "Neighborhood.iff"))) result.Add(n);
+            return result;
+        }
+
+        /// <summary>"ud2" -> 2 (old saves: "simville" is neighbourhood 1).</summary>
+        public static int NeighbourhoodOf(string city)
+        {
+            if (city != null && city.StartsWith("ud") && int.TryParse(city.Substring(2), out var n)) return n;
+            return 1;
+        }
+
+        public static string CityName(string city)
+        {
+            if (city == "sunrisecrater") return "Sunrise Crater";
+            var n = NeighbourhoodOf(city);
+            return n <= 1 ? "Simville" : "Simville " + n;
+        }
+
+        /// <summary>A new save: a fresh copy of the installed game's neighbourhood, as in the game files.</summary>
         public static SaveInfo Create(string city)
         {
             Directory.CreateDirectory(SavesRoot);
-            var cityName = city == "sunrisecrater" ? "Sunrise Crater" : "Simville";
+            var cityName = CityName(city);
             var existing = List().Select(x => x.Name).ToHashSet();
             int n = 1;
             string name;
@@ -144,7 +181,8 @@ namespace Simitone.Client.Utils
             GlobalSettings.Default.NeighbourhoodCity = city;
             GlobalSettings.Default.Save();
             WorldClock.Forget();
-            Content.Get().Neighborhood.InitFolder(info.Path);
+            //Sunrise Crater has no TS1 neighbourhood yet: it starts from Simville's
+            Content.Get().Neighborhood.InitFolder(info.Path, UserDataName(city == "sunrisecrater" ? 1 : NeighbourhoodOf(city)));
             WriteInfo(info);
             info.LastPlayed = DateTime.Now;
             return info;
