@@ -538,6 +538,8 @@ namespace Simitone.Client.Utils
                 case "traffic":
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer
                     if (arg == "spawn") screen.Traffic?.SpawnNow();
+                    if (arg == "spawn+") screen.Traffic?.SpawnNow(1);
+                    if (arg == "block") Log("traffic " + screen.Traffic?.PlaceTestBlocker());
                     Log("traffic " + (screen.Traffic?.DebugInfo() ?? "none"));
                     break;
                 case "center":

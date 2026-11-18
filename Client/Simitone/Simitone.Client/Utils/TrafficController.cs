@@ -52,7 +52,11 @@ namespace Simitone.Client.Utils
             public float Along;
             public float Lane;
             public int Dir;            //+1 or -1 along the road
-            public float Speed;
+            public float Speed;        //cruising speed
+            public float Velocity;     //current speed, lower when something is ahead
+            public float HalfLength = 1.5f;
+            public float CenterOffset;  //from the lead tile to the middle of the car, along the road
+            public float Center => Along + CenterOffset;
         }
 
         public TrafficController(VM vm)
@@ -151,11 +155,73 @@ namespace Simitone.Client.Utils
                 .Select(x => (uint)x.ID);
         }
 
+        private struct Obstacle
+        {
+            public float Lo, Hi;   //extent along the road (tiles)
+            public float Across;   //position across the road
+            public Driving Car;    //null for the game's own vehicles
+        }
+        private List<Obstacle> Obstacles = new List<Obstacle>();
+
+        private float AlongOf(Vector3 p) => MyRoad.AlongY ? p.Y : p.X;
+        private float AcrossOf(Vector3 p) => MyRoad.AlongY ? p.X : p.Y;
+
+        /// <summary>
+        /// Everything driving on the road: our cars and the game's own vehicles (car pool, school
+        /// bus, taxi, trolley...), so that cars queue behind each other instead of driving through.
+        /// </summary>
+        private void FindObstacles()
+        {
+            Obstacles.Clear();
+            foreach (var car in Active)
+                Obstacles.Add(new Obstacle { Lo = car.Center - car.HalfLength, Hi = car.Center + car.HalfLength, Across = car.Lane, Car = car });
+            if (CarGUIDs == null) return;
+            foreach (var ent in VM.Entities)
+            {
+                if (!(ent is VMGameObject) || ent.MultitileGroup?.BaseObject != ent || !CarGUIDs.Contains(ent.Object.OBJ.GUID)) continue;
+                if (ent.Position == LotTilePos.OUT_OF_WORLD) continue;
+                float lo = float.MaxValue, hi = float.MinValue, across = 0;
+                int n = 0;
+                foreach (var part in ent.MultitileGroup.Objects)
+                {
+                    var p = part.VisualPosition;
+                    lo = Math.Min(lo, AlongOf(p) - 0.5f);
+                    hi = Math.Max(hi, AlongOf(p) + 0.5f);
+                    across += AcrossOf(p);
+                    n++;
+                }
+                if (n == 0) continue;
+                Obstacles.Add(new Obstacle { Lo = lo, Hi = hi, Across = across / n });
+            }
+        }
+
+        private bool SameLane(Obstacle o, float lane)
+        {
+            var laneGap = Math.Abs(MyRoad.LaneB - MyRoad.LaneA);
+            return Math.Abs(o.Across - lane) < Math.Max(0.9f, laneGap * 0.5f);
+        }
+
+        /// <summary>Free road ahead of this car, in tiles (large when nothing is ahead).</summary>
+        private float GapAhead(Driving car)
+        {
+            var front = car.Center + car.Dir * car.HalfLength;
+            var gap = 999f;
+            foreach (var o in Obstacles)
+            {
+                if (o.Car == car || !SameLane(o, car.Lane)) continue;
+                var d = (car.Dir > 0) ? o.Lo - front : front - o.Hi;
+                if (d > -car.HalfLength && d < gap) gap = Math.Max(0, d);
+            }
+            return gap;
+        }
+
         public void Update(float seconds, bool paused)
         {
             KeepGameCarsDynamic(seconds);
             if (MyRoad == null || Cars.Count == 0) return;
             if (paused) return;
+            if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
+            FindObstacles();
 
             if (Enabled)
             {
@@ -163,13 +229,20 @@ namespace Simitone.Client.Utils
                 if (NextSpawn <= 0)
                 {
                     NextSpawn = MinInterval + (float)Rand.NextDouble() * (MaxInterval - MinInterval);
-                    Spawn();
+                    if (!Spawn()) NextSpawn = 1; //the road entrance is busy: try again soon
                 }
             }
 
+            const float STOP_GAP = 0.8f, SLOW_GAP = 4.5f, ACCEL = 3f, BRAKE = 10f;
             foreach (var car in Active.ToList())
             {
-                car.Along += car.Dir * car.Speed * seconds;
+                //slow down behind whatever is ahead in the lane, stop when close, then move off again
+                var gap = GapAhead(car);
+                var target = gap <= STOP_GAP ? 0 : gap >= SLOW_GAP ? car.Speed : car.Speed * (gap - STOP_GAP) / (SLOW_GAP - STOP_GAP);
+                if (car.Velocity < target) car.Velocity = Math.Min(target, car.Velocity + ACCEL * seconds);
+                else car.Velocity = Math.Max(target, car.Velocity - BRAKE * seconds);
+
+                car.Along += car.Dir * car.Velocity * seconds;
                 if (car.Along < 0.5f || car.Along > MyRoad.Length - 0.5f || car.Group.Objects.Count == 0)
                 {
                     Remove(car);
@@ -179,10 +252,17 @@ namespace Simitone.Client.Utils
             }
         }
 
-        private void Spawn()
+        /// <summary>Sends a car onto the road, unless its lane entrance is occupied.</summary>
+        private bool Spawn(int forceDir = 0)
         {
             var guid = Cars[Rand.Next(Cars.Count)];
-            var dir = (Rand.Next(2) == 0) ? 1 : -1;
+            var dir = forceDir != 0 ? forceDir : (Rand.Next(2) == 0) ? 1 : -1;
+            var lane = (dir > 0) ? MyRoad.LaneA : MyRoad.LaneB;
+            var entry = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f;
+            foreach (var o in Obstacles)
+            {
+                if (SameLane(o, lane) && o.Hi > entry - 6 && o.Lo < entry + 6) return false;
+            }
             VMMultitileGroup group;
             try
             {
@@ -195,7 +275,7 @@ namespace Simitone.Client.Utils
             if (group == null || group.Objects.Count == 0)
             {
                 Cars.Remove(guid); //this one can't be created here: don't keep trying
-                return;
+                return true;
             }
             var car = new Driving
             {
@@ -206,12 +286,27 @@ namespace Simitone.Client.Utils
                 Along = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f,
                 Speed = Speed * (0.85f + (float)Rand.NextDouble() * 0.3f)
             };
+            car.Velocity = car.Speed;
             //moving objects must be drawn every frame: in the static layer they would only move
             //when something else redraws it, in jumps
             foreach (var obj in group.Objects)
                 if (obj.WorldUI is ObjectComponent comp) comp.ForceDynamic = true;
             Active.Add(car);
             Place(car);
+            //its length on the road, from where its tiles ended up
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var part in group.Objects)
+            {
+                var p = part.VisualPosition;
+                lo = Math.Min(lo, AlongOf(p) - 0.5f);
+                hi = Math.Max(hi, AlongOf(p) + 0.5f);
+            }
+            if (hi > lo)
+            {
+                car.HalfLength = (hi - lo) / 2;
+                car.CenterOffset = (hi + lo) / 2 - car.Along;
+            }
+            return true;
         }
 
         private void Place(Driving car)
@@ -237,9 +332,28 @@ namespace Simitone.Client.Utils
             try { car.Group.Delete(VM.Context); } catch (Exception) { }
         }
 
-        public void SpawnNow() { if (MyRoad != null && Cars.Count > 0) Spawn(); }
-        public string DebugInfo() => (MyRoad == null ? "no road" : "road alongY=" + MyRoad.AlongY) + " cars=" + string.Join(", ", Active.Select(c =>
-            c.Along.ToString("0.0") + "/" + string.Join("", c.Group.Objects.Select(o => (o.WorldUI as ObjectComponent)?.RenderInfo.Layer.ToString()[0]))));
+        public void SpawnNow(int dir = 0) { if (MyRoad != null && Cars.Count > 0) { if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects()); FindObstacles(); Spawn(dir); } }
+
+        /// <summary>Test mode: a real (scripted) car standing in the middle of the first lane.</summary>
+        public string PlaceTestBlocker()
+        {
+            if (MyRoad == null) return "no road";
+            var guid = Cars.FirstOrDefault();
+            var along = (short)(MyRoad.Length / 2);
+            var across = (short)Math.Round(MyRoad.LaneA - 0.5f);
+            var pos = MyRoad.AlongY ? LotTilePos.FromBigTile(across, along, 1) : LotTilePos.FromBigTile(along, across, 1);
+            var group = VM.Context.CreateObjectInstance(guid, pos, MyRoad.AlongY ? Direction.SOUTH : Direction.EAST, false);
+            return group == null ? "could not place" : "blocker at " + pos.TileX + "," + pos.TileY + " parts " + group.Objects.Count;
+        }
+        public string DebugInfo()
+        {
+            if (MyRoad == null) return "no road";
+            if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
+            FindObstacles();
+            return "road alongY=" + MyRoad.AlongY + " lanes=" + MyRoad.LaneA.ToString("0.0") + "/" + MyRoad.LaneB.ToString("0.0")
+                + " cars=" + string.Join(", ", Active.Select(c => "[dir " + c.Dir + " center " + c.Center.ToString("0.0") + " v " + c.Velocity.ToString("0.0") + " gap " + GapAhead(c).ToString("0.0") + "]"))
+                + " game vehicles=" + string.Join(", ", Obstacles.Where(o => o.Car == null).Select(o => o.Lo.ToString("0.0") + "-" + o.Hi.ToString("0.0") + "@" + o.Across.ToString("0.0")));
+        }
 
         public void Clear()
         {
