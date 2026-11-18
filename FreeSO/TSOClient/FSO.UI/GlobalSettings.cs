@@ -80,7 +80,9 @@ namespace FSO.Client
             { "LanguageCode", "1"},
             { "SurroundingLotMode", "2" },
             { "AgingEnabled", "true" },
-            { "AdultLifespanDays", "90" },
+            { "AdultLifespanDays", "60" },
+            { "ChildhoodDays", "20" },
+            { "ElderDays", "30" },
             { "TrafficEnabled", "true" },
             { "TrafficIntervalSeconds", "12" },
             { "NeighbourhoodCity", "simville" },
@@ -169,10 +171,14 @@ namespace FSO.Client
         public int TargetRefreshRate { get; set; }
         public int TTSMode { get; set; } //disable/allow/force
         public int SurroundingLotMode { get; set; }
-        /// <summary>Simitone: adult Sims of the played family die of old age.</summary>
+        /// <summary>Simitone: Sims of the played family grow up, grow old and die of old age.</summary>
         public bool AgingEnabled { get; set; }
-        /// <summary>Simitone: in-game days a Sim lives as an adult before dying of old age.</summary>
+        /// <summary>Simitone: in-game days a Sim stays a child before growing up.</summary>
+        public int ChildhoodDays { get; set; }
+        /// <summary>Simitone: in-game days a Sim stays an adult before growing old.</summary>
         public int AdultLifespanDays { get; set; }
+        /// <summary>Simitone: in-game days a Sim lives as an elder before dying of old age.</summary>
+        public int ElderDays { get; set; }
         /// <summary>Simitone: cars drive past on the lot's road now and then.</summary>
         public bool TrafficEnabled { get; set; }
         /// <summary>Simitone: average real seconds (at speed 1) between passing cars.</summary>

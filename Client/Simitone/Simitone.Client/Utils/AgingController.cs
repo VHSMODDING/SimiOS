@@ -13,9 +13,11 @@ using System.Linq;
 namespace Simitone.Client.Utils
 {
     /// <summary>
-    /// Old age for TS1: an adult of the played family dies after a set number of in-game days.
+    /// Ages for TS1: children of the played family grow up, adults grow old, elders die of old
+    /// age, each after a set number of in-game days. Growing up and growing old ask for the new
+    /// head in a small carousel of heads of the Sim's gender (old faces for elders).
     ///
-    /// Age is measured on the lot's own calendar: the first time a Sim is seen as an adult we
+    /// Ages are measured on the lot's own calendar: the first time a Sim is seen at an age we
     /// remember that in-game date. If the player quits without saving, the lot's date goes back
     /// with it, so ages always agree with the save. Death runs the game's own
     /// "kill person for good" routine (global 0x189), the one every TS1 death ends in: the Grim
@@ -24,13 +26,18 @@ namespace Simitone.Client.Utils
     public class AgingController
     {
         private const ushort KILL_PERSON_FOR_GOOD = 0x189;
+        private const uint ADULT_TEMPLATE = 0x7FD96B54; //plain adult Sim, to preview a grown-up body
 
         private VM VM;
         private FAMI Family;
         private int LastDay = int.MinValue;
         private HashSet<short> Dying = new HashSet<short>();
+        private HashSet<short> Changing = new HashSet<short>();
+        private Queue<Action> Pending = new Queue<Action>();
+        private bool DialogOpen;
+        private Random Rand = new Random();
 
-        /// <summary>Test mode only: lifespan in days, not saved to the settings.</summary>
+        /// <summary>Test mode only: every stage lasts this many days, not saved to the settings.</summary>
         public static int? LifespanOverride;
 
         /// <summary>Re-check ages now instead of at the next in-game day.</summary>
@@ -46,33 +53,118 @@ namespace Simitone.Client.Utils
         {
             var settings = GlobalSettings.Default;
             if (!settings.AgingEnabled || Family == null || VM == null || !VM.Ready) return;
+            ShowNext();
 
             var today = Today(VM.Context.Clock);
             if (today == LastDay) return; //check once per in-game day
             LastDay = today;
 
             var store = AgingStore.Get();
-            var lifespan = LifespanOverride ?? Math.Max(1, settings.AdultLifespanDays);
+            var childhood = LifespanOverride ?? Math.Max(1, settings.ChildhoodDays);
+            var adulthood = LifespanOverride ?? Math.Max(1, settings.AdultLifespanDays);
+            var oldAge = LifespanOverride ?? Math.Max(1, settings.ElderDays);
             foreach (var avatar in VM.Context.ObjectQueries.Avatars.OfType<VMAvatar>().ToList())
             {
-                if (!IsFamilyAdult(avatar)) continue;
+                if (!IsFamilySim(avatar)) continue;
                 var id = avatar.GetPersonData(VMPersonDataVariable.NeighborId);
-                if (id <= 0) continue;
+                if (id <= 0 || Dying.Contains(id) || Changing.Contains(id)) continue;
 
-                var since = store.AdultSince(id, today);
-                var days = today - since;
-                if (days >= lifespan && !Dying.Contains(id))
+                if (avatar.IsChild)
                 {
-                    Dying.Add(id);
-                    Die(avatar);
+                    if (today - store.Since(id, "child", today) >= childhood)
+                    {
+                        Changing.Add(id);
+                        Pending.Enqueue(() => GrowUp(avatar, id));
+                    }
+                }
+                else if (store.Has(id, "elder") || AgeChange.HasElderHead(avatar))
+                {
+                    if (today - store.Since(id, "elder", today) >= oldAge)
+                    {
+                        Dying.Add(id);
+                        Die(avatar);
+                    }
+                }
+                else if (today - store.Since(id, "", today) >= adulthood)
+                {
+                    Changing.Add(id);
+                    Pending.Enqueue(() => GrowOld(avatar, id));
                 }
             }
             store.Save();
         }
 
-        private bool IsFamilyAdult(VMAvatar avatar)
+        /// <summary>One head choice at a time, with the game paused meanwhile.</summary>
+        private void ShowNext()
         {
-            if (avatar.IsPet || avatar.IsChild) return false;
+            if (DialogOpen || Pending.Count == 0) return;
+            DialogOpen = true;
+            Pending.Dequeue()();
+        }
+
+        private void GrowUp(VMAvatar avatar, short id)
+        {
+            var body = AgeChange.RandomAdultBody(avatar, Rand);
+            var heads = AgeChange.Heads(avatar, false);
+            if (body == null || heads.Count == 0) { Done(id); return; }
+            var female = AgeChange.IsFemale(avatar);
+            Ask(id, avatar.Name + " devient adulte : choisissez sa tête",
+                ADULT_TEMPLATE, female, heads, AgeChange.BodyOutfit(body, female), "Au hasard", (res) =>
+                {
+                    var head = heads[res >= 0 ? res % heads.Count : Rand.Next(heads.Count)];
+                    AgeChange.GrowUp(avatar, VM.Context, body, head.Item1, head.Item2, Rand);
+                    var store = AgingStore.Get();
+                    store.Set(id, "", Today(VM.Context.Clock));
+                    store.Remove(id, "child");
+                    store.Save();
+                });
+        }
+
+        private void GrowOld(VMAvatar avatar, short id)
+        {
+            var heads = AgeChange.Heads(avatar, true);
+            var female = AgeChange.IsFemale(avatar);
+            Ask(id, avatar.Name + " prend de l'âge : choisissez sa tête",
+                avatar.Object.OBJ.GUID, female, heads, null, "Garder", (res) =>
+                {
+                    if (res >= 0) AgeChange.SetHead(avatar, heads[res % heads.Count].Item1, heads[res % heads.Count].Item2);
+                    var store = AgingStore.Get();
+                    store.Set(id, "elder", Today(VM.Context.Clock));
+                    store.Save();
+                });
+        }
+
+        private void Ask(short id, string caption, uint baseGUID, bool female, List<Tuple<string, string>> heads, FSO.Vitaboy.Outfit body, string cancel, Action<short> apply)
+        {
+            var screen = GameFacade.Screens.CurrentUIScreen as Simitone.Client.UI.Screens.TS1GameScreen;
+            var speed = Math.Max(1, Math.Min(3, VM.SpeedMultiplier));
+            screen?.ChangeSpeedTo(0);
+            var alert = new Simitone.Client.UI.Panels.LotControls.UISelectSkinAlert(caption, VM, baseGUID, female ? "fa" : "ma",
+                heads.Select(x => x.Item1).ToList(), heads.Select(x => x.Item2).ToList(), body, "Choisir", cancel);
+            Current = alert;
+            alert.OnResult += (res) =>
+            {
+                try { apply(res); } catch (Exception e) { Console.WriteLine("Age change failed: " + e); }
+                alert.NPanel.CleanupLastWorld();
+                Current = null;
+                Done(id);
+                screen?.ChangeSpeedTo(speed);
+            };
+            FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(alert, true);
+        }
+
+        /// <summary>Test mode: the head choice on screen, if any.</summary>
+        public static Simitone.Client.UI.Panels.LotControls.UISelectSkinAlert Current;
+
+        private void Done(short id)
+        {
+            DialogOpen = false;
+            Changing.Remove(id);
+        }
+
+        private bool IsFamilySim(VMAvatar avatar)
+        {
+            if (avatar.IsPet) return false;
             if (avatar.GetPersonData(VMPersonDataVariable.IsGhost) != 0) return false;
             var family = avatar.GetPersonData(VMPersonDataVariable.TS1FamilyNumber);
             return family == Family.ChunkID || family == Family.FamilyNumber;
@@ -114,13 +206,14 @@ namespace Simitone.Client.Utils
     }
 
     /// <summary>
-    /// The in-game date each Sim became an adult (or was first seen as one), per neighbourhood.
-    /// Stored next to the settings as "aging.txt": one "neighbourhood|neighborID=day" per line.
+    /// The in-game date each Sim reached its age (or was first seen at it), per neighbourhood.
+    /// Stored next to the settings as "aging.txt", one "neighbourhood|neighborID[|age]=day" per
+    /// line: no age for adults, "child" and "elder" otherwise.
     /// </summary>
     public class AgingStore
     {
         private static AgingStore Instance;
-        private Dictionary<string, int> Since = new Dictionary<string, int>();
+        private Dictionary<string, int> Days = new Dictionary<string, int>();
         private bool Dirty;
         private string Neighbourhood;
 
@@ -144,7 +237,7 @@ namespace Simitone.Client.Utils
                     {
                         var split = line.LastIndexOf('=');
                         if (split > 0 && int.TryParse(line.Substring(split + 1), out var day))
-                            store.Since[line.Substring(0, split)] = day;
+                            store.Days[line.Substring(0, split)] = day;
                     }
                 }
             }
@@ -152,17 +245,34 @@ namespace Simitone.Client.Utils
             return store;
         }
 
-        public int AdultSince(short neighborID, int today)
+        private string Key(short neighborID, string age) =>
+            Neighbourhood + "|" + neighborID + (string.IsNullOrEmpty(age) ? "" : "|" + age);
+
+        public bool Has(short neighborID, string age) => Days.ContainsKey(Key(neighborID, age));
+
+        /// <summary>The day the Sim reached this age: today if it was never seen at it, or if the
+        /// save went back before that date.</summary>
+        public int Since(short neighborID, string age, int today)
         {
-            var key = Neighbourhood + "|" + neighborID;
-            if (!Since.TryGetValue(key, out var day) || day > today)
+            var key = Key(neighborID, age);
+            if (!Days.TryGetValue(key, out var day) || day > today)
             {
-                //first time seen as an adult, or the save went back before that date
                 day = today;
-                Since[key] = day;
+                Days[key] = day;
                 Dirty = true;
             }
             return day;
+        }
+
+        public void Set(short neighborID, string age, int day)
+        {
+            Days[Key(neighborID, age)] = day;
+            Dirty = true;
+        }
+
+        public void Remove(short neighborID, string age)
+        {
+            if (Days.Remove(Key(neighborID, age))) Dirty = true;
         }
 
         public void Save()
@@ -170,7 +280,7 @@ namespace Simitone.Client.Utils
             if (!Dirty) return;
             try
             {
-                File.WriteAllLines(FilePath, Since.Select(x => x.Key + "=" + x.Value));
+                File.WriteAllLines(FilePath, Days.Select(x => x.Key + "=" + x.Value));
                 Dirty = false;
             }
             catch (Exception) { }

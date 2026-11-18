@@ -13,7 +13,7 @@ using System.IO;
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Simitone settings: old age, traffic, and changing the installation or language.
+    /// Simitone settings: ages, traffic, weather, and changing the installation or language.
     /// Saved to config.ini when closed and applied to the game in progress.
     /// </summary>
     public class UISettingsDialog : UIMobileDialog
@@ -35,7 +35,7 @@ namespace Simitone.Client.UI.Panels
             Body.ScaleX = Body.ScaleY = scale;
             Body.Position = new Vector2(0, 80 - 80 * scale); //keep the content under the title bar
             base.Add(Body);
-            SetHeight((int)(560 * scale) + 20);
+            SetHeight((int)(840 * scale) + 20);
             var Width = (int)(this.Width / scale);
 
             //three columns, as wide as the window allows
@@ -48,8 +48,12 @@ namespace Simitone.Client.UI.Panels
             //old age
             Title(col1, 88, "Vieillissement");
             Toggle(col1, 150, () => Settings.AgingEnabled, (v) => Settings.AgingEnabled = v);
-            Text(col1, 255, "Durée de vie adulte", 20);
-            Stepper(col1, 290, () => Settings.AdultLifespanDays, (v) => Settings.AdultLifespanDays = v, 5, 5, 365, (v) => v + " jours");
+            Text(col1, 255, "Enfance", 20);
+            Stepper(col1, 290, () => Settings.ChildhoodDays, (v) => Settings.ChildhoodDays = v, 5, 5, 365, (v) => v + " jours");
+            Text(col1, 400, "Âge adulte", 20);
+            Stepper(col1, 435, () => Settings.AdultLifespanDays, (v) => Settings.AdultLifespanDays = v, 5, 5, 365, (v) => v + " jours");
+            Text(col1, 545, "Vieillesse", 20);
+            Stepper(col1, 580, () => Settings.ElderDays, (v) => Settings.ElderDays = v, 5, 5, 365, (v) => v + " jours");
 
             //traffic
             Title(col2, 88, "Trafic");
@@ -73,19 +77,17 @@ namespace Simitone.Client.UI.Panels
             Text(col3, 255, "Intensité", 20);
             Stepper(col3, 290, () => Settings.WeatherIntensity, (v) => Settings.WeatherIntensity = v, 10, 0, 100, (v) => v + " %");
 
-            var left = col1;
-            var right = col3;
 
             //installation and language: needs a restart, since all game data is reloaded
             var install = new UIBigButton(false) { Caption = "Installation / langue", Width = COL_W };
             install.CaptionStyle = install.CaptionStyle.Clone();
             install.CaptionStyle.Size = 28;
-            install.Position = new Vector2(left, 430);
+            install.Position = new Vector2(col2, 710);
             install.OnButtonClick += (btn) => ConfirmRelaunch();
             Add(install);
 
             var close = new UIBigButton(true) { Caption = "Fermer", Width = COL_W };
-            close.Position = new Vector2(right, 430);
+            close.Position = new Vector2(col3, 710);
             close.OnButtonClick += (btn) =>
             {
                 Settings.Save();

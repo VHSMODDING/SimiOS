@@ -51,6 +51,20 @@ namespace Simitone.Client.UI.Panels.LotControls
             Add(NPanel);
         }
 
+        /// <summary>
+        /// Head choice (growing up, growing old): the Sims on the carousel wear "body" (or the
+        /// template's own body) with each of the candidate heads.
+        /// </summary>
+        public UISelectSkinAlert(string caption, VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption)
+        {
+            Caption = caption;
+            SetHeight(600);
+            NPanel = new UISelectSkinPanel(vm, baseGUID, simCode, heads, headTex, body, okCaption, cancelCaption);
+            NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
+            NPanel.OnResult += (res) => { OnResult?.Invoke(res); Close(); };
+            Add(NPanel);
+        }
+
         public override void GameResized()
         {
             base.GameResized();
@@ -81,6 +95,8 @@ namespace Simitone.Client.UI.Panels.LotControls
         public int HeadPositionLast = 0;
         public int BodyPositionLast = 0;
         public bool Pet;
+        public bool HeadMode;
+        private Outfit HeadModeBody;
 
         public _3DTargetScene Scene;
         public string CollectionType = "b";
@@ -124,23 +140,51 @@ namespace Simitone.Client.UI.Panels.LotControls
                 if (type == "cat") BaseGUID = 0x7BEA0977;
                 else if (type == "dog") BaseGUID = 0x4A70DF92;
             }
+            InitScene();
+            InitializeLot();
+            PopulateSimType(type);
+            AddButtons(GameFacade.Strings.GetString("142", "0"), GameFacade.Strings.GetString("142", "1"));
+        }
+
+        /// <summary>Picks a result as if a button had been pressed (test mode).</summary>
+        public void Answer(short result) => OnResult?.Invoke(result);
+
+        public UISelectSkinPanel(VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption)
+        {
+            this.vm = vm;
+            HeadMode = true;
+            BaseGUID = baseGUID;
+            HeadModeBody = body;
+            InitScene();
+            InitializeLot();
+            CurrentCode = simCode;
+            ActiveBodies = heads;
+            ActiveBodyTex = headTex;
+            ActiveHandgroupTex = heads.Select(x => "").ToList();
+            BodyPositionLast = 0;
+            PopulateReal();
+            AddButtons(okCaption, cancelCaption);
+        }
+
+        private void InitScene()
+        {
             Camera = new BasicCamera(GameFacade.GraphicsDevice, new Vector3(5, 1, 0), new Vector3(0, 0, 0), new Vector3(0, 1, 0));
             Camera.NearPlane = 0.001f;
             Scene = new _3DTargetScene(GameFacade.GraphicsDevice, Camera, new Point(1030, 500), (GlobalSettings.Default.AntiAlias > 0)?8:0);
             Scene.Initialize(GameFacade.Scenes);
+        }
 
-            InitializeLot();
-            PopulateSimType(type);
-
+        private void AddButtons(string okCaption, string cancelCaption)
+        {
             OKButton = new UIBigButton(true);
-            OKButton.Caption = GameFacade.Strings.GetString("142", "0");
+            OKButton.Caption = okCaption;
             OKButton.Position = new Microsoft.Xna.Framework.Vector2((515 + 300)-137, 370);
             OKButton.OnButtonClick += (btn) => { OnResult?.Invoke(ResultInd); };
             OKButton.Width = 275;
             Add(OKButton);
 
             CancelButton = new UIBigButton(true);
-            CancelButton.Caption = GameFacade.Strings.GetString("142", "1");
+            CancelButton.Caption = cancelCaption;
             CancelButton.Position = new Microsoft.Xna.Framework.Vector2((515 - 300) - 137, 370);
             CancelButton.OnButtonClick += (btn) => { OnResult?.Invoke(-1); };
             CancelButton.Width = 275;
@@ -150,8 +194,17 @@ namespace Simitone.Client.UI.Panels.LotControls
         public override void PreDraw(UISpriteBatch batch)
         {
             base.PreDraw(batch);
-            Camera.Position = new Vector3(10f, 4f, 0);
-            Camera.Target = new Vector3(4f, Pet?0f:0.8f, 0);
+            if (HeadMode)
+            {
+                //closer, on the faces
+                Camera.Position = new Vector3(7f, 2.2f, 0);
+                Camera.Target = new Vector3(4f, 1.75f, 0);
+            }
+            else
+            {
+                Camera.Position = new Vector3(10f, 4f, 0);
+                Camera.Target = new Vector3(4f, Pet ? 0f : 0.8f, 0);
+            }
             GameFacade.GraphicsDevice.RasterizerState = Microsoft.Xna.Framework.Graphics.RasterizerState.CullCounterClockwise;
             Scene.Draw(GameFacade.GraphicsDevice);
             GameFacade.GraphicsDevice.RasterizerState = Microsoft.Xna.Framework.Graphics.RasterizerState.CullNone;
@@ -329,6 +382,12 @@ namespace Simitone.Client.UI.Panels.LotControls
         private void SetBody(VMAvatar body, int i)
         {
             i = (int)DirectionUtils.PosMod(i, ActiveBodies.Count);
+            if (HeadMode)
+            {
+                if (HeadModeBody != null) body.BodyOutfit = new FSO.SimAntics.Model.VMOutfitReference(HeadModeBody);
+                body.HeadOutfit = new FSO.SimAntics.Model.VMOutfitReference(new Outfit() { TS1AppearanceID = ActiveBodies[i] + ".apr", TS1TextureID = ActiveBodyTex[i] });
+                return;
+            }
             var oft = new Outfit() { TS1AppearanceID = ActiveBodies[i] + ".apr", TS1TextureID = ActiveBodyTex[i] };
             
             if (!Pet)

@@ -385,6 +385,26 @@ namespace Simitone.Client.Utils
                     }
                     if (spawnedEnt?.WorldUI != null) vm.Context.World.CenterTo(spawnedEnt.WorldUI);
                     break;
+                case "agechoice":
+                    //answer the head choice: index on the carousel, or -1 for the cancel button
+                    var ageAlert = AgingController.Current;
+                    if (ageAlert == null) { Log("agechoice: no head choice open"); break; }
+                    Log("agechoice " + arg + " of " + ageAlert.NPanel.ActiveBodies.Count + ": " + string.Join(" ", ageAlert.NPanel.ActiveBodies));
+                    ageAlert.NPanel.Answer(short.Parse(arg));
+                    break;
+                case "ages":
+                    {
+                        var headCol = FSO.Content.Content.Get().BCFGlobal.CollectionsByName["c"];
+                        var texAll = ((FSO.Content.TS1.TS1AvatarTextureProvider)FSO.Content.Content.Get().AvatarTextures).GetAllNames();
+                        Log("heads keys: " + string.Join(" ", headCol.ClothesByAvatarType.Select(x => x.Key + "=" + x.Value.Count)));
+                        Log("heads fa sample: " + string.Join(" ", headCol.ClothesByAvatarType["fa"].Take(8)));
+                        Log("tex sample: " + string.Join(" ", texAll.Where(x => x.ToLowerInvariant().StartsWith("c0")).Take(12)));
+                    }
+                    foreach (var ageSim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+                        Log("age " + ageSim.Name + " age=" + ageSim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.PersonsAge)
+                            + " child=" + ageSim.IsChild + " head=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(2)
+                            + " body=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(1));
+                    break;
                 case "traffic":
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer
                     if (arg == "spawn") screen.Traffic?.SpawnNow();
