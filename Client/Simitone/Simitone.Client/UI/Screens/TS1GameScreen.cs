@@ -235,6 +235,12 @@ namespace Simitone.Client.UI.Screens
             }
         }
         private UILabel NetStatus;
+        private static string CitySynced;
+        private static DateTime CitySyncedAt;
+        static TS1GameScreen()
+        {
+            CityNet.OnFamilySynced += (text) => { CitySynced = "partie enregistrée chez l'hôte"; CitySyncedAt = DateTime.Now; };
+        }
         private static int DebugUpdates;
         private int ControlFixWait;
 
@@ -252,6 +258,7 @@ namespace Simitone.Client.UI.Screens
             if (children.Count > 0 && children[children.Count - 1] != NetStatus) { Remove(NetStatus); Add(NetStatus); }
             var role = CityNet.Mode == CityNet.NetMode.Host ? "Vous hébergez « " + CityNet.SaveName + " »" : "Ville de " + CityNet.PeerName;
             var peer = CityNet.Connected ? " · " + CityNet.PeerName + (CityNet.PeerHouse > 0 ? " est au terrain " + CityNet.PeerHouse : " est dans le quartier") : " · " + CityNet.Status;
+            if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) peer += " · " + CitySynced;
             NetStatus.Caption = role + peer;
             NetStatus.Size = new Vector2(ScreenWidth, 30);
             if (CityNet.Connected && vm != null && vm.Ready && vm.SpeedMultiplier > 1) ChangeSpeedTo(1);
@@ -1239,6 +1246,9 @@ namespace Simitone.Client.UI.Screens
             Content.Get().Neighborhood.SaveHouse(vm.GetGlobalValue(10), iff);
             Content.Get().Neighborhood.SaveNeighbourhood(true);
             WorldClock.Save(vm);
+            //multiplayer guest: our household goes into the host's city save too
+            if (CityNet.Mode == CityNet.NetMode.Guest && CityNet.Connected && ActiveFamily != null)
+                CityNet.SendFamily(ActiveFamily, vm.GetGlobalValue(10));
 
             // Write weather sidecar alongside the save
             var weatherData = vm.Context.Blueprint?.Weather?.WeatherData ?? (short)(1 << 8);

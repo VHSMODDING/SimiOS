@@ -121,7 +121,8 @@ namespace Simitone.Client.UI.Panels
             hour %= 12;
             if (hour == 0) hour = 12;
 
-            var text = hour.ToString() + ":" + min.ToString().PadLeft(2, '0') + " " + suffix;
+            //date and time, as in TS1's own clock
+            var text = Simitone.Client.Utils.WorldClock.Display(VM.Context.Clock);
 
             if (text != LastClock)
             {

@@ -198,6 +198,15 @@ namespace Simitone.Client.Utils
                     }
                     break;
                 case 3:
+                    if (Environment.GetEnvironmentVariable("SIMITONE_TEST_SYNC") == "1" && screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
+                    {
+                        //household sync test: earn money, save at home, let the host merge it
+                        screen.ActiveFamily.Budget += 12345;
+                        Log("guest: budget now " + screen.ActiveFamily.Budget + ", saving");
+                        screen.Save();
+                        NetStep = 20; NetStart2 = DateTime.Now;
+                        break;
+                    }
                     if (screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
                     {
                         Log("guest at home: " + lotSims() + " ; host is at house " + CityNet.PeerHouse);
@@ -210,6 +219,7 @@ namespace Simitone.Client.Utils
                 case 6: if ((DateTime.Now - NetStart2).TotalSeconds > 40) { Log("guest: going home"); screen.GoHomeFromRemote(); NetStep++; } break;
                 case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest back: " + lotSims()); NetStep++; } break;
                 case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
+                case 20: if ((DateTime.Now - NetStart2).TotalSeconds > 15) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
             }
         }
         private static DateTime NetStart2;
@@ -517,6 +527,31 @@ namespace Simitone.Client.Utils
                         var gid = Convert.ToUInt32(arg, 16);
                         var gobj = FSO.Content.Content.Get().WorldObjects.Get(gid);
                         Log("guid " + arg + ": " + (gobj == null ? "none" : gobj.OBJ.ChunkLabel + " file=" + gobj.Resource.Name + " semiglobal=" + gobj.Resource.SemiGlobal?.Iff?.Filename));
+                    }
+                    break;
+                case "famsetdisk":
+                    {
+                        //repair: set family N's money in the save's Neighborhood.iff on disk only
+                        var fsArgs = arg.Split(' ');
+                        var fsPath = System.IO.Path.Combine(FSO.Content.Content.Get().Neighborhood.UserPath, "Neighborhood.iff");
+                        var fsIff = new FSO.Files.Formats.IFF.IffFile(fsPath);
+                        var fsFam = fsIff.Get<FSO.Files.Formats.IFF.Chunks.FAMI>(ushort.Parse(fsArgs[0]));
+                        var fsOld = fsFam?.Budget;
+                        if (fsFam != null)
+                        {
+                            fsFam.Budget = int.Parse(fsArgs[1]);
+                            using (var fsStream = new System.IO.FileStream(fsPath, System.IO.FileMode.Create)) fsIff.Write(fsStream);
+                        }
+                        Log("famsetdisk " + fsPath + " family " + fsArgs[0] + ": " + fsOld + " -> " + fsFam?.Budget);
+                    }
+                    break;
+                case "famcheck":
+                    {
+                        //family N's money in memory and on disk
+                        var fcId = ushort.Parse(arg);
+                        var fcMem = FSO.Content.Content.Get().Neighborhood.MainResource.Get<FSO.Files.Formats.IFF.Chunks.FAMI>(fcId);
+                        var fcDisk = new FSO.Files.Formats.IFF.IffFile(System.IO.Path.Combine(FSO.Content.Content.Get().Neighborhood.UserPath, "Neighborhood.iff")).Get<FSO.Files.Formats.IFF.Chunks.FAMI>(fcId);
+                        Log("famcheck " + fcId + " memory=" + fcMem?.Budget + " disk=" + fcDisk?.Budget);
                     }
                     break;
                 case "families":

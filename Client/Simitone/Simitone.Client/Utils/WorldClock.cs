@@ -51,6 +51,15 @@ namespace Simitone.Client.Utils
             Live = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
         }
 
+        private static readonly string[] MONTHS = { "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc." };
+
+        /// <summary>The in-game date and time for the clock display, e.g. "21 juin 18:12".</summary>
+        public static string Display(VMClock clock)
+        {
+            var month = MONTHS[((clock.Month - 1) % 12 + 12) % 12];
+            return clock.DayOfMonth + " " + month + " " + clock.Hours + ":" + clock.Minutes.ToString().PadLeft(2, '0');
+        }
+
         /// <summary>Multiplayer host: the city's time right now, as sent to the guest.</summary>
         public static string Now()
         {

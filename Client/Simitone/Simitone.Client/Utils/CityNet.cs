@@ -44,7 +44,7 @@ namespace Simitone.Client.Utils
         public static event Action OnChanged;
         public static string Status = "";
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9 }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
@@ -320,6 +320,18 @@ namespace Simitone.Client.Utils
                 case Msg.Bye:
                     Disconnected("bye");
                     break;
+                case Msg.FamilyUpdate: //host: the guest saved their household
+                    GameThread.NextUpdate((s) =>
+                    {
+                        var result = CitySync.Apply(payload);
+                        Log("guest household saved into the city: " + result);
+                        Send(Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
+                    });
+                    break;
+                case Msg.FamilySynced: //guest: the host has it
+                    Log("household saved by the host: " + text);
+                    GameThread.NextUpdate((s) => OnFamilySynced?.Invoke(text));
+                    break;
             }
         }
 
@@ -345,6 +357,24 @@ namespace Simitone.Client.Utils
             var time = WorldClock.Now();
             if (time != null) Send(Msg.Clock, Encoding.UTF8.GetBytes(time));
         }
+
+        /// <summary>Guest: the household just saved goes into the host's city save.</summary>
+        public static void SendFamily(FSO.Files.Formats.IFF.Chunks.FAMI family, int house)
+        {
+            if (Mode != NetMode.Guest || Peer == null || family == null) return;
+            try
+            {
+                Send(Msg.FamilyUpdate, CitySync.Build(family, house));
+                Log("household sent to the host");
+            }
+            catch (Exception e)
+            {
+                Log("could not send the household: " + e.Message);
+            }
+        }
+
+        /// <summary>Guest: called once the host has saved our household.</summary>
+        public static event Action<string> OnFamilySynced;
 
         /// <summary>Tells the other player where we are (house number, 0 for the neighbourhood view).</summary>
         public static void SetPresence(int house)
@@ -397,8 +427,13 @@ namespace Simitone.Client.Utils
 
         private static string Unpack(byte[] data)
         {
-            var name = "city-" + new string(PeerName.Where(char.IsLetterOrDigit).ToArray()) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            //one folder per hosted city: joining again refreshes it with the host's save
+            var name = "city-" + new string(PeerName.Where(char.IsLetterOrDigit).ToArray()) + "-" + new string((SaveName ?? "").Where(char.IsLetterOrDigit).ToArray());
             var folder = Path.Combine(FSOEnvironment.UserDir, "Saves", name);
+            if (Directory.Exists(folder))
+            {
+                try { Directory.Delete(folder, true); } catch (Exception) { }
+            }
             Directory.CreateDirectory(folder);
             using (var mem = new MemoryStream(data))
             using (var zip = new ZipArchive(mem, ZipArchiveMode.Read))
