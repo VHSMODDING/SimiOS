@@ -1,0 +1,8 @@
+<Project>
+  <!-- FreeSO's server projects pull old System.* packages through Portable.JWT.
+       The resulting package downgrade warnings (NU1605) are harmless for the game. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1605</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>

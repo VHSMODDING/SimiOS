@@ -14,8 +14,6 @@
          package assemblies next to Simitone.dll instead of relying on whatever
          happens to be installed globally on the Mac. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <!-- Simitone uses FreeSO as a local TS1 engine, not as a FreeSO MMO client. -->
-    <SimitoneStandalone>true</SimitoneStandalone>
   </PropertyGroup>
 
   <ItemGroup>
@@ -37,9 +35,8 @@
     <ProjectReference Include="..\..\..\FreeSO\Other\libs\MSDFData\MSDFData.csproj" />
     <ProjectReference Include="..\..\..\FreeSO\TSOClient\FSO.SimAntics.JIT\FSO.SimAntics.JIT.csproj" />
     <ProjectReference Include="..\..\..\FreeSO\TSOClient\FSO.UI\FSO.UI.csproj" />
-    <ProjectReference Include="..\..\..\FreeSO\TSOClient\tso.client\FSO.Client.csproj">
-      <AdditionalProperties>SimitoneStandalone=true</AdditionalProperties>
-    </ProjectReference>
+    <!-- FSO.Client still uses the FreeSO server protocol types, so it is built with them. -->
+    <ProjectReference Include="..\..\..\FreeSO\TSOClient\tso.client\FSO.Client.csproj" />
     <ProjectReference Include="..\..\..\FreeSO\TSOClient\tso.common\FSO.Common.csproj" />
     <ProjectReference Include="..\..\..\FreeSO\TSOClient\tso.files\FSO.Files.csproj" />
     <ProjectReference Include="..\..\..\FreeSO\TSOClient\tso.simantics\FSO.SimAntics.csproj" />

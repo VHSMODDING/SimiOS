@@ -17,7 +17,7 @@ fi
 
 "$dotnet_bin" build "$project" -c Release -r osx-arm64 --no-restore \
     --no-dependencies -m:1 -nodeReuse:false -p:UseSharedCompilation=false \
-    -p:SimitoneStandalone=true -p:RestoreIgnoreFailedSources=true
+    -p:RestoreIgnoreFailedSources=true
 
 macos="$app/Contents/MacOS"
 resources="$app/Contents/Resources"
@@ -33,7 +33,14 @@ chmod 755 "$macos/Simitone"
 
 mkdir -p "$resources/dotnet" "$resources/Content"
 cp -R "$runtime_root/host" "$runtime_root/shared" "$runtime_root/dotnet" "$resources/dotnet/"
-ditto "$macos/Content" "$resources/Content"
+if [ ! -L "$macos/Content" ]; then
+    rm -rf "$resources/Content"
+    ditto "$macos/Content" "$resources/Content"
+    # Data folders such as english.dir look like broken bundles to codesign when
+    # they sit in Contents/MacOS. The game still reads "Content/" from there.
+    rm -rf "$macos/Content"
+    ln -s ../Resources/Content "$macos/Content"
+fi
 
 # MonoGame DesktopGL exposes SDL's HiDPI flag but does not add it when it
 # creates the macOS window. Patch the bundled framework so the GL drawable is
@@ -57,5 +64,11 @@ fi
 
 test -x "$macos/Simitone.bin"
 test -f "$resources/Content/OGL/Effects/2DWorldBatch.xnb"
+
+# macOS refuses to open an unsigned bundle from the Finder ("damaged or
+# incomplete"). Sign it ad hoc, after every change to its contents.
+xattr -cr "$app"
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
 
 echo "Packaged: $app"
