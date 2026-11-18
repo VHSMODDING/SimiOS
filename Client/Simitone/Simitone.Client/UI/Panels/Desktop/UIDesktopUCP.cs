@@ -86,6 +86,7 @@ namespace Simitone.Client.UI.Panels.Desktop
             var sDir = new Vector3(0, 2, 0.5f);
 
             Background = new UIImage(ui.Get("d_live_bg.png").Get(gd));
+            Background.BlockInput(); //clicks on the panel must not reach the lot behind
             Add(Background);
 
             FriendIcon = new UIImage(ui.Get("d_live_friend.png").Get(gd)) { Position = new Vector2(156, 186) };

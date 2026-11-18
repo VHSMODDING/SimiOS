@@ -26,6 +26,17 @@ namespace Simitone.Client.UI.Controls
             Color = color;
             DiagSide = diagSide;
             Diag = Content.Get().CustomUI.Get("diag.png").Get(GameFacade.GraphicsDevice);
+            //panels are opaque: clicks on them must not reach the lot behind
+            Blocker = ListenForMouse(new Rectangle(0, 0, 0, 0), (type, state) => { });
+        }
+
+        private FSO.Common.Rendering.Framework.IO.UIMouseEventRef Blocker;
+
+        public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
+        {
+            base.Update(state);
+            //the panel's size changes (open/close animations): keep the blocking region on it
+            Blocker.Region = Visible ? new Rectangle(0, StartOff, BodySize.X, Math.Max(0, BodySize.Y - StartOff)) : Rectangle.Empty;
         }
 
         public override void Draw(UISpriteBatch batch)
