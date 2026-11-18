@@ -119,7 +119,8 @@ namespace Simitone.Client.UI.Panels
                     ColorMod = colorMod,
                     ID = pie[i].ID,
                     Param0 = pie[i].Param0,
-                    Global = pie[i].Global
+                    Global = pie[i].Global,
+                    ClientAction = pie[i].ClientAction
                 };
                 category.Children.Add(item);
                 category.ChildrenByName[item.Name] = item;
@@ -337,6 +338,13 @@ namespace Simitone.Client.UI.Panels
                 m_CurrentItem = action;
                 RenderMenu();
             }
+            else if (action.ClientAction != null)
+            {
+                //Simitone's own entries (visits)
+                HITVM.Get().PlaySoundEvent(UISounds.QueueAdd);
+                m_Parent.ClosePie();
+                action.ClientAction();
+            }
             else
             {
 
@@ -410,6 +418,7 @@ namespace Simitone.Client.UI.Panels
         public byte ID;
         public short Param0;
         public bool Global;
+        public System.Action ClientAction;
         public int ColorMod;
         public string Name;
         public List<UIPieMenuItem> Children = new List<UIPieMenuItem>();

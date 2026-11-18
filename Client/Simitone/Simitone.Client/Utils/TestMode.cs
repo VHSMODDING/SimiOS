@@ -492,6 +492,26 @@ namespace Simitone.Client.Utils
                         Log("guid " + arg + ": " + (gobj == null ? "none" : gobj.OBJ.ChunkLabel + " file=" + gobj.Resource.Name + " semiglobal=" + gobj.Resource.SemiGlobal?.Iff?.Filename));
                     }
                     break;
+                case "families":
+                    Log("families: " + string.Join(" | ", FSO.Content.Content.Get().Neighborhood.FamilyForHouse
+                        .Where(f => f.Key > 0).Select(f => f.Key + "=" + f.Value.ChunkID + "(" + f.Value.FamilyGUIDs.Length + ")")));
+                    break;
+                case "visit":
+                    //"visit N": the selected Sim visits house N alone; "visit N all" with the household
+                    var visitArgs = arg.Split(' ');
+                    Simitone.Client.Utils.VisitTravel.VisitNow(screen, short.Parse(visitArgs[0]), visitArgs.Length > 1);
+                    break;
+                case "gohome":
+                    if (screen.SelectedAvatar != null) Simitone.Client.Utils.VisitTravel.GoHome(screen, screen.SelectedAvatar);
+                    break;
+                case "phonemenu":
+                    {
+                        var ph = vm.Entities.FirstOrDefault(x => Simitone.Client.Utils.VisitTravel.IsPhone(x));
+                        var phMenu = ph?.GetPieMenu(vm, screen.SelectedAvatar, false, true) ?? new List<VMPieMenuInteraction>();
+                        Simitone.Client.Utils.VisitTravel.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar);
+                        Log("phonemenu " + ph + " semi=" + ph?.Object.Resource.SemiGlobal?.Iff?.Filename + ": " + string.Join(" | ", phMenu.Take(4).Select(x => x.Name)));
+                    }
+                    break;
                 case "maplot":
                     NextMapLot = int.Parse(arg);
                     break;
@@ -505,7 +525,8 @@ namespace Simitone.Client.Utils
                     break;
                 case "travel":
                     //who is on the lot, and the subset waiting to travel
-                    Log("travel lot=" + vm.GetGlobalValue(10) + " sims=" + string.Join(", ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Select(x => x.Name))
+                    Log("travel lot=" + vm.GetGlobalValue(10) + " family=" + vm.TS1State?.CurrentFamily?.ChunkID + " global9=" + vm.GetGlobalValue(9) + " mine=" + screen.ActiveFamily?.ChunkID
+                        + " sims=" + string.Join(", ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Select(x => x.Name + "#" + x.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1FamilyNumber) + (x == screen.SelectedAvatar ? "*" : "")))
                         + " subset=" + string.Join(",", FSO.Content.Content.Get().Neighborhood.GameState.TravelSubset ?? new uint[0])
                         + " time=" + vm.Context.Clock.DayOfMonth + "/" + vm.Context.Clock.Month + " " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes);
                     break;

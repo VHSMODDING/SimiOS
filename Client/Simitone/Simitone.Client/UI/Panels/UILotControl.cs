@@ -561,6 +561,7 @@ namespace Simitone.Client.UI.Panels
                         else
                         {
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
+                            VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if (menu.Count != 0)
                             {
                                 HITVM.Get().PlaySoundEvent(UISounds.PieMenuAppear);
@@ -639,6 +640,7 @@ namespace Simitone.Client.UI.Panels
                             if (obj != null)
                             {
                                 var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
+                                VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                                 InteractionsAvailable = (menu.Count > 0);
                             }
                         }

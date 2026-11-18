@@ -236,6 +236,7 @@ namespace Simitone.Client.UI.Screens
         }
         private UILabel NetStatus;
         private static int DebugUpdates;
+        private int ControlFixWait;
 
         /// <summary>Multiplayer: who is in the city, shown at the top of the screen.</summary>
         private void UpdateNetStatus()
@@ -476,6 +477,24 @@ namespace Simitone.Client.UI.Screens
             base.Update(state);
             UpdateAutoFastForward();
             UpdateNetStatus();
+            if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
+                vm.Context.Architecture.BuildBuyEnabled = false; //not our house
+            //visiting: the player only controls their own Sims, never the household living here
+            if (VisitTravel.Visiting && vm != null && vm.Ready && ActiveFamily != null && --ControlFixWait <= 0)
+            {
+                var selected = SelectedAvatar;
+                if (selected == null || !ActiveFamily.FamilyGUIDs.Contains(selected.Object.OBJ.GUID))
+                {
+                    var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID)
+                        ?? vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID));
+                    if (mine != null)
+                    {
+                        vm.SetGlobalValue(3, mine.ObjectID);
+                        vm.SendCommand(new VMNetChangeControlCmd() { TargetID = mine.ObjectID });
+                        ControlFixWait = 30; //give the change a moment
+                    }
+                }
+            }
 
             // Update weather effects (sounds and terrain)
             UpdateSettingsWeather();
@@ -527,6 +546,7 @@ namespace Simitone.Client.UI.Screens
                 if (SwitchLot == ActiveFamily.HouseNumber && SavedLot != null)
                 {
                     Downtown = false;
+                    VisitTravel.VisitedHouse = 0;
                     InitializeLot(SavedLot);
                     SavedLot = null;
                 }
@@ -805,8 +825,9 @@ namespace Simitone.Client.UI.Screens
                 {
                     //Simitone: on a trip, only the Sims the player chose to take along
                     var cross = Content.Get().Neighborhood.GameState;
-                    if (Downtown && tripInProgress && cross.TravelSubset != null && cross.TravelSubset.Length > 0)
-                        ActiveFamily.RuntimeSubset = cross.TravelSubset;
+                    var arriving = (Downtown && tripInProgress) ? cross.TravelSubset : null;
+                    if (arriving != null && arriving.Length > 0)
+                        ActiveFamily.RuntimeSubset = arriving;
                     else
                         ActiveFamily.SelectWholeFamily();
                     //back home: the trip is over
@@ -816,7 +837,25 @@ namespace Simitone.Client.UI.Screens
                     GameThread.NextUpdate((state) =>
                     {
                         if (tripScreen.vm != null)
+                        {
                             tripScreen.vm.TS1State.VerifyFamily(tripScreen.vm);
+                            //the travellers arrive with the motives they left with
+                            if (arriving != null)
+                                foreach (var guid in arriving)
+                                    if (tripScreen.vm.Context.ObjectQueries.GetObjectsByGUID(guid)?.FirstOrDefault() is VMAvatar traveller)
+                                        FSO.SimAntics.Utils.VMTS1Travel.RestoreMotives(traveller);
+                            //visiting: the house was saved with one of its own Sims selected; the
+                            //player controls the Sim who travelled
+                            if (VisitTravel.Visiting)
+                            {
+                                var leader = tripScreen.vm.Context.ObjectQueries.GetObjectsByGUID(Content.Get().Neighborhood.GameState.DowntownSimGUID)?.FirstOrDefault();
+                                if (leader != null)
+                                {
+                                    tripScreen.vm.SetGlobalValue(3, leader.ObjectID);
+                                    tripScreen.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = leader.ObjectID });
+                                }
+                            }
+                        }
                     });
                 }
                 BlueprintReset(lotName, null);
@@ -1124,6 +1163,19 @@ namespace Simitone.Client.UI.Screens
 
         public void Save()
         {
+            if (VisitTravel.Visiting || Downtown && VisitTravel.VisitedHouse != 0)
+            {
+                //this is another household's house: the visitors must not be saved into it
+                UIMobileAlert visitAlert = null;
+                visitAlert = new UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
+                {
+                    Title = "Enregistrer",
+                    Message = "Vous êtes en visite : la partie s'enregistrera de retour à la maison.",
+                    Buttons = FSO.Client.UI.Controls.UIAlertButton.Ok((b) => visitAlert.Close())
+                });
+                UIScreen.GlobalShowDialog(visitAlert, true);
+                return;
+            }
             //save the house first
             var iff = new IffFile();
             vm.TS1State.UpdateSIMI(vm);
@@ -1189,6 +1241,7 @@ namespace Simitone.Client.UI.Screens
 
         public void ExitLot()
         {
+            VisitTravel.VisitedHouse = 0;
             CleanupLastWorld();
             NeighSelection(CurrentNeighborhoodMode);
             Downtown = false;

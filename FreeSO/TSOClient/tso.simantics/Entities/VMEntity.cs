@@ -1838,6 +1838,8 @@ namespace FSO.SimAntics
     }
     public class VMPieMenuInteraction
     {
+        /// <summary>Simitone: an entry run by the client itself instead of a SimAntics interaction.</summary>
+        public System.Action ClientAction;
         public string Name;
         public short Param0;
         public byte ID;
