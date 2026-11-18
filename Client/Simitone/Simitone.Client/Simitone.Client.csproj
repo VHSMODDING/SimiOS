@@ -464,9 +464,6 @@
     <Content Include="Content\uigraphics\live\modes\live_motives.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Content\uigraphics\live\modes\live_age.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
     <Content Include="Content\uigraphics\live\modes\age_elder.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

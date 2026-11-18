@@ -17,6 +17,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
     public class UIMotiveSubpanel : UISubpanel
     {
         public UIMotiveBar[] MotiveDisplays;
+        private UIAgeDisplay Age;
 
         public UIMotiveSubpanel(TS1GameScreen game) : base (game)
         {
@@ -38,7 +39,23 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
                 l.Caption = GameFacade.Strings.GetString("f102", (i+1).ToString());
                 Add(l);
             }
+
+            //the selected Sim's age, at the right end of the panel (redrawn every frame, like the bars)
+            Age = new UIAgeDisplay(game);
+            DynamicOverlay.Add(Age);
+            PlaceAge();
             
+        }
+
+        private void PlaceAge()
+        {
+            Age.Position = new Vector2(Math.Max(17 + 4 * 180 + 20, Size.X - UIAgeDisplay.WIDTH - 40), 6);
+        }
+
+        public override void GameResized()
+        {
+            base.GameResized();
+            PlaceAge();
         }
 
         public override void Update(UpdateState state)
