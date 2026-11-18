@@ -622,6 +622,55 @@ namespace Simitone.Client.Utils
                         + " budget=" + vm.TS1State?.CurrentFamily?.Budget + " holding=" + screen.LotControl.ObjectHolder.Holding?.Group?.BaseObject
                         + " screen=" + FSO.Client.UI.Framework.UIScreen.Current.ScreenWidth + "x" + FSO.Client.UI.Framework.UIScreen.Current.ScreenHeight);
                     break;
+                case "strscan":
+                    {
+                        //translated string tables whose entries are data (names of animations, files...)
+                        //that differ from the English ones
+                        var lang = FSO.Files.Formats.IFF.Chunks.STR.DefaultLangCode;
+                        var en = FSO.Files.Formats.IFF.Chunks.STRLangCode.EnglishUS;
+                        var dataRx = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9_\-\.,=;:\$#]+$");
+                        var iffs = new Dictionary<FSO.Files.Formats.IFF.IffFile, string>();
+                        Action<FSO.Files.Formats.IFF.IffFile, string> addIff = (f, n) => { if (f != null && !iffs.ContainsKey(f)) iffs[f] = n; };
+                        try { addIff(vm.Context.Globals?.Resource?.MainIff, "global"); } catch (Exception) { }
+                        foreach (var entry in FSO.Content.Content.Get().WorldObjects.Entries.Values.ToList())
+                        {
+                            try
+                            {
+                                var go = FSO.Content.Content.Get().WorldObjects.Get(entry.ID);
+                                if (go == null) continue;
+                                addIff(go.Resource.MainIff, System.IO.Path.GetFileName(go.Resource.Name ?? entry.FileName ?? "?"));
+                                addIff(go.Resource.SemiGlobal?.MainIff, "semi:" + go.Resource.SemiGlobal?.MainIff?.Filename);
+                            }
+                            catch (Exception) { }
+                        }
+                        var ngh = FSO.Content.Content.Get().Neighborhood;
+                        addIff(ngh.MainResource, "Neighborhood.iff");
+                        addIff(ngh.LotLocations, "LotLocations.iff");
+                        var hits = new List<string>();
+                        int tables = 0;
+                        foreach (var kv in iffs)
+                        {
+                            foreach (var str in kv.Key.List<FSO.Files.Formats.IFF.Chunks.STR>() ?? new List<FSO.Files.Formats.IFF.Chunks.STR>())
+                            {
+                                try { if (str.LanguageSets == null || str.LanguageSets.Length < (int)lang || str.LanguageSets[(int)lang - 1] == null || !str.IsSetInit(lang)) continue; }
+                                catch (Exception) { continue; }
+                                tables++;
+                                int diff = 0; string sample = null;
+                                for (int si = 0; si < str.Length; si++)
+                                {
+                                    string e, f;
+                                    try { e = str.GetString(si, en); f = str.GetString(si, lang); } catch (Exception) { continue; }
+                                    if (string.IsNullOrEmpty(e) || e == f || !dataRx.IsMatch(e)) continue;
+                                    diff++;
+                                    if (sample == null) sample = "[" + si + "] en=" + e + " fr=" + f;
+                                }
+                                if (diff > 0) hits.Add(kv.Value + " STR#" + str.ChunkID + " '" + str.ChunkLabel + "' x" + diff + " " + sample);
+                            }
+                        }
+                        Log("strscan " + iffs.Count + " files, " + tables + " translated tables, " + hits.Count + " with data differences");
+                        foreach (var h in hits.Take(80)) Log("strscan " + h);
+                    }
+                    break;
                 case "notestate":
                     {
                         var ns = screen.Notifications;

@@ -105,9 +105,16 @@ namespace FSO.Files.Formats.IFF.Chunks
         public bool DataOnly;
         public int[] TextIndices;
 
+        /// <summary>
+        /// Tables of animation names (129-132: a2o, c2o, a2c, c2a) and walk animations
+        /// (150, 151, 158, 160) are data too: some translations are empty or name the wrong
+        /// animation (French pet bath, tent, NPC socials...).
+        /// </summary>
+        private bool IsAnimationTable => (ChunkID >= 129 && ChunkID <= 132) || ChunkID == 150 || ChunkID == 151 || ChunkID == 158 || ChunkID == 160;
+
         public string GetString(int index)
         {
-            if (DataOnly && (TextIndices == null || System.Array.IndexOf(TextIndices, index) < 0))
+            if ((DataOnly || IsAnimationTable) && (TextIndices == null || System.Array.IndexOf(TextIndices, index) < 0))
             {
                 var english = GetString(index, STRLangCode.EnglishUS);
                 if (!string.IsNullOrEmpty(english)) return english;
