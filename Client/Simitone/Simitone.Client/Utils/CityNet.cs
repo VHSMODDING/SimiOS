@@ -26,14 +26,15 @@ namespace Simitone.Client.Utils
     public static class CityNet
     {
         public const int TCP_PORT = 37570, DISCOVERY_PORT = 37571;
-        public const string PROTOCOL = "simitone-city-2";
+        public const string PROTOCOL = "simitone-city-3";
 
         public enum NetMode { Off, Host, Guest }
         public static NetMode Mode { get; private set; } = NetMode.Off;
         public static bool Active => Mode != NetMode.Off;
         public static bool Connected => Peer != null;
 
-        public static string PlayerName => Environment.MachineName.Replace(".local", "");
+        /// <summary>The player's name (asked on the first start), or the computer's.</summary>
+        public static string PlayerName => PlayerProfile.Name ?? Environment.MachineName.Replace(".local", "");
         public static string PeerName { get; private set; }
         /// <summary>The other player's address (to join the lot they are on).</summary>
         public static string PeerAddress => (Peer?.Client?.RemoteEndPoint as IPEndPoint)?.Address.ToString();
@@ -46,9 +47,25 @@ namespace Simitone.Client.Utils
 
         /// <summary>Guest: the host's weather settings (null when not a guest), so both see the same sky.</summary>
         public static string HostWeatherMode;
+
+        /// <summary>
+        /// The whole city is paused (either player can pause, either can resume): both players'
+        /// time stops, and each sees who paused it.
+        /// </summary>
+        public static bool Paused { get; private set; }
+        public static string PausedBy { get; private set; }
+
+        public static void SetPaused(bool paused)
+        {
+            if (Peer == null || Paused == paused) return;
+            Paused = paused;
+            PausedBy = PlayerName;
+            try { Send(Msg.Pause, Encoding.UTF8.GetBytes((paused ? "1|" : "0|") + PlayerName)); } catch (Exception) { }
+            Changed();
+        }
         public static int HostWeatherIntensity = 50;
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12 }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
@@ -263,6 +280,7 @@ namespace Simitone.Client.Utils
         {
             Log("peer left: " + why);
             HostWeatherMode = null;
+            Paused = false;
             var wasGuest = Mode == NetMode.Guest;
             CloseLater(Peer);
             Peer = null;
@@ -314,6 +332,13 @@ namespace Simitone.Client.Utils
                     Log("clock " + text);
                     if (Mode == NetMode.Guest) GameThread.NextUpdate((s) => WorldClock.SetShared(text));
                     break;
+                case Msg.Pause: //the other player paused or resumed the city
+                    var pause = text.Split('|');
+                    Paused = pause[0] == "1";
+                    PausedBy = pause.Length > 1 ? pause[1] : PeerName;
+                    Log((Paused ? "paused by " : "resumed by ") + PausedBy);
+                    Changed();
+                    break;
                 case Msg.Weather: //guest: the host's weather settings rule the city
                     var w = text.Split('|');
                     HostWeatherMode = w[0];
@@ -321,6 +346,18 @@ namespace Simitone.Client.Utils
                     break;
                 case Msg.Presence:
                     PeerHouse = int.TryParse(text, out var house) ? house : 0;
+                    //the household living there is the other player's, unless someone plays it already (they may be visiting)
+                    if (PeerHouse > 0)
+                    {
+                        var peerName = PeerName;
+                        var at = (short)PeerHouse;
+                        GameThread.NextUpdate((s) =>
+                        {
+                            var fam = FSO.Content.Content.Get().Neighborhood.GetFamilyForHouse(at);
+                            if (fam != null && fam.FamilyGUIDs.Length > 0 && SaveManager.GetOwner((int)fam.ChunkID) == null)
+                                SaveManager.SetOwner((int)fam.ChunkID, peerName);
+                        });
+                    }
                     Changed();
                     break;
                 case Msg.Refused:
@@ -481,6 +518,7 @@ namespace Simitone.Client.Utils
         public static void Stop()
         {
             HostWeatherMode = null;
+            Paused = false;
             if (Peer != null) { try { Send(Msg.Bye, new byte[0]); } catch { } }
             try { BeaconTimer?.Dispose(); } catch { }
             try { ClockTimer?.Dispose(); } catch { }

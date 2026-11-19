@@ -465,7 +465,7 @@ namespace Simitone.Client.UI.Panels
                 Game.vm.SpeedMultiplier = -1;
             } else if (Game.vm.SpeedMultiplier == -1)
             {
-                Game.vm.SpeedMultiplier = shared ? 1 : 0;
+                Game.vm.SpeedMultiplier = shared ? (Utils.CityNet.Paused ? 0 : 1) : 0;
             }
 
             // Update search placeholder visibility

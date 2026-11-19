@@ -317,6 +317,7 @@ namespace Simitone.Client.UI.Panels
 
         public void SelectHouse(int house)
         {
+            UIHouseHover.Hide();
             if (LastHS != null && LastHS.HouseID == house)
             {
                 ResetZoom();
@@ -480,13 +481,16 @@ namespace Simitone.Client.UI.Panels
                     {
                         case UIMouseEventType.MouseUp:
                             HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.NeighborhoodClick);
+                            UIHouseHover.Hide();
                             selectionCallback(houseNumber); break;
                         case UIMouseEventType.MouseOver:
                             GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "AlphaTime", 1f } });
                             HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.NeighborhoodRollover);
+                            UIHouseHover.Show(houseNumber);
                             Hovered = true; break;
                         case UIMouseEventType.MouseOut:
                             GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "AlphaTime", 0f } });
+                            UIHouseHover.Hide(houseNumber);
                             Hovered = false; break;
                     }
                 });
@@ -515,6 +519,7 @@ namespace Simitone.Client.UI.Panels
 
         public override void Removed()
         {
+            UIHouseHover.Hide();
             HouseTex?.Dispose();
             HouseOpenTex?.Dispose();
         }

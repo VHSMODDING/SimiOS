@@ -181,7 +181,7 @@ namespace Simitone.Client.Utils
             }
             var t = (DateTime.Now - NetStart).TotalSeconds;
             Func<string> lotSims = () => screen.vm == null ? "no lot" : "lot " + screen.vm.GetGlobalValue(10) + " remote=" + screen.RemoteVisit
-                + " me=" + screen.SelectedAvatar?.Name + " sims=" + string.Join(", ", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name)) + " weather=" + screen.vm.Context.Blueprint?.Weather?.WeatherData;
+                + " me=" + screen.SelectedAvatar?.Name + " sims=" + string.Join(", ", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name)) + " weather=" + screen.vm.Context.Blueprint?.Weather?.WeatherData + " paused=" + CityNet.Paused + (CityNet.Paused ? " by " + CityNet.PausedBy : "") + " clock " + screen.vm.Context.Clock.Hours + ":" + screen.vm.Context.Clock.Minutes;
             switch (NetStep)
             {
                 case 0: if (t > 3) { FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new Simitone.Client.UI.Panels.UIJoinDialog(() => Simitone.Client.UI.Panels.UIMainMenu.Current?.Play()), true); NetStep++; } break;
@@ -244,7 +244,7 @@ namespace Simitone.Client.Utils
                         NetSubStep = 1;
                     }
                     break;
-                case 5: if ((DateTime.Now - NetStart2).TotalSeconds > 35) { Log("guest control after trying " + NetTheirs?.Name + ": me=" + screen.SelectedAvatar?.Name); Log("guest visiting: " + lotSims() + " time " + screen.vm?.Context.Clock.Hours + ":" + screen.vm?.Context.Clock.Minutes); PendingShot = Path.Combine(OutDir, "guest_visit2.png"); NetStep++; } break;
+                case 5: if ((DateTime.Now - NetStart2).TotalSeconds > 35) { if (CityNet.Paused) { Log("guest: resuming the city"); screen.ChangeSpeedTo(1); } Log("guest control after trying " + NetTheirs?.Name + ": me=" + screen.SelectedAvatar?.Name); Log("guest visiting: " + lotSims() + " time " + screen.vm?.Context.Clock.Hours + ":" + screen.vm?.Context.Clock.Minutes); PendingShot = Path.Combine(OutDir, "guest_visit2.png"); NetStep++; } break;
                 case 6: if ((DateTime.Now - NetStart2).TotalSeconds > 40) { Log("guest: going home"); screen.GoHomeFromRemote(); NetStep++; } break;
                 case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest back: " + lotSims() + " myUID=" + screen.vm?.MyUID + " persists=" + string.Join(",", screen.vm?.Context.ObjectQueries.Avatars.Select(x => x.Name + ":" + x.PersistID) ?? new string[0])); NetStep++; } break;
                 case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
@@ -272,7 +272,16 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
             if (MenuFrames == 680) { Simitone.Client.UI.Panels.UIGamesPage.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
             if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
-            if (MenuFrames == 870) screen.TS1NeighPanel?.SelectHouse(5);
+            if (MenuFrames == 862 && screen.TS1NeighPanel != null && screen.TS1NeighPanel.HousePositions.TryGetValue(5, out var h5))
+            {
+                //the mouse over house 5: its hover (the house's middle, a little above its anchor)
+                var at = screen.TS1NeighPanel.LocalPoint(h5 + new Microsoft.Xna.Framework.Vector2(0, -10));
+                FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState((int)at.X, (int)at.Y, 0,
+                    Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                    Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+            }
+            if (MenuFrames == 868) PendingShot = Path.Combine(OutDir, "hover.png");
+            if (MenuFrames == 870) { FSO.Common.Rendering.Framework.GameScreen.TestMouse = null; screen.TS1NeighPanel?.SelectHouse(5); }
             if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");
             if (MenuFrames == 990) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
         }

@@ -218,6 +218,17 @@ namespace Simitone.Client.UI.Screens
             Notifications = new UINotifications();
             Add(Notifications);
 
+            //multiplayer: who paused the city
+            PauseBanner = new UILabel();
+            PauseBanner.CaptionStyle = PauseBanner.CaptionStyle.Clone();
+            PauseBanner.CaptionStyle.Size = 22;
+            PauseBanner.CaptionStyle.Color = new Color(255, 220, 90);
+            PauseBanner.CaptionStyle.Shadow = true;
+            PauseBanner.Alignment = TextAlignment.Center | TextAlignment.Top;
+            PauseBanner.Position = new Vector2(0, 40);
+            PauseBanner.Visible = false;
+            Add(PauseBanner);
+
             if (Content.Get().TS1)
             {
                 //the game starts with the original neighbourhood: switch to the save being played
@@ -243,6 +254,7 @@ namespace Simitone.Client.UI.Screens
             }
         }
         private UILabel NetStatus;
+        private UILabel PauseBanner;
         public UINotifications Notifications;
         private static string CitySynced;
         private static DateTime CitySyncedAt;
@@ -262,7 +274,7 @@ namespace Simitone.Client.UI.Screens
             if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && !LotNet.Hosting && Driver is VMServerDriver sd)
                 LotNet.Host(sd);
             NetStatus.Visible = CityNet.Active;
-            if (!CityNet.Active) return;
+            if (!CityNet.Active) { if (PauseBanner != null) PauseBanner.Visible = false; return; }
             //stay above the neighbourhood map and the lot, which are added later
             var children = GetChildren();
             if (children.Count > 0 && children[children.Count - 1] != NetStatus) { Remove(NetStatus); Add(NetStatus); }
@@ -271,8 +283,22 @@ namespace Simitone.Client.UI.Screens
             if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) peer += " · " + CitySynced;
             NetStatus.Caption = role + peer;
             NetStatus.Size = new Vector2(ScreenWidth, 30);
-            //multiplayer: normal speed only, never paused (the other player's time goes on)
-            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != 1) ChangeSpeedTo(1);
+            //multiplayer: normal speed, or paused when either player paused the city
+            var cityTarget = CityNet.Paused ? 0 : 1;
+            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != cityTarget && vm.SpeedMultiplier != -1) ChangeSpeedTo(cityTarget);
+            if (PauseBanner != null)
+            {
+                PauseBanner.Visible = CityNet.Connected && CityNet.Paused;
+                if (PauseBanner.Visible)
+                {
+                    PauseBanner.Caption = CityNet.PausedBy == CityNet.PlayerName
+                        ? Lang.T("PAUSE · vous avez mis la ville en pause", "PAUSED · you paused the city")
+                        : Lang.T("PAUSE · " + CityNet.PausedBy + " a mis la ville en pause (appuyez sur lecture pour reprendre)", "PAUSED · " + CityNet.PausedBy + " paused the city (press play to resume)");
+                    PauseBanner.Size = new Vector2(ScreenWidth, 30);
+                    var kids = GetChildren();
+                    if (kids.Count > 0 && kids[kids.Count - 1] != PauseBanner) { Remove(PauseBanner); Add(PauseBanner); }
+                }
+            }
         }
 
         public int? MoveInFamily;
@@ -331,6 +357,8 @@ namespace Simitone.Client.UI.Screens
         public void PlayHouse(short house, UIElement switcher)
         {
             ActiveFamily = Content.Get().Neighborhood.GetFamilyForHouse((short)house);
+            //this household is the player's now (the map shows "Foyer de ..." over it)
+            if (ActiveFamily != null && ActiveFamily.FamilyGUIDs.Length > 0) SaveManager.SetOwner((int)ActiveFamily.ChunkID, CityNet.PlayerName);
             CurrentNeighborhoodMode = GetNeighborhoodModeFromHouse(house);
             InitializeLot(Content.Get().Neighborhood.GetHousePath(house), false);// "UserData/Houses/House21.iff"
             Remove(TS1NeighPanel);
@@ -409,9 +437,15 @@ namespace Simitone.Client.UI.Screens
 
         public void ChangeSpeedTo(int speed)
         {
+            //multiplayer: one time for the whole city, at normal speed; pausing (or resuming) pauses
+            //(or resumes) it for both players
+            if (CityNet.Connected)
+            {
+                if (speed == 0 && !CityNet.Paused) CityNet.SetPaused(true);
+                else if (speed > 0 && CityNet.Paused) CityNet.SetPaused(false);
+                speed = CityNet.Paused ? 0 : 1;
+            }
             if (RemoteVisit) return; //the lot's host sets the speed
-            //multiplayer: one time for the whole city, so normal speed, no pause
-            if (CityNet.Connected) speed = 1;
             //0 speed is 0x
             //1 speed is 1x
             //2 speed is 3x

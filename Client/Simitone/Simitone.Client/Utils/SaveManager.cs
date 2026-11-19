@@ -51,6 +51,45 @@ namespace Simitone.Client.Utils
 
         public static bool IsCurrent(SaveInfo save) => Normalize(save.Path) == CurrentPath;
 
+        /// <summary>
+        /// Who plays each household of the save being played (SimitonePlayers.txt, "family=name"):
+        /// the map shows "Foyer de name" over their house.
+        /// </summary>
+        private static string OwnersFile => System.IO.Path.Combine(CurrentPath, "SimitonePlayers.txt");
+        private static Dictionary<int, string> Owners;
+        private static string OwnersFor;
+
+        private static Dictionary<int, string> LoadOwners()
+        {
+            if (Owners != null && OwnersFor == CurrentPath) return Owners;
+            Owners = new Dictionary<int, string>();
+            OwnersFor = CurrentPath;
+            try
+            {
+                if (File.Exists(OwnersFile))
+                    foreach (var line in File.ReadAllLines(OwnersFile))
+                    {
+                        var split = line.IndexOf('=');
+                        if (split > 0 && int.TryParse(line.Substring(0, split), out var family)) Owners[family] = line.Substring(split + 1).Trim();
+                    }
+            }
+            catch (Exception) { }
+            return Owners;
+        }
+
+        public static string GetOwner(int family) => LoadOwners().TryGetValue(family, out var name) ? name : null;
+
+        public static void SetOwner(int family, string name)
+        {
+            if (family <= 0 || string.IsNullOrEmpty(name)) return;
+            var owners = LoadOwners();
+            if (owners.TryGetValue(family, out var current) && current == name) return;
+            //a player has one household per save: the one they play now
+            foreach (var other in owners.Where(x => x.Value == name).Select(x => x.Key).ToList()) owners.Remove(other);
+            owners[family] = name;
+            try { File.WriteAllLines(OwnersFile, owners.Select(x => x.Key + "=" + x.Value)); } catch (Exception) { }
+        }
+
         /// <summary>The neighbourhood as it was last seen (saved each time its view is shown).</summary>
         public static string PreviewPath(SaveInfo save) => System.IO.Path.Combine(save.Path, "preview.png");
         public static string CurrentPreviewPath => System.IO.Path.Combine(CurrentPath, "preview.png");

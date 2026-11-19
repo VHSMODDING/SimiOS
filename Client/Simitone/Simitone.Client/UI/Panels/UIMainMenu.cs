@@ -25,7 +25,7 @@ namespace Simitone.Client.UI.Panels
         private UIContainer Home;
         private UIGamesPage Games;
         private UIBigButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
-        private UILabel ContinueLabel, Footer, CurrentName;
+        private UILabel ContinueLabel, Greeting, CurrentName;
         private UISimitoneLogo Logo;
         private SaveManager.SaveInfo CurrentSave;
 
@@ -107,10 +107,46 @@ namespace Simitone.Client.UI.Panels
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Home.Add(QuitButton);
 
-            Footer = Text(this, Lang.T("SimiOS · Les Sims 1 sur macOS", "SimiOS · The Sims 1 on macOS"), 16, new Color(255, 255, 255) * 0.6f);
-            Footer.Alignment = TextAlignment.Center | TextAlignment.Top;
+            //"Bonjour (name), jouons avec la vie !" under the logo
+            Greeting = Text(this, "", 26, Color.White);
+            Greeting.Alignment = TextAlignment.Center | TextAlignment.Top;
+            Greeting.CaptionStyle.Shadow = true;
+            RefreshGreeting();
+            //first start: who is playing (kept for good)
+            if (!PlayerProfile.HasName && !TestMode.Enabled) GameThread.NextUpdate((st) => AskName());
 
             Layout();
+        }
+
+        private void RefreshGreeting()
+        {
+            var name = PlayerProfile.Name;
+            Greeting.Caption = name == null ? "" : Lang.T("Bonjour " + name + ", jouons avec la vie !", "Hello " + name + ", let's play with life!");
+        }
+
+        /// <summary>The player's name, asked once (it cannot be changed afterwards).</summary>
+        private void AskName()
+        {
+            UIMobileAlert ask = null;
+            ask = new UIMobileAlert(new UIAlertOptions()
+            {
+                Title = Lang.T("Bienvenue dans SimiOS", "Welcome to SimiOS"),
+                Message = Lang.T("Comment vous appelez-vous ? Ce nom sera affiché aux autres joueurs et ne pourra plus être changé.",
+                                 "What is your name? Other players will see it, and it cannot be changed later."),
+                TextEntry = true,
+                MaxChars = PlayerProfile.MAX_LENGTH,
+                Buttons = new UIAlertButton[]
+                {
+                    new UIAlertButton(UIAlertButtonType.OK, (b) =>
+                    {
+                        if (!PlayerProfile.SetOnce(ask.ResponseText)) return; //a name is needed
+                        ask.Close();
+                        RefreshGreeting();
+                        Layout();
+                    })
+                }
+            });
+            UIScreen.GlobalShowDialog(ask, true);
         }
 
         private static string Short(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";
@@ -140,8 +176,8 @@ namespace Simitone.Client.UI.Panels
             ScaleX = ScaleY = scale;
             var w = (int)(screen.ScreenWidth / scale);
             var h = (int)(screen.ScreenHeight / scale);
-            Footer.Position = new Vector2(0, h - 40);
-            Footer.Size = new Vector2(w, 24);
+            Greeting.Size = new Vector2(w, 34);
+            Greeting.Visible = Games == null && Greeting.Caption != "";
 
             if (Games != null)
             {
@@ -155,13 +191,14 @@ namespace Simitone.Client.UI.Panels
             //the logo, then the buttons centred under it
             const int logoH = 170;
             var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton }.Count(x => x.Visible);
-            var contentH = logoH + 50 + count * BUTTON_STEP + (ContinueButton.Visible ? 30 : 0);
+            var contentH = logoH + 90 + count * BUTTON_STEP + (ContinueButton.Visible ? 30 : 0);
             var top = Math.Max(10, (h - contentH) / 2);
             Logo.Position = new Vector2(w / 2, top + logoH / 2);
             Logo.LogoScale = 0.8f;
+            Greeting.Position = new Vector2(0, top + logoH - 6);
 
             var bx = (w - BUTTON_W) / 2;
-            var by = top + logoH + 50;
+            var by = top + logoH + 90;
             foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
             {
                 if (!button.Visible) continue;
