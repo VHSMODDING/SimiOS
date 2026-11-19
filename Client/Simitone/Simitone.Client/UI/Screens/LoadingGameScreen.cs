@@ -91,6 +91,7 @@ namespace Simitone.Client.UI.Screens
 
             Logo = new UISimitoneLogo();
             Logo.Position = new Vector2(ScreenWidth, ScreenHeight) / 2;
+            Logo.Visible = false; //(the falling letters are the logo while loading)
             Add(Logo);
             LogoTween = GameFacade.Screens.Tween.To(Logo, 1f, new Dictionary<string, float>() { { "Y", ScreenHeight/4 }, { "ScaleX", 0.5f }, { "ScaleY", 0.5f } }, TweenQuad.EaseOut);
 
@@ -145,8 +146,10 @@ namespace Simitone.Client.UI.Screens
 
         public ContentLoadingProgress LastProgress = ContentLoadingProgress.Invalid;
 
+        private int TestFrames;
         public override void Update(UpdateState state)
         {
+            if (Environment.GetEnvironmentVariable("SIMITONE_TEST_LOADSHOT") == "1" && (++TestFrames == 40 || TestFrames == 75)) Simitone.Client.Utils.TestMode.Shot("loading" + TestFrames);
             if (LastProgress != Content.LoadProgress)
             {
                 LastProgress = Content.LoadProgress;

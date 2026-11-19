@@ -55,7 +55,7 @@ namespace Simitone.Client.UI.Panels
                 Add(Clock);
 
                 Money = new UIMoneyPanel(screen);
-                Money.Position = new Vector2(15, screen.ScreenHeight - 172);
+                Money.Position = new Vector2(15, screen.ScreenHeight - 157);
                 Add(Money);
 
                 ExtendPanelBtn = new UIStencilButton(ui.Get("panel_expand.png").Get(GameFacade.GraphicsDevice));
@@ -76,7 +76,7 @@ namespace Simitone.Client.UI.Panels
             if (Game.Desktop)
             {
                 DesktopUCP = new UIDesktopUCP(screen);
-                DesktopUCP.Position = new Vector2(15, screen.ScreenHeight - (278 + 15));
+                DesktopUCP.Position = new Vector2(15, screen.ScreenHeight - 278);
                 DesktopUCP.OnModeClick += LiveButtonClicked;
                 Add(DesktopUCP);
                 //the controlled Sim's head on the main button, the household's heads above it
@@ -91,7 +91,7 @@ namespace Simitone.Client.UI.Panels
             else
             {
                 var mode = new UIModeSwitcher(screen);
-                mode.Position = new Vector2(64 + 15, screen.ScreenHeight - (64 + 15));
+                mode.Position = new Vector2(64 + 15, screen.ScreenHeight - 64);
                 mode.OnModeClick += LiveButtonClicked;
                 Add(mode);
                 ModeSwitcher = mode;
@@ -101,7 +101,7 @@ namespace Simitone.Client.UI.Panels
             MainPanel.X = 64 + 15;
             if (Game.Desktop) MainPanel.X += 100;
             MainPanel.GameResized();
-            MainPanel.Y = screen.ScreenHeight - (128 + 15);
+            MainPanel.Y = screen.ScreenHeight - 128;
             MainPanel.Visible = false;
 
             if (Game.vm.GetGlobalValue(32) > 0)
@@ -322,17 +322,17 @@ namespace Simitone.Client.UI.Panels
                 if (CutPanel != null) CutPanel.X = CutBtn.X - 39;
                 Clock.X = Game.ScreenWidth - (334 + 15);
                 Clock.Y = 15;
-                Money.Position = new Vector2(15, Game.ScreenHeight - 172);
+                Money.Position = new Vector2(15, Game.ScreenHeight - 157);
                 var mode = ModeSwitcher;
-                mode.Position = new Vector2(64 + 15, Game.ScreenHeight - (64 + 15));
+                mode.Position = new Vector2(64 + 15, Game.ScreenHeight - 64);
                 ExtendPanelBtn.Position = new Vector2(mode.X + 54, mode.Y - 50);
             }
             else
             {
-                DesktopUCP.Position = new Vector2(15, Game.ScreenHeight - (278 + 15));
+                DesktopUCP.Position = new Vector2(15, Game.ScreenHeight - 278);
                 PlaceHeads();
             }
-            MainPanel.Y = Game.ScreenHeight - (128 + 15);
+            MainPanel.Y = Game.ScreenHeight - 128;
         }
     }
 }

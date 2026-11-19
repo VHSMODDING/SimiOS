@@ -100,7 +100,7 @@ namespace Simitone.Client.Utils
         public static List<SaveInfo> List()
         {
             var result = new List<SaveInfo>();
-            if (Directory.Exists(OriginalPath)) result.Add(ReadInfo(OriginalPath, true));
+            if (Directory.Exists(OriginalPath) && !File.Exists(MainDeletedFlag)) result.Add(ReadInfo(OriginalPath, true));
             if (Directory.Exists(SavesRoot))
             {
                 foreach (var dir in Directory.GetDirectories(SavesRoot))
@@ -137,6 +137,12 @@ namespace Simitone.Client.Utils
             catch (Exception) { }
             return info;
         }
+
+        /// <summary>
+        /// The main game was deleted: its folder is still needed (it comes back from the game's
+        /// files as a fallback), but it is no longer listed.
+        /// </summary>
+        private static string MainDeletedFlag => System.IO.Path.Combine(FSOEnvironment.UserDir, "SimiOSMainDeleted.txt");
 
         private static void WriteInfo(SaveInfo info)
         {
@@ -292,13 +298,20 @@ namespace Simitone.Client.Utils
             try
             {
                 if (Directory.Exists(save.Path)) Directory.Delete(save.Path, true);
+                if (save.Original) File.WriteAllText(MainDeletedFlag, DateTime.Now.ToString(CultureInfo.InvariantCulture));
             }
             catch (Exception e) { Console.WriteLine("Could not delete save: " + e.Message); }
             if (wasCurrent)
             {
-                GlobalSettings.Default.CurrentSave = "";
-                GlobalSettings.Default.Save();
-                Content.Get().Neighborhood.InitFolder(OriginalPath);
+                //the most recent game left becomes the current one (or the hidden fallback)
+                var next = List().FirstOrDefault();
+                if (next != null) Load(next);
+                else
+                {
+                    GlobalSettings.Default.CurrentSave = "";
+                    GlobalSettings.Default.Save();
+                    Content.Get().Neighborhood.InitFolder(OriginalPath);
+                }
             }
         }
     }

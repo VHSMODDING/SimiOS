@@ -44,6 +44,8 @@ namespace Simitone.Client.Utils
         [System.Runtime.InteropServices.DllImport("libSDL2-2.0.0.dylib", CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
         private static extern void SDL_SetWindowSize(IntPtr window, int w, int h);
         private static string PendingShot;
+        /// <summary>A screenshot at the next frame (any screen, e.g. the loading screen).</summary>
+        public static void Shot(string name) { PendingShot = Path.Combine(OutDir ?? Environment.GetEnvironmentVariable("SIMITONE_TEST_OUT") ?? ".", name + ".png"); }
         private static FSO.SimAntics.VMEntity PlacedTest;
         private static int LastHour = -1;
 
@@ -326,6 +328,14 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 868) PendingShot = Path.Combine(OutDir, "hover.png");
             if (MenuFrames == 870) { FSO.Common.Rendering.Framework.GameScreen.TestMouse = null; screen.TS1NeighPanel?.SelectHouse(5); }
             if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");
+            if (Environment.GetEnvironmentVariable("SIMITONE_TEST_ENTER") == "1")
+            {
+                if (MenuFrames == 965) screen.TS1NeighPanel?.LastHS?.Enter();
+                foreach (var f in new[] { 968, 972, 978, 990, 1010, 1040, 1080 })
+                    if (MenuFrames == f) PendingShot = Path.Combine(OutDir, "load" + f + ".png");
+                if (MenuFrames == 1100) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+                if (MenuFrames >= 965) return;
+            }
             if (MenuFrames == 970 && screen.TS1NeighPanel != null)
             {
                 var empty = screen.TS1NeighPanel.HousePositions.Keys.FirstOrDefault(h => FSO.Content.Content.Get().Neighborhood.GetFamilyForHouse((short)h) == null);
@@ -975,6 +985,18 @@ namespace Simitone.Client.Utils
                             + " gender=" + ageSim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.Gender) + " guid=" + ageSim.Object.OBJ.GUID.ToString("X8")
                             + " file=" + ageSim.Object.Resource.Name + " type=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(0)
                             + " names=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(11) + " g12=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(12));
+                    break;
+                case "uidump": //every avatar head button on the screen and its parents
+                    {
+                        void Walk(FSO.Client.UI.Framework.UIElement el, string path)
+                        {
+                            if (el is Simitone.Client.UI.Panels.UIAvatarSelectButton b)
+                                Log("head " + b.Name + " at " + el.LocalPoint(Microsoft.Xna.Framework.Vector2.Zero) + " scale " + el.ScaleX + " visible " + el.Visible + " in " + path);
+                            if (el is FSO.Client.UI.Framework.UIContainer c)
+                                foreach (var ch in c.GetChildren()) Walk(ch, path + "/" + el.GetType().Name);
+                        }
+                        Walk(FSO.Client.UI.Framework.UIScreen.Current, "");
+                    }
                     break;
                 case "clock": //clock <hour>: the lot's time
                     vm.Context.Clock.Hours = int.Parse(arg);

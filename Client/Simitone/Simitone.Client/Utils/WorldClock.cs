@@ -54,11 +54,28 @@ namespace Simitone.Client.Utils
         private static readonly string[] MONTHS_EN = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
         private static readonly string[] MONTHS = { "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc." };
 
-        /// <summary>The in-game date and time for the clock display, e.g. "21 juin 18:12".</summary>
+        private static readonly string[] DAYS = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
+        private static readonly string[] DAYS_EN = { "Sun.", "Mon.", "Tue.", "Wed.", "Thu.", "Fri.", "Sat." };
+
+        /// <summary>The day of the week of the in-game date (the calendar's), e.g. "Lun.".</summary>
+        public static string Weekday(VMClock clock)
+        {
+            try
+            {
+                var month = ((clock.Month - 1) % 12 + 12) % 12 + 1;
+                var year = Math.Clamp(clock.Year, 1, 9999);
+                var day = Math.Clamp(clock.DayOfMonth, 1, DateTime.DaysInMonth(year, month));
+                return (Lang.French ? DAYS : DAYS_EN)[(int)new DateTime(year, month, day).DayOfWeek];
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>The in-game date and time for the clock display, e.g. "Lun. 21 juin 18:12".</summary>
         public static string Display(VMClock clock)
         {
             var month = (Lang.French ? MONTHS : MONTHS_EN)[((clock.Month - 1) % 12 + 12) % 12];
-            return clock.DayOfMonth + " " + month + " " + clock.Hours + ":" + clock.Minutes.ToString().PadLeft(2, '0');
+            var weekday = Weekday(clock);
+            return (weekday != "" ? weekday + " " : "") + clock.DayOfMonth + " " + month + " " + clock.Hours + ":" + clock.Minutes.ToString().PadLeft(2, '0');
         }
 
         /// <summary>Multiplayer host: the city's time right now, as sent to the guest.</summary>

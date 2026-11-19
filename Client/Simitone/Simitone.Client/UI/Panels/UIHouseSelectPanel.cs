@@ -426,6 +426,9 @@ namespace Simitone.Client.UI.Panels
             base.Draw(batch);
         }
 
+        /// <summary>Enters the lot, as the button does (test mode).</summary>
+        public void Enter() { OnSelected?.Invoke(HouseID); Kill(); }
+
         /// <summary>Changes the lot's zone, then shows the panel again with its new zone.</summary>
         public void Rezone(bool community)
         {

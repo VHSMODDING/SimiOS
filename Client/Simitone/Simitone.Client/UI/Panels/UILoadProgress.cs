@@ -10,6 +10,7 @@ using FSO.Common.Rendering.Framework.Model;
 using FSO.Common.Utils;
 using FSO.Client;
 using FSO.Content;
+using FSO.Client.UI.Model;
 
 namespace Simitone.Client.UI.Panels
 {
@@ -88,24 +89,59 @@ namespace Simitone.Client.UI.Panels
             base.Update(state);
         }
 
+        /// <summary>
+        /// SimiOS: the letters of "The SimiOS" fall one by one and bounce into place, wait, fade
+        /// away and fall again, for as long as the game loads (in the 1012x128 box).
+        /// </summary>
         public override void Draw(UISpriteBatch batch)
         {
-            DrawLocalTexture(batch, Back, Vector2.Zero);
-            for (int i=0; i<Divisors.Length; i++)
+            if (Style == null)
             {
-                if (i > ActiveElem) return;
-                float offset = 0;
-                if (i > ActiveElem-2)
+                Style = TextStyle.DefaultTitle.Clone();
+                Style.Size = 84;
+                Style.Color = Color.White;
+                Style.Shadow = false;
+                Shade = Style.Clone();
+                Shade.Color = new Color(30, 110, 200);
+            }
+            const string TEXT = "The SimiOS";
+            const float STEP = 0.11f, FALL = 0.55f, HOLD = 1.1f, FADE = 0.35f;
+            var cycle = STEP * TEXT.Length + FALL + HOLD + FADE;
+            var t = (float)(DateTime.Now - Started).TotalSeconds % cycle;
+            var fadeOut = MathHelper.Clamp((t - (cycle - FADE)) / FADE, 0, 1);
+            //the letters' widths, centred in the box
+            var widths = TEXT.Select(c => c == ' ' ? 30f : Style.MeasureString(c.ToString()).X + 2).ToArray();
+            var x = (1012 - widths.Sum()) / 2;
+            for (int i = 0; i < TEXT.Length; i++)
+            {
+                var c = TEXT[i];
+                var local = MathHelper.Clamp((t - i * STEP) / FALL, 0, 1);
+                if (c != ' ' && local > 0)
                 {
-                    if (i % 2 == 0) offset = EvenTransition;
-                    else offset = OddTransition;
+                    //a fall with a bounce at the end
+                    var y = -220 * (1 - Bounce(local));
+                    var alpha = Math.Min(1, local * 3) * (1 - fadeOut) * Opacity;
+                    var pos = new Vector2(x, 10 + y);
+                    var old = Style.Color; var oldShade = Shade.Color;
+                    Shade.Color = oldShade * alpha; Style.Color = old * alpha;
+                    DrawLocalString(batch, c.ToString(), pos + new Vector2(5, 6), Shade);
+                    DrawLocalString(batch, c.ToString(), pos, Style);
+                    Style.Color = old; Shade.Color = oldShade;
                 }
-
-                var last = (i == 0) ? 0 : Divisors[i - 1];
-                var t = Divisors[i];
-
-                DrawLocalTexture(batch, Front, new Rectangle(last, 0, t-last, 112), new Vector2(last, offset*(-100)), Vector2.One, Color.White*(1-offset));
+                x += widths[i];
             }
         }
+
+        private static float Bounce(float t)
+        {
+            //ease-out bounce
+            if (t < 1 / 2.75f) return 7.5625f * t * t;
+            if (t < 2 / 2.75f) { t -= 1.5f / 2.75f; return 7.5625f * t * t + 0.75f; }
+            if (t < 2.5f / 2.75f) { t -= 2.25f / 2.75f; return 7.5625f * t * t + 0.9375f; }
+            t -= 2.625f / 2.75f; return 7.5625f * t * t + 0.984375f;
+        }
+
+        private TextStyle Style, Shade;
+        private readonly DateTime Started = DateTime.Now;
     }
 }

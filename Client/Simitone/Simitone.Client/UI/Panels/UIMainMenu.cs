@@ -57,7 +57,7 @@ namespace Simitone.Client.UI.Panels
             CloseGames();
             Games = new UIGamesPage(multiplayer, GlobalSettings.Default.NeighbourhoodCity);
             Games.OnPlay += () => OnPlay?.Invoke();
-            Games.OnBack += () => { CloseGames(); Home.Visible = true; };
+            Games.OnBack += () => { CloseGames(); Home.Visible = true; RefreshContinue(); Layout(); };
             Add(Games);
             Home.Visible = false;
             Layout();
@@ -158,6 +158,14 @@ namespace Simitone.Client.UI.Panels
             if (!PlayerProfile.HasName && (!TestMode.Enabled || Environment.GetEnvironmentVariable("SIMITONE_TEST_ASKNAME") == "1")) GameThread.NextUpdate((st) => AskName());
 
             Layout();
+        }
+
+        /// <summary>The game "Continue" goes on with (it may have been deleted meanwhile).</summary>
+        private void RefreshContinue()
+        {
+            CurrentSave = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
+            CurrentName.Caption = CurrentSave == null ? "" : Short(CurrentSave.Name, 34) + " · " + SaveManager.CityName(CurrentSave.City);
+            ContinueButton.Visible = CurrentSave != null;
         }
 
         private void RefreshGreeting()
