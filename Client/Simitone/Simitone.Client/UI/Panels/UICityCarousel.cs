@@ -28,6 +28,8 @@ namespace Simitone.Client.UI.Panels
             public string Name;
             public string Description;
             public Texture2D Picture;
+            /// <summary>Not playable yet: shown with a padlock, no new game there.</summary>
+            public bool Locked;
         }
 
         public const int PICTURE_W = 480, PICTURE_H = 300;
@@ -41,6 +43,7 @@ namespace Simitone.Client.UI.Panels
         private UILabel NameLabel;
         private UILabel DescLabel;
         private UIBigButton Prev, Next;
+        private UIPadlock Lock;
 
         public City Selected => Cities[Index];
 
@@ -56,6 +59,9 @@ namespace Simitone.Client.UI.Panels
             Add(Frame);
             Picture = new UIImage();
             Add(Picture);
+            Lock = new UIPadlock();
+            Lock.Position = new Vector2(PICTURE_W / 2, PICTURE_H / 2);
+            Add(Lock);
 
             Prev = new UIBigButton(false) { Caption = "<", Width = 100 };
             Prev.Position = new Vector2(-130, PICTURE_H / 2 - 50);
@@ -74,7 +80,7 @@ namespace Simitone.Client.UI.Panels
             //old setting "simville" is neighbourhood 1; default: Simville, right of Sunrise Crater
             if (selectedID == "simville" || string.IsNullOrEmpty(selectedID)) selectedID = "ud1";
             Index = Cities.FindIndex(x => x.ID == selectedID);
-            if (Index < 0) Index = Math.Min(1, Cities.Count - 1);
+            if (Index < 0 || Cities[Index].Locked) Index = Math.Min(1, Cities.Count - 1);
             Show();
         }
 
@@ -110,7 +116,8 @@ namespace Simitone.Client.UI.Panels
                 using (var stream = File.OpenRead(path)) crater = ImageLoader.FromStream(gd, stream);
             }
             catch (Exception) { }
-            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = Simitone.Client.Utils.Lang.T("Une ville à part, aux maisons vides à construire", "A town of its own, with empty houses to build"), Picture = crater });
+            //locked for now: its map is not finished
+            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = Simitone.Client.Utils.Lang.T("Bientôt disponible", "Coming soon"), Picture = crater, Locked = true });
 
             //then TS1's own neighbourhoods, as they are in the game files (UserData, UserData2...)
             var hoods = Simitone.Client.Utils.SaveManager.InstalledNeighbourhoods();
@@ -144,7 +151,34 @@ namespace Simitone.Client.UI.Panels
             Picture.Visible = city.Picture != null;
             //slide-in
             Picture.Opacity = 0;
-            GameFacade.Screens.Tween.To(Picture, 0.25f, new Dictionary<string, float>() { { "Opacity", 1f } });
+            GameFacade.Screens.Tween.To(Picture, 0.25f, new Dictionary<string, float>() { { "Opacity", city.Locked ? 0.3f : 1f } });
+            Lock.Visible = city.Locked;
+        }
+    }
+
+    /// <summary>A padlock, drawn with plain shapes (body and shackle), centred on its position.</summary>
+    public class UIPadlock : UIElement
+    {
+        private Texture2D Px;
+
+        public UIPadlock()
+        {
+            Px = TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            var gold = new Color(255, 214, 90);
+            var dark = new Color(40, 30, 10);
+            //shackle: two posts and a top bar
+            DrawLocalTexture(batch, Px, null, new Vector2(-34, -78), new Vector2(14, 58), gold);
+            DrawLocalTexture(batch, Px, null, new Vector2(20, -78), new Vector2(14, 58), gold);
+            DrawLocalTexture(batch, Px, null, new Vector2(-34, -78), new Vector2(68, 14), gold);
+            //body and keyhole
+            DrawLocalTexture(batch, Px, null, new Vector2(-55, -25), new Vector2(110, 85), gold);
+            DrawLocalTexture(batch, Px, null, new Vector2(-9, 0), new Vector2(18, 18), dark);
+            DrawLocalTexture(batch, Px, null, new Vector2(-4, 14), new Vector2(8, 24), dark);
         }
     }
 }

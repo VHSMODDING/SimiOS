@@ -174,6 +174,9 @@ namespace Simitone.Client.Utils
             WriteInfo(save);
         }
 
+        /// <summary>Cities not playable yet (no new game there): Sunrise Crater, until its map is finished.</summary>
+        public static bool IsLocked(string city) => city == "sunrisecrater";
+
         public static string CityName(string city)
         {
             if (city == "sunrisecrater") return "Sunrise Crater";

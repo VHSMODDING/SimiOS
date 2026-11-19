@@ -58,7 +58,7 @@ namespace Simitone.Client.UI.Panels
             MultiTabButton.Position = new Vector2(Left + 280, TABS_Y);
             MultiTabButton.OnButtonClick += (b) => { MultiTab = true; Page = 0; Refresh(); };
             Body.Add(MultiTabButton);
-            var where = Label(Lang.T("Nouvelle partie dans : ", "New games in: ") + SaveManager.CityName(NewCity), 20, new Color(200, 200, 200));
+            var where = Label(Lang.T("Nouvelle partie dans : ", "New games in: ") + SaveManager.CityName(NewCity) + (SaveManager.IsLocked(NewCity) ? Lang.T(" (verrouillée)", " (locked)") : ""), 20, new Color(200, 200, 200));
             where.Alignment = TextAlignment.Right | TextAlignment.Middle;
             where.Size = new Vector2(480, 100);
             where.Position = new Vector2(Left + CONTENT_W - 480, TABS_Y);
@@ -143,13 +143,13 @@ namespace Simitone.Client.UI.Panels
             var x = Left;
             if (MultiTab)
             {
-                Button(Footer, Lang.T("Nouvelle ville", "New city"), true, 300, x, fy, () => CreateNew(true));
+                Button(Footer, Lang.T("Nouvelle ville", "New city"), true, 300, x, fy, () => CreateNew(true)).Disabled = SaveManager.IsLocked(NewCity);
                 Button(Footer, Lang.T("Rejoindre…", "Join…"), false, 260, x + 320, fy, Join);
                 x += 600;
             }
             else
             {
-                Button(Footer, Lang.T("Nouvelle partie", "New game"), true, 340, x, fy, () => CreateNew(false));
+                Button(Footer, Lang.T("Nouvelle partie", "New game"), true, 340, x, fy, () => CreateNew(false)).Disabled = SaveManager.IsLocked(NewCity);
                 x += 360;
             }
             if (pages > 1)
@@ -183,6 +183,7 @@ namespace Simitone.Client.UI.Panels
 
         public void CreateNew(bool multiplayer)
         {
+            if (SaveManager.IsLocked(NewCity)) return;
             var save = SaveManager.Create(NewCity, multiplayer);
             if (multiplayer) CityNet.StartHost(save.Name);
             Close();
