@@ -230,6 +230,30 @@ namespace Simitone.Client.UI.Screens
             PopulateReal();
         }
 
+        /// <summary>Test mode: what Create-a-Sim finds for each kind of Sim and skin, and samples of names.</summary>
+        public string AssetReport()
+        {
+            var sb = new StringBuilder();
+            var tex = (TS1AvatarTextureProvider)Content.Get().AvatarTextures;
+            var texnames = tex.GetAllNames().ToList();
+            var cols = Content.Get().BCFGlobal.CollectionsByName;
+            sb.AppendLine("head types: " + string.Join(",", cols["c"].ClothesByAvatarType.Select(x => x.Key + "=" + x.Value.Count)));
+            sb.AppendLine("body types: " + string.Join(",", cols["b"].ClothesByAvatarType.Select(x => x.Key + "=" + x.Value.Count)));
+            foreach (var code in new[] { "mc", "fc", "uc" })
+            {
+                if (cols["c"].ClothesByAvatarType.TryGetValue(code, out var hl)) sb.AppendLine(code + " heads: " + string.Join(" ", hl.Take(30)));
+                var bl = cols["b"].GeneralAvatarType(code + "chd");
+                sb.AppendLine(code + "chd bodies: " + string.Join(" ", bl.Take(30)));
+            }
+            foreach (var code in new[] { "mc", "fc" })
+            {
+                foreach (var h in cols["c"].ClothesByAvatarType[code]) { var id = h.Substring(0, h.IndexOf('_')); sb.AppendLine("  " + h + " -> " + string.Join(" ", texnames.Where(n => n.StartsWith(id)))); }
+                foreach (var b in cols["b"].GeneralAvatarType(code + "chd")) { var id = b.Substring(0, b.IndexOf('_')); sb.AppendLine("  " + b + " -> " + string.Join(" ", texnames.Where(n => n.StartsWith(id)))); }
+            }
+            sb.AppendLine("child tex: " + string.Join(" ", texnames.Where(x => x.Length > 5 && (x.Substring(4).StartsWith("mc") || x.Substring(4).StartsWith("fc") || x.Substring(4).StartsWith("uc"))).Take(80)));
+            return sb.ToString();
+        }
+
         private string FindHG(string item)
         {
             var ind = item.IndexOf('_');

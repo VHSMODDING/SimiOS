@@ -70,33 +70,37 @@ namespace Simitone.Client.UI.Panels
                     btn.Opacity = value;
                     btn.Visible = btn.Opacity > 0;
                 }
-                var screen = UIScreen.Current;
-
-                var scale = Math.Max(2 / 3f, Math.Min(1, screen.ScreenWidth / 1704f));
-                var space = (96 * scale) - 56;
-
                 if (FamilyDisplay != null)
-                    FamilyDisplay.X = (48 + space / 2) - value * screen.ScreenWidth / 2;
+                {
+                    FamilyDisplay.Opacity = 1 - value;
+                    FamilyDisplay.Visible = FamilyDisplay.Opacity > 0;
+                }
 
                 _MoreTween = value;
             }
         }
 
+        //SimiOS: the lot's details in a card opening by the lot (the hover bubble, grown)
+        public const int CARD_W = 640;
+        private const float BTN_SCALE = 0.72f;
+        public Vector2 CardSize;
+        private float _Open;
+        /// <summary>0 closed, 1 open: the card grows out of the hover bubble.</summary>
+        public float Open
+        {
+            get => _Open;
+            set { _Open = value; Opacity = Math.Min(1, value * 1.6f); ScaleX = ScaleY = 0.82f + 0.18f * value; Position = Anchor + CardSize * (1 - ScaleX) / 2; }
+        }
+        private Vector2 Anchor;
+
         public UIHouseSelectPanel(int houseID, bool travel = false)
         {
             var screen = GameFacade.Screens.CurrentUIScreen;
-            var extra = Math.Max(0, (screen.ScreenHeight - 640) / 128) * 64;
             HouseID = houseID;
-
-            Diag = new UIDiagonalStripe(new Point(screen.ScreenWidth / 2, screen.ScreenHeight + 16), UIDiagonalStripeSide.RIGHT, UIStyle.Current.Bg);
-            Diag.Y = -16;
-            Diag.ListenForMouse(Diag.GetBounds(), (e, s) => { });
-            Add(Diag);
-
-            TitleStripe = new UIDiagonalStripe(new Point(screen.ScreenWidth / 2, 92 + 8 + 32), UIDiagonalStripeSide.RIGHT, UIStyle.Current.Bg);
-            TitleStripe.StartOff = 8 + 32;
-            TitleStripe.Y = -16 + extra;
-            Add(TitleStripe);
+            const int PAD = 28;
+            var textW = CARD_W - PAD * 2;
+            //the card swallows the clicks on it
+            var swallow = ListenForMouse(new Rectangle(0, 0, CARD_W, 900), (e, st) => { });
 
             var neigh = Content.Get().Neighborhood;
 
@@ -109,38 +113,42 @@ namespace Simitone.Client.UI.Panels
             if (int.TryParse(assignment, out streetName))
             {
                 StreetTitle = new UILabel();
-                StreetTitle.Position = new Vector2(30, 94 + extra - 64);
+                StreetTitle.Position = new Vector2(PAD, 22);
                 InitLabel(StreetTitle);
+                StreetTitle.CaptionStyle.Size = 16;
                 StreetTitle.CaptionStyle.Color = UIStyle.Current.BtnActive;
                 StreetTitle.Caption = street.Get<STR>(2000).GetString(streetName - 1).Replace("%s", houseID.ToString());
             }
 
             var nameDesc = neigh.GetHouseNameDesc(houseID);
             var name = nameDesc.Item1;
-            if (name == "") name = StreetTitle.Caption;
+            if (name == "") name = StreetTitle?.Caption ?? "";
+            if (StreetTitle != null && StreetTitle.Caption == name) StreetTitle.Visible = false; //(the same twice)
 
             LotTitle = new UILabel();
-            LotTitle.Position = new Vector2(30, 122 + extra - 64);
+            var hasStreet = StreetTitle != null && StreetTitle.Visible;
+            LotTitle.Position = new Vector2(PAD, hasStreet ? 44 : 22);
             InitLabel(LotTitle);
-            LotTitle.CaptionStyle.Size = 37;
+            LotTitle.CaptionStyle.Size = 30;
             LotTitle.Caption = name;
 
             var family = neigh.GetFamilyForHouse((short)houseID);
 
             LotDescription = new UILabel();
-            LotDescription.Position = new Vector2(30, 206 + extra);
+            var y = hasStreet ? 100f : 78f;
+            LotDescription.Position = new Vector2(PAD, y);
             InitLabel(LotDescription);
-            //LotDescription.CaptionStyle.Size = 15;
-            LotDescription.Size = new Vector2(screen.ScreenWidth/2 - 60, screen.ScreenHeight - 415);
+            LotDescription.CaptionStyle.Size = 17;
+            LotDescription.Size = new Vector2(textW, 100);
             LotDescription.Wrapped = true;
             LotDescription.Alignment = TextAlignment.Top | TextAlignment.Left;
 
             SecondaryText = new UILabel();
-            SecondaryText.Position = new Vector2(30, screen.ScreenHeight - (165 + extra));
             InitLabel(SecondaryText);
-            SecondaryText.Size = new Vector2(screen.ScreenWidth / 2 - 60, 29);
+            SecondaryText.CaptionStyle.Size = 16;
+            SecondaryText.Size = new Vector2(textW, 29);
             SecondaryText.Wrapped = true;
-            SecondaryText.Alignment = TextAlignment.Bottom | TextAlignment.Right;
+            SecondaryText.Alignment = TextAlignment.Top | TextAlignment.Left;
             SecondaryText.CaptionStyle.Color = UIStyle.Current.SecondaryText;
 
             var moveInID = (UIScreen.Current as Screens.TS1GameScreen).MoveInFamily;
@@ -150,14 +158,12 @@ namespace Simitone.Client.UI.Panels
             if (family != null)
             {
                 var famUI = new UIHouseFamilyList(family);
-
-                var scale = Math.Max(2 / 3f, Math.Min(1, screen.ScreenWidth / 1704f));
-                famUI.ScaleX = famUI.ScaleY = scale;
-                var space = (96 * scale) - 56;
-                LotDescription.Y += space;
-                famUI.Position = new Vector2(48 + space / 2, 152 + extra + space / 2);
+                famUI.ScaleX = famUI.ScaleY = 0.72f;
+                famUI.Position = new Vector2(PAD + 35, y + 38);
                 Add(famUI);
                 FamilyDisplay = famUI;
+                y += 112;
+                LotDescription.Y = y;
 
                 LotDescription.Caption = GameFacade.Strings.GetString("134", "0", new string[] {
                     Content.Get().Neighborhood.MainResource.Get<FAMs>(family.ChunkID)?.GetString(0) ?? "?",
@@ -174,8 +180,6 @@ namespace Simitone.Client.UI.Panels
                 }
             } else
             {
-                LotDescription.Y -= 64;
-                LotDescription.Size = new Vector2(LotDescription.Size.X, LotDescription.Size.Y + 65);
                 //LotDescription.Caption = new string(Enumerable.Range(1, 255).Select(x => 'a').ToArray());
                 LotDescription.Caption = nameDesc.Item2;
 
@@ -297,38 +301,38 @@ namespace Simitone.Client.UI.Panels
                     }
                         
                     SecondaryText.Caption = str;
-                    SecondaryText.CaptionStyle.Size = 15;
                 }
             }
 
-            //back to the neighbourhood (closes the panel and zooms out)
-            Back = new UIBigButton(false);
-            Back.Caption = Utils.Lang.T("Retour", "Back");
-            Back.Width = 208;
-            Back.Position = new Vector2(30, screen.ScreenHeight - (extra + 125));
+            //the texts' heights decide the card's
+            LotDescription.CaptionStyle.Color = UIStyle.Current.SecondaryText;
+            var descLines = Lines(LotDescription.Caption, LotDescription.CaptionStyle, textW);
+            LotDescription.Size = new Vector2(textW, descLines * 30 + 4);
+            y += descLines * 30 + (descLines > 0 ? 12 : 0);
+            var secLines = Lines(SecondaryText.Caption, SecondaryText.CaptionStyle, textW);
+            SecondaryText.Position = new Vector2(PAD, y);
+            SecondaryText.Size = new Vector2(textW, secLines * 29 + 4);
+            y += secLines * 29 + (secLines > 0 ? 18 : 6);
+            var buttonsY = y;
+
+            //close, enter, more
+            Back = Button(Utils.Lang.T("Fermer", "Close"), false, 230, PAD, buttonsY);
             Back.OnButtonClick += (b) => Close();
-            Add(Back);
-
-            EnterLot = new UIBigButton(false);
-            EnterLot.Caption = (moveIn == null) ? Utils.Lang.T("Entrer", "Enter Lot") : Utils.Lang.T("Emménager", "Move In");
-            EnterLot.Width = Math.Max(200, (moveIn == null)? (screen.ScreenWidth / 2 - 293 - 230) : (screen.ScreenWidth/2-60 - 230));
+            EnterLot = Button((moveIn == null) ? Utils.Lang.T("Entrer", "Enter Lot") : Utils.Lang.T("Emménager", "Move In"), true, 250, 0, buttonsY);
             EnterLot.Disabled = !buttonValid;
-            EnterLot.Position = new Vector2(30 + 230, screen.ScreenHeight - (extra + 125));
             EnterLot.OnButtonClick += (b) => { OnSelected?.Invoke(houseID); Kill(); };
-            Add(EnterLot);
-
-            More = new UIBigButton(true);
-            More.Caption = Utils.Lang.T("Plus", "More");
-            More.Width = 208;
-            More.Position = new Vector2(screen.ScreenWidth / 2 - 238, screen.ScreenHeight - (extra + 125));
+            More = Button(Utils.Lang.T("Plus", "More"), false, 230, 0, buttonsY);
             More.OnButtonClick += (btn) => { ShowMore(true); };
-            if (moveIn == null && !travel) Add(More); //(a trip only goes there: no evicting, rezoning...)
-            if (travel)
-            {
-                EnterLot.Caption = Utils.Lang.T("Y aller", "Go there");
-                EnterLot.Width = Math.Max(200, screen.ScreenWidth / 2 - 60 - 230);
-            }
-
+            if (moveIn != null || travel) { Remove(More); }
+            if (travel) EnterLot.Caption = Utils.Lang.T("Y aller", "Go there");
+            //spread over the card's width
+            var row = new List<UIBigButton> { Back, EnterLot };
+            if (More.Parent != null) row.Add(More);
+            var total = row.Sum(b => b.Width * BTN_SCALE);
+            var gap = (textW - total) / Math.Max(1, row.Count - 1);
+            var bx = (float)PAD;
+            foreach (var b in row) { b.X = bx; bx += b.Width * BTN_SCALE + gap; }
+            y += 76 + PAD - 6;
             //an empty lot of the main neighbourhood can change zone (residential <-> community)
             short currentZone;
             if (!neigh.ZoningDictionary.TryGetValue((short)houseID, out currentZone)) currentZone = (short)((houseID >= 81 && houseID <= 89) ? 2 : 0);
@@ -348,23 +352,78 @@ namespace Simitone.Client.UI.Panels
                 Utils.Lang.T("Retour", "Back")
             };
 
-            var bY = extra+140;
-
+            //two columns
+            var colW = (textW - 20) / 2f;
             for (int i=0; i<optionFunctions.Length; i++)
             {
-                var btn = new UIBigButton(i == optionFunctions.Length-1);
-                btn.Caption = optionNames[i];
-                btn.Position = new Vector2(screen.ScreenWidth / 4 - btn.Width / 2, bY);
+                var btn = Button(optionNames[i], i == optionFunctions.Length - 1, (int)(colW / BTN_SCALE), PAD + (i % 2) * (colW + 20), 108 + (i / 2) * 84);
+                btn.CaptionStyle.Size = 22;
                 btn.Disabled = optionFunctions[i] == null;
                 btn.OnButtonClick += optionFunctions[i];
-                Add(btn);
-                bY += 120;
                 OptionButtons.Add(btn);
             }
+            var bY = 108 + ((optionFunctions.Length + 1) / 2) * 84f;
 
-            X = screen.ScreenWidth / -2;
-            GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "X", 0f } }, TweenQuad.EaseOut);
+            CardSize = new Vector2(CARD_W, Math.Max(y, bY + 10));
+            swallow.Region = new Rectangle(0, 0, CARD_W, (int)CardSize.Y);
+            //by the lot, on the screen
+            Anchor = CardPosition(houseID, CardSize);
+            Position = Anchor;
+            Open = 0;
+            GameFacade.Screens.Tween.To(this, 0.22f, new Dictionary<string, float>() { { "Open", 1f } }, TweenQuad.EaseOut);
             MoreTween = MoreTween;
+        }
+
+        private UIBigButton Button(string caption, bool green, int width, float x, float y)
+        {
+            var b = new UIBigButton(green) { Caption = caption, Width = width };
+            b.CaptionStyle.Size = 30;
+            b.ScaleX = b.ScaleY = BTN_SCALE;
+            b.Position = new Vector2(x, y);
+            Add(b);
+            return b;
+        }
+
+        private static int Lines(string text, TextStyle style, float width)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int lines = 0;
+            foreach (var para in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                var line = "";
+                lines++;
+                foreach (var word in para.Split(' '))
+                {
+                    var test = line.Length == 0 ? word : line + " " + word;
+                    if (style.MeasureString(test).X > width && line.Length > 0) { lines++; line = word; }
+                    else line = test;
+                }
+            }
+            return lines;
+        }
+
+        /// <summary>Beside the lot on the map (right of it, or left near the right edge), kept on the screen.</summary>
+        private static Vector2 CardPosition(int house, Vector2 size)
+        {
+            var screen = UIScreen.Current;
+            var neigh = (screen as TS1GameScreen)?.TS1NeighPanel;
+            var at = new Vector2(screen.ScreenWidth / 2, screen.ScreenHeight / 2);
+            if (neigh != null && neigh.HousePositions != null && neigh.HousePositions.TryGetValue(house, out var hp))
+                at = screen.GlobalPoint(neigh.LocalPoint(hp));
+            var x = at.X + 60;
+            if (x + size.X > screen.ScreenWidth - 16) x = at.X - 60 - size.X;
+            var y = at.Y - size.Y / 2;
+            x = Math.Clamp(x, 16, Math.Max(16, screen.ScreenWidth - size.X - 16));
+            y = Math.Clamp(y, 110, Math.Max(110, screen.ScreenHeight - size.Y - 16));
+            return new Vector2(x, y);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            UIRounded.DrawPanel(this, batch, Vector2.Zero, CardSize, 26,
+                new Color(18, 44, 86) * 0.94f, new Color(9, 24, 52) * 0.96f, Color.White * 0.14f, 0.05f, 0.45f);
+            base.Draw(batch);
         }
 
         /// <summary>Changes the lot's zone, then shows the panel again with its new zone.</summary>
@@ -435,9 +494,8 @@ namespace Simitone.Client.UI.Panels
             if (Back != null) Back.Opacity = 0.99f;
             EnterLot.Opacity = 0.99f; //force an unpressable state
             More.Opacity = 0.99f;
-            var screen = GameFacade.Screens.CurrentUIScreen;
-            GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "X", (screen.ScreenWidth / -2) - 32 } }, TweenQuad.EaseIn);
-            GameThread.SetTimeout(() => { Parent.Remove(this); }, 500);
+            GameFacade.Screens.Tween.To(this, 0.15f, new Dictionary<string, float>() { { "Open", 0f } }, TweenQuad.EaseIn);
+            GameThread.SetTimeout(() => { Parent?.Remove(this); }, 160);
         }
 
         private void InitLabel(UILabel label)

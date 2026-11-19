@@ -335,8 +335,7 @@ namespace Simitone.Client.UI.Panels
         {
             if (LastHS == null) return;
             LastHS.Kill();
-            LastHS = null;
-            GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "Zoom", 1f }, { "CenterPositionX", 400 }, { "CenterPositionY", 300 } }, TweenQuad.EaseOut);
+            LastHS = null; //(the map stays where it is: the card opens by the lot, no zoom)
         }
 
         public UIHouseSelectPanel LastHS;
@@ -355,10 +354,6 @@ namespace Simitone.Client.UI.Panels
                 LastHS?.Kill();
                 LastHS = new UIHouseSelectPanel(house, TravelPicker);
                 GameFacade.Screens.CurrentUIScreen.Add(LastHS);
-                GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() {
-                    { "Zoom", (Mode==4)?3f:1.5f },
-                    { "CenterPositionX", HousePositions[house].X - ((Mode==4)?90f:180f) },
-                    { "CenterPositionY", HousePositions[house].Y } }, TweenQuad.EaseOut);
 
                 LastHS.OnSelected += (h) =>
                 {

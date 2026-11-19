@@ -128,9 +128,14 @@ namespace FSO.Content.Framework
             Converter = x => (T)x;
         }
 
+        /// <summary>
+        /// The short file names ("c001mclgt_ave.bmp"), as TS1 refers to them. The entries are keyed by
+        /// archive for FAR files, which hid every texture kept in a FAR (Textures.far: most children's
+        /// heads and outfits) from the code matching names, like Create-a-Sim.
+        /// </summary>
         public IEnumerable<string> GetAllNames()
         {
-            return Entries.Keys;
+            return ShortNames.Keys;
         }
 
         public virtual void Init()

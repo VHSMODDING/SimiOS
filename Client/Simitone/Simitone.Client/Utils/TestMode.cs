@@ -266,6 +266,7 @@ namespace Simitone.Client.Utils
         {
             if (!CasTest) return;
             CasFrames++;
+            if (CasFrames == 20) Log("CAS assets:\n" + cas.AssetReport());
             if (CasFrames == 240) PendingShot = Path.Combine(OutDir, "cas_families.png");
             if (CasFrames == 250) cas.SetMode(Simitone.Client.UI.Screens.UICASMode.FamilyEdit);
             if (CasFrames == 340) PendingShot = Path.Combine(OutDir, "cas_family.png");
@@ -309,7 +310,15 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 868) PendingShot = Path.Combine(OutDir, "hover.png");
             if (MenuFrames == 870) { FSO.Common.Rendering.Framework.GameScreen.TestMouse = null; screen.TS1NeighPanel?.SelectHouse(5); }
             if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");
-            if (MenuFrames == 990) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+            if (MenuFrames == 970 && screen.TS1NeighPanel != null)
+            {
+                var empty = screen.TS1NeighPanel.HousePositions.Keys.FirstOrDefault(h => FSO.Content.Content.Get().Neighborhood.GetFamilyForHouse((short)h) == null);
+                if (empty > 0) screen.TS1NeighPanel.SelectHouse(empty);
+            }
+            if (MenuFrames == 1010) PendingShot = Path.Combine(OutDir, "lot.png");
+            if (MenuFrames == 1015) screen.TS1NeighPanel?.LastHS?.ShowMore(true);
+            if (MenuFrames == 1060) PendingShot = Path.Combine(OutDir, "lotmore.png");
+            if (MenuFrames == 1080) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
         }
 
         public static void Update(TS1GameScreen screen)
