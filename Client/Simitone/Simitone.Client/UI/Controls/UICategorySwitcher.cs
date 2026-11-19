@@ -24,6 +24,12 @@ namespace Simitone.Client.UI.Controls
         public int ActiveCategory;
         public List<UICategory> Categories;
         public List<UIStencilButton> CatSwitchButtons = new List<UIStencilButton>();
+        /// <summary>
+        /// Desktop: every category always shown in a row above the panel (the current one
+        /// highlighted), instead of a column that opens from the main button.
+        /// </summary>
+        public bool Horizontal;
+        private const int ROW_STEP = 78, ROW_Y = -130; //(above the search box)
 
         private float _ce;
         public float CategoryExpand
@@ -34,6 +40,7 @@ namespace Simitone.Client.UI.Controls
             }
             set
             {
+                if (Horizontal) { _ce = 0; Stripe.Visible = Grad.Visible = false; return; }
                 var scrHeight = GameFacade.Screens.CurrentUIScreen.ScreenHeight;
                 var size = (scrHeight - (128 + 15));
                 Stripe.Y = (-value) * size;
@@ -66,7 +73,7 @@ namespace Simitone.Client.UI.Controls
 
             MainButton = new UICatButton(TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice));
             MainButton.Position = new Microsoft.Xna.Framework.Vector2(10, 31);
-            MainButton.OnButtonClick += (b) => { Open(); };
+            MainButton.OnButtonClick += (b) => { if (!Horizontal) Open(); };
             MainButton.Selected = true;
             Add(MainButton);
 
@@ -87,12 +94,19 @@ namespace Simitone.Client.UI.Controls
                 {
                     MainButton.Texture = Content.Get().CustomUI.Get(catG.IconName).Get(GameFacade.GraphicsDevice);
                 }
-                if (catG.ID != cat || UIScreen.Current.ScreenHeight >= 720)
+                if (Horizontal || catG.ID != cat || UIScreen.Current.ScreenHeight >= 720)
                 {
                     var btn = new UIStencilButton(Content.Get().CustomUI.Get(catG.IconName).Get(GameFacade.GraphicsDevice));
                     btn.Shadow = true;
                     btn.X = 10;
                     btn.Visible = false;
+                    if (Horizontal)
+                    {
+                        btn.X = 10 + CatSwitchButtons.Count * ROW_STEP;
+                        btn.Y = ROW_Y;
+                        btn.Visible = true;
+                        btn.Selected = catG.ID == cat;
+                    }
                     btn.OnButtonClick += (b) => { Select(id); };
                     Add(btn);
                     CatSwitchButtons.Add(btn);
@@ -131,6 +145,26 @@ namespace Simitone.Client.UI.Controls
         public override void Update(UpdateState state)
         {
             base.Update(state);
+            if (Horizontal)
+            {
+                //the row comes and goes with the panel (its main button fades with it)
+                foreach (var btn in CatSwitchButtons)
+                {
+                    btn.Opacity = MainButton.Opacity;
+                    btn.Visible = MainButton.Opacity > 0.05f && MainButton.Visible;
+                }
+            }
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (Horizontal && CatSwitchButtons.Count > 0 && MainButton.Opacity > 0.05f && MainButton.Visible)
+            {
+                //a dark strip behind the row
+                var px = TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
+                DrawLocalTexture(batch, px, null, new Vector2(0, ROW_Y - 8), new Vector2(CatSwitchButtons.Count * ROW_STEP + 12, 82), new Color(0, 20, 30) * (0.6f * MainButton.Opacity));
+            }
+            base.Draw(batch);
         }
     }
 

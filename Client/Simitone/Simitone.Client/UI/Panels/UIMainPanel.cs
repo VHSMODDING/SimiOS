@@ -162,6 +162,7 @@ namespace Simitone.Client.UI.Panels
             Add(HideButton);
 
             Switcher = new UICategorySwitcher();
+            Switcher.Horizontal = Game.Desktop;
             Switcher.Position = new Vector2(164 - (Game.Desktop ? 16 : 0), 0);
             Switcher.InitCategories(LiveCategories);
             Switcher.OnCategorySelect += Switcher_OnCategorySelect;
@@ -180,7 +181,7 @@ namespace Simitone.Client.UI.Panels
             Add(CatalogSearchField);
 
             SearchPlaceholder = new UILabel();
-            SearchPlaceholder.Caption = "Search selected category\u2026";
+            SearchPlaceholder.Caption = Simitone.Client.Utils.Lang.T("Rechercher dans la catégorie\u2026", "Search selected category\u2026");
             SearchPlaceholder.Position = new Vector2(297, -24);
             SearchPlaceholder.Size = new Vector2(184, 20);
             SearchPlaceholder.CaptionStyle = SearchPlaceholder.CaptionStyle.Clone();
@@ -469,7 +470,7 @@ namespace Simitone.Client.UI.Panels
             if (CatalogSearchField != null && CatalogSearchField.Visible)
             {
                 //searches every item for the mode, from the front page or any category
-                SearchPlaceholder.Caption = "Search all items\u2026";
+                SearchPlaceholder.Caption = Simitone.Client.Utils.Lang.T("Rechercher un objet\u2026", "Search all items\u2026");
                 CatalogSearchField.Mode = UITextEditMode.Editor;
                 CatalogSearchField.Opacity = 1f;
                 SearchPlaceholder.Visible = !CatalogSearchField.HasText;

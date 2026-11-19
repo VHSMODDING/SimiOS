@@ -102,4 +102,91 @@ namespace Simitone.Client.UI.Panels
             }
         }
     }
+
+    /// <summary>
+    /// Desktop: the household's heads, always shown in a column above the main button. A click
+    /// takes control of that Sim; the one controlled is outlined.
+    /// </summary>
+    public class UIFamilyHeads : UIContainer
+    {
+        private TS1GameScreen Game;
+        private string LastList = "";
+        private int Frame;
+        public float MaxHeight = 700;
+
+        public UIFamilyHeads(TS1GameScreen screen)
+        {
+            Game = screen;
+        }
+
+        private List<VMAvatar> Members()
+        {
+            var vm = Game.vm;
+            if (vm == null || !vm.Ready || vm.TS1State?.CurrentFamily == null && !Game.RemoteVisit) return new List<VMAvatar>();
+            var list = Game.RemoteVisit && Game.ActiveFamily != null
+                ? vm.Context.ObjectQueries.Avatars.Where(x => Game.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID))
+                : vm.Context.ObjectQueries.Avatars.Where(x => vm.TS1State.CurrentFamily.RuntimeSubset.Contains(x.Object.OBJ.GUID));
+            return list.OfType<VMAvatar>().ToList();
+        }
+
+        public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
+        {
+            base.Update(state);
+            if (Frame++ % 15 != 0) return;
+            var members = Members();
+            var selected = Game.SelectedAvatar;
+            var key = string.Join(",", members.Select(x => x.ObjectID + (x == selected ? "*" : "")));
+            if (key == LastList) return;
+            LastList = key;
+
+            foreach (var child in GetChildren().ToList()) Remove(child);
+            if (members.Count == 0) return;
+            //bottom to top, closer together when the household is big
+            var step = Math.Min(112f, MaxHeight / members.Count);
+            var scale = Math.Min(1f, step / 112f);
+            for (int i = 0; i < members.Count; i++)
+            {
+                var sim = members[i];
+                var btn = new UIAvatarSelectButton(UIIconCache.GetObject(sim));
+                btn.Name = sim.Name;
+                btn.Outlined = sim == selected;
+                btn.ScaleX = btn.ScaleY = scale;
+                btn.Position = new Vector2(0, -i * step);
+                var id = sim.ObjectID;
+                btn.OnButtonClick += (b) =>
+                {
+                    FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.QueueAdd);
+                    Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = id });
+                };
+                Add(btn);
+            }
+        }
+    }
+
+    /// <summary>Desktop: the controlled Sim's head, drawn over the main (live mode) button.</summary>
+    public class UISelectedHead : UIElement
+    {
+        private TS1GameScreen Game;
+        private Texture2D Bg;
+        private VMAvatar Last;
+        private Texture2D Icon;
+
+        public UISelectedHead(TS1GameScreen screen)
+        {
+            Game = screen;
+            Bg = Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            var sim = Game.vm != null && Game.vm.Ready ? Game.SelectedAvatar : null;
+            if (sim != Last) { Last = sim; Icon = sim == null ? null : UIIconCache.GetObject(sim); }
+            if (Icon == null) return;
+            const float size = 70f;
+            DrawLocalTexture(batch, Bg, null, new Vector2(-size / 2), new Vector2(size / Bg.Width), new Color(104, 164, 184, 255));
+            var s = (size - 6) / Math.Max(Icon.Width, Icon.Height);
+            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) * (s / -2), new Vector2(s));
+        }
+    }
 }

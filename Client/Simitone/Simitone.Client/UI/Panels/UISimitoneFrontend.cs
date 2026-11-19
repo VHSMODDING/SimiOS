@@ -79,6 +79,12 @@ namespace Simitone.Client.UI.Panels
                 DesktopUCP.Position = new Vector2(15, screen.ScreenHeight - (278 + 15));
                 DesktopUCP.OnModeClick += LiveButtonClicked;
                 Add(DesktopUCP);
+                //the controlled Sim's head on the main button, the household's heads above it
+                SelectedHead = new UISelectedHead(screen);
+                Add(SelectedHead);
+                FamilyHeads = new UIFamilyHeads(screen);
+                Add(FamilyHeads);
+                PlaceHeads();
             }
             else
             {
@@ -105,6 +111,18 @@ namespace Simitone.Client.UI.Panels
             {
                 FSO.HIT.HITVM.Get().PlaySoundEvent(UIMusic.None);
             }
+        }
+
+        public UISelectedHead SelectedHead;
+        public UIFamilyHeads FamilyHeads;
+
+        /// <summary>Desktop: heads above the main button (at 55,42 in the control panel).</summary>
+        private void PlaceHeads()
+        {
+            if (DesktopUCP == null) return;
+            SelectedHead.Position = DesktopUCP.Position + new Vector2(55, 42);
+            FamilyHeads.Position = DesktopUCP.Position + new Vector2(55, -70);
+            FamilyHeads.MaxHeight = Math.Max(200, DesktopUCP.Y - 120);
         }
 
         private void ModeChanged(UIMainPanelMode obj)
@@ -172,6 +190,14 @@ namespace Simitone.Client.UI.Panels
 
         private bool LiveButtonClicked(UIMainPanelMode mode)
         {
+            //desktop: the heads are always shown above the main button, so it only opens the mode
+            if (Game.Desktop)
+            {
+                if (!MainPanel.PanelActive) MainPanel.Open();
+                if (MainPanel.Mode != mode) MainPanel.SetMode(mode);
+                MainPanel.SwitchAvatar?.Kill();
+                return false;
+            }
             var deskAuto = Game.Desktop && (mode != UIMainPanelMode.LIVE || MainPanel.Mode != UIMainPanelMode.LIVE);
             if (MainPanel.PanelActive || deskAuto)
             {
@@ -299,6 +325,7 @@ namespace Simitone.Client.UI.Panels
             else
             {
                 DesktopUCP.Position = new Vector2(15, Game.ScreenHeight - (278 + 15));
+                PlaceHeads();
             }
             MainPanel.Y = Game.ScreenHeight - (128 + 15);
         }
