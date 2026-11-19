@@ -22,13 +22,13 @@ namespace Simitone.Client.UI.Screens
     {
         public string[] LoadText = new string[] {
             "", //Started = 0,
-            "Identifying Works...", //ScanningFiles = 1,
-            "Categorising Works...", //InitGlobal = 2,
-            "Arranging Wardrobes...", //InitBCF = 3,
-            "Reticulating Splines...", //InitAvatars = 4,
-            "Performing Sound Check...", //InitAudio = 5,
-            "Arranging Furniture...", //InitObjects = 6,
-            "Building Concert Hall...", //InitArch = 7,
+            Simitone.Client.Utils.Lang.T("Identification des oeuvres...", "Identifying Works..."), //ScanningFiles = 1,
+            Simitone.Client.Utils.Lang.T("Classement des oeuvres...", "Categorising Works..."), //InitGlobal = 2,
+            Simitone.Client.Utils.Lang.T("Rangement des garde-robes...", "Arranging Wardrobes..."), //InitBCF = 3,
+            Simitone.Client.Utils.Lang.T("Réticulation des splines...", "Reticulating Splines..."), //InitAvatars = 4,
+            Simitone.Client.Utils.Lang.T("Vérification du son...", "Performing Sound Check..."), //InitAudio = 5,
+            Simitone.Client.Utils.Lang.T("Installation des meubles...", "Arranging Furniture..."), //InitObjects = 6,
+            Simitone.Client.Utils.Lang.T("Construction de la salle de concert...", "Building Concert Hall..."), //InitArch = 7,
             " " //Done = 8,
         };
 
@@ -181,10 +181,41 @@ namespace Simitone.Client.UI.Screens
 
         public float LogoScale = 1f;
 
+        public const string NAME = "SimiOS";
+        private TextStyle Style, ShadowStyle;
+        private Texture2D Px;
+
+        /// <summary>
+        /// "SimiOS" in the game's (vector) font, white with a grey shadow and speed lines, the
+        /// way the original logo image looks; the same size as that image (946x160).
+        /// </summary>
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            DrawLocalTexture(batch, Logo, null, new Vector2(Logo.Width, Logo.Height) * (LogoScale / -2), new Vector2(LogoScale));
+            if (Style == null)
+            {
+                Style = TextStyle.DefaultTitle.Clone();
+                Style.Size = 120;
+                Style.Color = Color.White;
+                Style.Shadow = false;
+                ShadowStyle = Style.Clone();
+                ShadowStyle.Color = new Color(150, 150, 150);
+                Px = FSO.Common.Utils.TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
+            }
+            var w = 946 * LogoScale; var h = 160 * LogoScale;
+            //speed lines behind the letters
+            for (int i = 0; i < 4; i++)
+            {
+                var y = (-h / 2) + h * (0.38f + i * 0.13f);
+                DrawLocalTexture(batch, Px, null, new Vector2(-w / 2 + (i % 2) * 30 * LogoScale, y), new Vector2(w - (i % 2) * 60 * LogoScale, 5 * LogoScale), Color.White * 0.35f);
+            }
+            var scale = LogoScale;
+            var oldSize = Style.Size;
+            Style.Size = ShadowStyle.Size = (int)Math.Max(8, 120 * scale);
+            var box = new Rectangle((int)(-w / 2), (int)(-h / 2), (int)w, (int)h);
+            DrawLocalString(batch, NAME, new Vector2(box.X + 7 * scale, box.Y + 7 * scale), ShadowStyle, new Rectangle(0, 0, box.Width, box.Height), TextAlignment.Center | TextAlignment.Middle);
+            DrawLocalString(batch, NAME, new Vector2(box.X, box.Y), Style, new Rectangle(0, 0, box.Width, box.Height), TextAlignment.Center | TextAlignment.Middle);
+            Style.Size = ShadowStyle.Size = oldSize;
         }
     }
 

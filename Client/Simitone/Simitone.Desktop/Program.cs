@@ -195,6 +195,8 @@ namespace Simitone.Windows
                 GlobalSettings.Default.ShowLauncher = false;
                 var savedDir = Directory.GetCurrentDirectory();
                 GameSetupSelection selection = null;
+                //first start: the game language is the computer's
+                if (GlobalSettings.Default.LanguageCode == 0) GlobalSettings.Default.LanguageCode = Simitone.Client.Utils.SystemLanguage.GameLanguageCode();
                 using (var app = new Application(Eto.Platform.Detect))
                 using (var launcher = new GameSetupDialog(path, GlobalSettings.Default.LanguageCode))
                 {
@@ -396,7 +398,7 @@ namespace Simitone.Windows
                 FSOEnvironment.Linux = linux;
                 FSOEnvironment.DirectX = useDX;
                 FSOEnvironment.GameThread = Thread.CurrentThread;
-                if (GlobalSettings.Default.LanguageCode == 0) GlobalSettings.Default.LanguageCode = 1;
+                if (GlobalSettings.Default.LanguageCode == 0) GlobalSettings.Default.LanguageCode = Simitone.Client.Utils.SystemLanguage.GameLanguageCode();
                 FSO.Files.Formats.IFF.Chunks.STR.DefaultLangCode = (FSO.Files.Formats.IFF.Chunks.STRLangCode)GlobalSettings.Default.LanguageCode;
 
                 GlobalSettings.Default.StartupPath = path;

@@ -170,7 +170,7 @@ namespace Simitone.Client.UI.Panels
             confirm = new UIMobileAlert(new UIAlertOptions()
             {
                 Title = Lang.T("Installation et langue", "Installation and language"),
-                Message = Lang.T("Simitone va redémarrer pour vous laisser choisir l'installation des Sims et la langue. Pensez à sauvegarder votre partie.", "Simitone will restart to let you choose the Sims installation and the language. Remember to save your game."),
+                Message = Lang.T("SimiOS va redémarrer pour vous laisser choisir l'installation des Sims et la langue. Pensez à sauvegarder votre partie.", "SimiOS will restart to let you choose the Sims installation and the language. Remember to save your game."),
                 Buttons = UIAlertButton.YesNo((b) =>
                 {
                     confirm.Close();

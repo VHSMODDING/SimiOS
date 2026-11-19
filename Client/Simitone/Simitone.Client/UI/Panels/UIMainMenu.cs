@@ -89,7 +89,7 @@ namespace Simitone.Client.UI.Panels
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Add(QuitButton);
 
-            Footer = Text(Lang.T("Simitone pour macOS · Les Sims 1", "Simitone for macOS · The Sims 1"), 16, new Color(255, 255, 255) * 0.6f);
+            Footer = Text(Lang.T("SimiOS · Les Sims 1 sur macOS", "SimiOS · The Sims 1 on macOS"), 16, new Color(255, 255, 255) * 0.6f);
             Footer.Alignment = TextAlignment.Center | TextAlignment.Top;
 
             Layout();

@@ -475,7 +475,7 @@ namespace Simitone.Client
             {
                 this.IsMouseVisible = true;
                 if (!FSOEnvironment.SoftwareKeyboard) AddTextInput();
-                this.Window.Title = "Simitone";
+                this.Window.Title = "SimiOS";
                 HasUpdated = true;
                 GameFacade.Screens = uiLayer;
                 GameController.EnterLoading();

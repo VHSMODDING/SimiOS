@@ -29,6 +29,8 @@ namespace Simitone.Client.UI.Controls
         /// highlighted), instead of a column that opens from the main button.
         /// </summary>
         public bool Horizontal;
+        /// <summary>How far left of the panel the tab reaches (under the control panel).</summary>
+        public float LeftReach = 60;
         private const int ROW_STEP = 78, ROW_Y = -78, ROW_RADIUS = 18; //(the row sits on the bar)
 
         private float _ce;
@@ -189,10 +191,11 @@ namespace Simitone.Client.UI.Controls
                 var px = TextureGenerator.GetPxWhite(gd);
                 EnsureCorners(gd);
                 var color = UIStyle.Current.Bg * MainButton.Opacity;
-                float w = CatSwitchButtons.Count * ROW_STEP + 12, top = ROW_Y - 8, h = -top, r = ROW_RADIUS;
-                DrawLocalTexture(batch, px, null, new Vector2(0, top + r), new Vector2(w, h - r), color);
-                DrawLocalTexture(batch, px, null, new Vector2(r, top), new Vector2(w - 2 * r, r), color);
-                DrawLocalTexture(batch, CornerLeft, null, new Vector2(0, top), Vector2.One, color);
+                //it starts under the control panel on the left (drawn over it), so the two join up;
+                //only its right end is rounded
+                float left = -X - LeftReach, w = CatSwitchButtons.Count * ROW_STEP + 12, top = ROW_Y - 8, h = -top, r = ROW_RADIUS;
+                DrawLocalTexture(batch, px, null, new Vector2(left, top), new Vector2(w - r - left, h), color);
+                DrawLocalTexture(batch, px, null, new Vector2(w - r, top + r), new Vector2(r, h - r), color);
                 DrawLocalTexture(batch, CornerRight, null, new Vector2(w - r, top), Vector2.One, color);
             }
             base.Draw(batch);

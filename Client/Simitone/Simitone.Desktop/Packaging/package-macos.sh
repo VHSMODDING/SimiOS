@@ -1,5 +1,5 @@
 #!/bin/sh
-# Produce a Finder-launchable, Apple-Silicon Simitone.app after a Release build.
+# Produce a Finder-launchable, Apple-Silicon SimiOS app (Simitone.Desktop.app) after a Release build.
 # Usage (from the repository root):
 #   DOTNET_BIN=/path/to/dotnet DOTNET_RUNTIME_ROOT=/path/to/dotnet-sdk \
 #     Client/Simitone/Simitone.Desktop/Packaging/package-macos.sh
@@ -51,6 +51,9 @@ fi
 mkdir -p "$macos/Monogame/MacOS"
 cp "$macos/MonoGame.Framework.dll" "$macos/Monogame/MacOS/MonoGame.Framework.dll"
 plutil -replace NSHighResolutionCapable -bool YES "$app/Contents/Info.plist"
+# The game's name, as the Finder, the Dock and the menu bar show it.
+plutil -replace CFBundleName -string "SimiOS" "$app/Contents/Info.plist"
+plutil -replace CFBundleDisplayName -string "SimiOS" "$app/Contents/Info.plist"
 
 # MonoGame's macOS native libraries are not copied by the framework pack.
 package_root=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}

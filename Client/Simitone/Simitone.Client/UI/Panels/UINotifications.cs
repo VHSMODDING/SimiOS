@@ -91,7 +91,7 @@ namespace Simitone.Client.UI.Panels
             titleLabel.CaptionStyle = titleLabel.CaptionStyle.Clone();
             titleLabel.CaptionStyle.Size = 15;
             titleLabel.CaptionStyle.Color = new Color(120, 235, 170);
-            titleLabel.Caption = string.IsNullOrWhiteSpace(title) ? "Simitone" : title;
+            titleLabel.Caption = string.IsNullOrWhiteSpace(title) ? "SimiOS" : title;
             titleLabel.Position = new Vector2(14, 8);
             Add(titleLabel);
 

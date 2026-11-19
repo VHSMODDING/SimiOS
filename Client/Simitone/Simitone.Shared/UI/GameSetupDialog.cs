@@ -19,7 +19,7 @@ namespace Simitone.Windows.UI
 
         public GameSetupDialog(string configuredPath, byte configuredLanguage)
         {
-            Title = "Simitone";
+            Title = "SimiOS";
             ClientSize = new Size(640, 380);
             Resizable = false;
             Padding = new Padding(28);
@@ -38,20 +38,20 @@ namespace Simitone.Windows.UI
             language = new DropDown { DataStore = languages };
             language.SelectedIndex = Math.Max(0, languages.FindIndex(x => x.Code == configuredLanguage));
 
-            var choose = new Button { Text = "Choisir le dossier…" };
+            var choose = new Button { Text = L("Choisir le dossier…", "Choose folder…") };
             choose.Click += (_, _) => ChooseGameFolder();
-            var play = new Button { Text = "Jouer" };
+            var play = new Button { Text = L("Jouer", "Play") };
             play.Click += (_, _) => Play();
-            var quit = new Button { Text = "Quitter" };
+            var quit = new Button { Text = L("Quitter", "Quit") };
             quit.Click += (_, _) => Close(null);
             var settings = new GroupBox
             {
-                Text = "Paramètres",
+                Text = L("Paramètres", "Settings"),
                 Content = new TableLayout
                 {
                     Padding = new Padding(10),
                     Spacing = new Size(8, 6),
-                    Rows = { new TableRow(new Label { Text = "Langue du jeu" }, language) }
+                    Rows = { new TableRow(new Label { Text = L("Langue du jeu", "Game language") }, language) }
                 }
             };
 
@@ -60,9 +60,9 @@ namespace Simitone.Windows.UI
                 Spacing = new Size(10, 12),
                 Rows =
                 {
-                    new TableRow(new Label { Text = "Simitone", Font = new Font(SystemFont.Bold, 24) }),
-                    new TableRow(new Label { Text = "Choisissez le dossier des Sims 1 : Complete Collection ou Legacy Collection." }),
-                    new TableRow(new Label { Text = "Dossier du jeu", Font = SystemFonts.Bold() }),
+                    new TableRow(new Label { Text = "SimiOS", Font = new Font(SystemFont.Bold, 24) }),
+                    new TableRow(new Label { Text = L("Choisissez le dossier des Sims 1 : Complete Collection ou Legacy Collection.", "Choose your The Sims 1 folder: Complete Collection or Legacy Collection.") }),
+                    new TableRow(new Label { Text = L("Dossier du jeu", "Game folder"), Font = SystemFonts.Bold() }),
                     new TableRow(gamePath, choose),
                     new TableRow(edition),
                     new TableRow(settings),
@@ -76,12 +76,12 @@ namespace Simitone.Windows.UI
 
         private void ChooseGameFolder()
         {
-            using var picker = new SelectFolderDialog { Title = "Choisissez le dossier principal de The Sims 1" };
+            using var picker = new SelectFolderDialog { Title = L("Choisissez le dossier principal de The Sims 1", "Choose the main The Sims 1 folder") };
             if (picker.ShowDialog(this) != DialogResult.Ok || string.IsNullOrWhiteSpace(picker.Directory)) return;
             var candidate = Normalize(picker.Directory);
             if (!IsGameFolder(candidate))
             {
-                MessageBox.Show(this, "Ce dossier ne contient pas GameData/Behavior.iff.\nChoisissez le dossier principal de The Sims 1.", "Installation introuvable", MessageBoxType.Error);
+                MessageBox.Show(this, L("Ce dossier ne contient pas GameData/Behavior.iff.\nChoisissez le dossier principal de The Sims 1.", "This folder has no GameData/Behavior.iff.\nChoose the main The Sims 1 folder."), L("Installation introuvable", "Installation not found"), MessageBoxType.Error);
                 return;
             }
             gamePath.Text = candidate;
@@ -93,14 +93,16 @@ namespace Simitone.Windows.UI
             var path = Normalize(gamePath.Text);
             if (!IsGameFolder(path))
             {
-                MessageBox.Show(this, "Sélectionnez d’abord le dossier principal de The Sims 1.", "Installation requise", MessageBoxType.Warning);
+                MessageBox.Show(this, L("Sélectionnez d’abord le dossier principal de The Sims 1.", "First select the main The Sims 1 folder."), L("Installation requise", "Installation required"), MessageBoxType.Warning);
                 return;
             }
             var missing = MissingPacks(path);
             if (missing.Count > 0 && MessageBox.Show(this,
-                "Il manque des extensions dans ce dossier (" + string.Join(", ", missing) + ").\n" +
-                "Simitone est prévu pour la Complete Collection ou la Legacy Collection. Continuer quand même ?",
-                "Installation incomplète", MessageBoxButtons.YesNo, MessageBoxType.Warning) != DialogResult.Yes)
+                L("Il manque des extensions dans ce dossier (" + string.Join(", ", missing) + ").\n" +
+                "SimiOS est prévu pour la Complete Collection ou la Legacy Collection. Continuer quand même ?",
+                "Some expansion packs are missing from this folder (" + string.Join(", ", missing) + ").\n" +
+                "SimiOS is made for the Complete Collection or the Legacy Collection. Continue anyway?"),
+                L("Installation incomplète", "Incomplete installation"), MessageBoxButtons.YesNo, MessageBoxType.Warning) != DialogResult.Yes)
                 return;
             var selected = language.SelectedValue as LanguageChoice ?? languages.First();
             Close(new GameSetupSelection(path, selected.Code));
@@ -116,13 +118,16 @@ namespace Simitone.Windows.UI
 
         private static string Describe(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || !IsGameFolder(path)) return "Aucun dossier choisi.";
+            if (string.IsNullOrWhiteSpace(path) || !IsGameFolder(path)) return L("Aucun dossier choisi.", "No folder chosen.");
             var missing = MissingPacks(path);
             var legacy = Directory.Exists(Path.Combine(path, "Core")) || Directory.Exists(Path.Combine(path, "Deluxe"));
             var name = legacy ? "Legacy Collection" : "Complete Collection";
-            return missing.Count == 0 ? name + " détectée, toutes les extensions sont là."
-                : "Installation incomplète : " + missing.Count + " extension(s) manquante(s).";
+            return missing.Count == 0 ? name + L(" détectée, toutes les extensions sont là.", " found, with every expansion pack.")
+                : L("Installation incomplète : " + missing.Count + " extension(s) manquante(s).", "Incomplete installation: " + missing.Count + " expansion pack(s) missing.");
         }
+
+        /// <summary>The launcher speaks the computer's language (French or English).</summary>
+        private static string L(string fr, string en) => Simitone.Client.Utils.SystemLanguage.T(fr, en);
 
         public static bool IsGameFolder(string path) => File.Exists(Path.Combine(path, "GameData", "Behavior.iff"));
         private static string Normalize(string path) => (path ?? string.Empty).Replace('\\', '/').TrimEnd('/') + "/";

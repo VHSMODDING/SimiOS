@@ -288,7 +288,7 @@ namespace Simitone.Client.Utils
                     var hello = text.Split('|');
                     if (hello.Length < 2 || hello[0] != PROTOCOL)
                     {
-                        Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de Simitone différente.", "Different Simitone version.")));
+                        Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de SimiOS différente.", "Different SimiOS version.")));
                         return;
                     }
                     PeerName = hello[1];
