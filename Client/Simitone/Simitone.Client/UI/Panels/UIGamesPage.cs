@@ -333,8 +333,8 @@ namespace Simitone.Client.UI.Panels
         {
             if (!Visible) return;
             var color = Selected ? new Color(120, 235, 170) * 0.35f : (Hover ? Color.White * 0.12f : Color.White * 0.05f);
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, Size, color);
-            if (Selected) DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(5, Size.Y), new Color(120, 235, 170));
+            UIRounded.Draw(this, batch, Vector2.Zero, Size, 16, color);
+            if (Selected) UIRounded.Draw(this, batch, new Vector2(0, 10), new Vector2(6, Size.Y - 20), 3, new Color(120, 235, 170));
             base.Draw(batch);
         }
     }

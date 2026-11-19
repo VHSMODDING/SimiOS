@@ -271,7 +271,8 @@ namespace Simitone.Client.UI.Screens
             if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) peer += " · " + CitySynced;
             NetStatus.Caption = role + peer;
             NetStatus.Size = new Vector2(ScreenWidth, 30);
-            if (CityNet.Connected && vm != null && vm.Ready && vm.SpeedMultiplier > 1) ChangeSpeedTo(1);
+            //multiplayer: normal speed only, never paused (the other player's time goes on)
+            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != 1) ChangeSpeedTo(1);
         }
 
         public int? MoveInFamily;

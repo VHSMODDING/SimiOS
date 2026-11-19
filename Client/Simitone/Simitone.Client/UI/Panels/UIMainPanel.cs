@@ -458,12 +458,14 @@ namespace Simitone.Client.UI.Panels
 
             Game.LotControl.PickupPanel.Visible = Game.LotControl.PickupPanel.Opacity > 0;
 
-            if (Mode != UIMainPanelMode.LIVE)
+            //multiplayer: one continuous time for both players, so buy and build modes do not pause
+            var shared = Utils.CityNet.Connected || Game.RemoteVisit;
+            if (Mode != UIMainPanelMode.LIVE && !shared)
             {
                 Game.vm.SpeedMultiplier = -1;
             } else if (Game.vm.SpeedMultiplier == -1)
             {
-                Game.vm.SpeedMultiplier = 0;
+                Game.vm.SpeedMultiplier = shared ? 1 : 0;
             }
 
             // Update search placeholder visibility

@@ -14,8 +14,8 @@ using System.Linq;
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Start menu. Home: the logo, the game being played (its neighbourhood as last seen) and a
-    /// column of buttons: Continue, Solo, Multiplayer, Settings, Quit. Solo and Multiplayer open
+    /// Start menu. Home: the logo and, centred under it, Continue (with the game it continues),
+    /// Solo, Multiplayer, Settings, Quit. Solo and Multiplayer open
     /// the games page (load a save, or start a new one in a chosen city) in place of the home.
     /// </summary>
     public class UIMainMenu : UIContainer
@@ -27,12 +27,9 @@ namespace Simitone.Client.UI.Panels
         private UIBigButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
         private UILabel ContinueLabel, Footer, CurrentName;
         private UISimitoneLogo Logo;
-        private UIMenuCard Card;
-        private UIImage CurrentPicture;
-        private Texture2D CurrentTexture;
         private SaveManager.SaveInfo CurrentSave;
 
-        private const int BUTTON_W = 380, BUTTON_STEP = 118, CARD_W = 760, CARD_H = 470, GAP = 70;
+        private const int BUTTON_W = 380, BUTTON_STEP = 118;
 
         public static UIMainMenu Current;
         public void NextCity() => Games?.NextCity();
@@ -58,41 +55,32 @@ namespace Simitone.Client.UI.Panels
             Games = null;
         }
 
+        /// <summary>
+        /// The menu's music, picked at random once per launch: the base game's loading music or
+        /// an expansion's theme (Hot Date, Vacation, Unleashed, Superstar, Makin' Magic).
+        /// </summary>
+        private static readonly string[] MUSIC = { FSO.Client.UI.Model.UIMusic.LoadLoop, FSO.Client.UI.Model.UIMusic.Downtown, FSO.Client.UI.Model.UIMusic.Vacation,
+            FSO.Client.UI.Model.UIMusic.Unleashed, FSO.Client.UI.Model.UIMusic.Superstar, FSO.Client.UI.Model.UIMusic.Magictown };
+        private static string LaunchMusic;
+
         public UIMainMenu()
         {
             Current = this;
+            if (LaunchMusic == null) LaunchMusic = MUSIC[new Random().Next(MUSIC.Length)];
+            try
+            {
+                var music = FSO.HIT.HITVM.Get().PlaySoundEvent(LaunchMusic);
+                TestMode.Log("menu music " + LaunchMusic + (music == null ? " (not found)" : " playing"));
+            }
+            catch (Exception) { }
             Logo = new UISimitoneLogo();
             Add(Logo);
             Home = new UIContainer();
             Add(Home);
 
-            //the game being played, as its neighbourhood was last seen
             CurrentSave = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
-            Card = new UIMenuCard();
-            Home.Add(Card);
-            CurrentPicture = new UIImage();
-            Home.Add(CurrentPicture);
-            CurrentName = Text(Home, "", 24, Color.White);
+            CurrentName = Text(Home, CurrentSave == null ? "" : Short(CurrentSave.Name, 34) + " · " + SaveManager.CityName(CurrentSave.City), 18, new Color(220, 240, 235));
             CurrentName.Alignment = TextAlignment.Center | TextAlignment.Top;
-            if (CurrentSave != null)
-            {
-                var preview = SaveManager.PreviewPath(CurrentSave);
-                try
-                {
-                    if (File.Exists(preview))
-                        using (var stream = File.OpenRead(preview)) CurrentTexture = FSO.Files.ImageLoader.FromStream(GameFacade.GraphicsDevice, stream);
-                }
-                catch (Exception) { CurrentTexture = null; }
-                CurrentName.Caption = Short(CurrentSave.Name, 34) + " · " + SaveManager.CityName(CurrentSave.City);
-            }
-            if (CurrentTexture == null)
-            {
-                //no preview yet: the city's picture
-                var cities = new UICityCarousel(CurrentSave?.City ?? "ud1");
-                var city = CurrentSave?.City == "simville" ? "ud1" : CurrentSave?.City;
-                CurrentPicture.Texture = cities.Cities.FirstOrDefault(x => x.ID == city)?.Picture ?? cities.Cities.FirstOrDefault()?.Picture;
-            }
-            else CurrentPicture.Texture = CurrentTexture;
 
             ContinueButton = new UIBigButton(true) { Caption = Lang.T("Continuer", "Continue"), Width = BUTTON_W };
             ContinueButton.OnButtonClick += (btn) =>
@@ -164,48 +152,35 @@ namespace Simitone.Client.UI.Panels
                 return;
             }
 
+            //the logo, then the buttons centred under it
             const int logoH = 170;
-            var contentH = logoH + 40 + CARD_H;
+            var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton }.Count(x => x.Visible);
+            var contentH = logoH + 50 + count * BUTTON_STEP + (ContinueButton.Visible ? 30 : 0);
             var top = Math.Max(10, (h - contentH) / 2);
             Logo.Position = new Vector2(w / 2, top + logoH / 2);
             Logo.LogoScale = 0.8f;
 
-            var rowW = CARD_W + GAP + BUTTON_W;
-            var x = (w - rowW) / 2;
-            var y = top + logoH + 40;
-
-            //the game being played, on its card
-            Card.Position = new Vector2(x, y);
-            Card.Size = new Vector2(CARD_W, CARD_H);
-            var pic = CurrentPicture.Texture;
-            if (pic != null)
-            {
-                var s = Math.Min((CARD_W - 60f) / pic.Width, (CARD_H - 90f) / pic.Height);
-                CurrentPicture.SetSize(pic.Width * s, pic.Height * s);
-                CurrentPicture.Position = new Vector2(x + (CARD_W - pic.Width * s) / 2, y + 22);
-            }
-            CurrentName.Position = new Vector2(x, y + CARD_H - 52);
-            CurrentName.Size = new Vector2(CARD_W, 30);
-
-            //the buttons, in a column beside it
-            var bx = x + CARD_W + GAP;
-            var by = y + (ContinueButton.Visible ? 0 : BUTTON_STEP / 2);
+            var bx = (w - BUTTON_W) / 2;
+            var by = top + logoH + 50;
             foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
             {
                 if (!button.Visible) continue;
                 button.Position = new Vector2(bx, by);
                 by += BUTTON_STEP;
+                if (button == ContinueButton)
+                {
+                    //the game it continues
+                    CurrentName.Position = new Vector2(bx - 100, by - 18);
+                    CurrentName.Size = new Vector2(BUTTON_W + 200, 24);
+                    by += 30;
+                }
             }
         }
 
-        public override void Removed()
-        {
-            base.Removed();
-            CurrentTexture?.Dispose();
-        }
+
     }
 
-    /// <summary>A dark rounded-looking card behind the city carousel.</summary>
+    /// <summary>A dark card with rounded corners (menus).</summary>
     public class UIMenuCard : UIElement
     {
         public Vector2 Size;
@@ -219,8 +194,7 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, Size, new Color(0, 20, 30) * 0.45f);
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(Size.X, 4), new Color(120, 235, 170) * 0.9f);
+            UIRounded.Draw(this, batch, Vector2.Zero, Size, 26, new Color(0, 20, 30) * 0.45f);
         }
     }
 }
