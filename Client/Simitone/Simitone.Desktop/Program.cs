@@ -189,11 +189,18 @@ namespace Simitone.Windows
                     }
                     catch (Exception) { path = null; }
                 }
-                var suggested = path;
-                var ask = firstStart;
-                while (ask || path == null || !GameSetupDialog.IsGameFolder(path))
+                //every installation found: shortcuts in the game's own folder browser
+                try
                 {
-                    ask = false;
+                    Simitone.Client.Utils.GameSetup.Detected = gameLocator.GetAllTheSims1Installations()
+                        .Select(x => x.path.Replace('\\', '/')).Where(GameSetupDialog.IsGameFolder).Distinct().ToList();
+                }
+                catch (Exception) { }
+                //the folder is checked in the game (first start window); macOS's picker only if
+                //no installation could be found at all
+                var suggested = path;
+                while (path == null || !GameSetupDialog.IsGameFolder(path))
+                {
                     var french = Simitone.Client.Utils.SystemLanguage.French;
                     path = Simitone.Client.Utils.GameSetup.ChooseFolder(french
                         ? "Bienvenue dans SimiOS ! Où sont installés Les Sims 1 ? Choisissez le dossier principal du jeu (Complete ou Legacy Collection)."

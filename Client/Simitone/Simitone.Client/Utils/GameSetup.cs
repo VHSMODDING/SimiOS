@@ -23,6 +23,16 @@ namespace Simitone.Client.Utils
             Tuple.Create("Português", (byte)14), Tuple.Create("日本語", (byte)15), Tuple.Create("Polski", (byte)16)
         };
 
+        /// <summary>The Sims installations found on this computer at startup (shortcuts in the folder browser).</summary>
+        public static List<string> Detected = new List<string>();
+
+        /// <summary>First start: the player checked The Sims folder (the next step is their name).</summary>
+        public static bool FolderConfirmed
+        {
+            get { try { return File.Exists(Path.Combine(FSO.Common.FSOEnvironment.UserDir, "SimiOSFolder.txt")); } catch (Exception) { return false; } }
+            set { try { if (value) File.WriteAllText(Path.Combine(FSO.Common.FSOEnvironment.UserDir, "SimiOSFolder.txt"), CurrentPath ?? ""); } catch (Exception) { } }
+        }
+
         public static string LanguageName(byte code) => Languages.FirstOrDefault(x => x.Item2 == code)?.Item1 ?? "English (US)";
 
         public static bool IsGameFolder(string path) =>
@@ -74,6 +84,7 @@ namespace Simitone.Client.Utils
             }
             settings.LanguageCode = language;
             settings.ShowLauncher = false;
+            FolderConfirmed = true;
             settings.Save();
             Relaunch();
         }

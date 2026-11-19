@@ -82,7 +82,7 @@ namespace Simitone.Client.UI.Panels
             }
         }
 
-        public UIHouseSelectPanel(int houseID)
+        public UIHouseSelectPanel(int houseID, bool travel = false)
         {
             var screen = GameFacade.Screens.CurrentUIScreen;
             var extra = Math.Max(0, (screen.ScreenHeight - 640) / 128) * 64;
@@ -322,7 +322,12 @@ namespace Simitone.Client.UI.Panels
             More.Width = 208;
             More.Position = new Vector2(screen.ScreenWidth / 2 - 238, screen.ScreenHeight - (extra + 125));
             More.OnButtonClick += (btn) => { ShowMore(true); };
-            if (moveIn == null) Add(More);
+            if (moveIn == null && !travel) Add(More); //(a trip only goes there: no evicting, rezoning...)
+            if (travel)
+            {
+                EnterLot.Caption = Utils.Lang.T("Y aller", "Go there");
+                EnterLot.Width = Math.Max(200, screen.ScreenWidth / 2 - 60 - 230);
+            }
 
             //an empty lot of the main neighbourhood can change zone (residential <-> community)
             short currentZone;

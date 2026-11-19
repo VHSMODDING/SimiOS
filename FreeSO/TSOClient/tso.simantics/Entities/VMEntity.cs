@@ -296,10 +296,12 @@ namespace FSO.SimAntics
 
         /// <summary>
         /// SimiOS: vehicles the player bought stay parked: their own script (a car driving off the
-        /// lot) does not run. The game's cars (carpool, taxis...) cost nothing; bought ones do.
+        /// lot) does not run. The game's own cars (carpool, taxis...) are not marked and drive on.
         /// </summary>
         public static HashSet<uint> ParkedVehicleGUIDs = new HashSet<uint>();
-        public bool IsParkedVehicle => Object != null && ParkedVehicleGUIDs.Contains(MasterDefinition?.GUID ?? Object.OBJ.GUID) && (MultitileGroup?.InitialPrice ?? 0) > 0;
+        /// <summary>Set on a vehicle's group when the player buys it (TS1 never uses the sale price).</summary>
+        public const int PARKED_MARKER = -77;
+        public bool IsParkedVehicle => Object != null && MultitileGroup?.SalePrice == PARKED_MARKER && ParkedVehicleGUIDs.Contains(MasterDefinition?.GUID ?? Object.OBJ.GUID);
 
         public virtual void Tick()
         {

@@ -128,9 +128,10 @@ namespace Simitone.Client.UI.Panels
         /// <summary>First start: the player's name (kept for good), the language and the installation.</summary>
         private void AskName()
         {
-            var setup = new UISetupDialog(true);
+            var setup = new UISetupDialog(GameSetup.FolderConfirmed ? UISetupDialog.SetupStep.Name : UISetupDialog.SetupStep.Folder);
             setup.OnDone += () => { RefreshGreeting(); Layout(); };
             UIScreen.GlobalShowDialog(setup, true);
+            if (Environment.GetEnvironmentVariable("SIMITONE_TEST_BROWSER") == "1") UIScreen.GlobalShowDialog(new UIFolderBrowser("/Applications/Jeux"), true);
         }
 
         private static string Short(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";

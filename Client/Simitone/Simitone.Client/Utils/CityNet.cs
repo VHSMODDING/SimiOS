@@ -59,6 +59,13 @@ namespace Simitone.Client.Utils
         public static bool Paused { get; private set; }
         public static string PausedBy { get; private set; }
 
+        /// <summary>Our Sim invites the other player over (their phone rings).</summary>
+        public static void SendInvite(string simName)
+        {
+            if (!Connected) return;
+            try { Send(Msg.Invite, Encoding.UTF8.GetBytes(simName.Replace("|", "") + "|" + PlayerName)); } catch (Exception) { }
+        }
+
         public static void SetPaused(bool paused)
         {
             if (Peer == null || Paused == paused) return;
@@ -69,7 +76,7 @@ namespace Simitone.Client.Utils
         }
         public static int HostWeatherIntensity = 50;
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12, Invite = 13 }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
@@ -340,6 +347,10 @@ namespace Simitone.Client.Utils
                 case Msg.Clock:
                     Log("clock " + text);
                     if (Mode == NetMode.Guest) GameThread.NextUpdate((s) => WorldClock.SetShared(text));
+                    break;
+                case Msg.Invite: //the other player's Sim phoned to invite us over
+                    var inv = text.Split('|');
+                    GameThread.NextUpdate((s) => PhoneInvite.Invited(inv[0], inv.Length > 1 ? inv[1] : PeerName));
                     break;
                 case Msg.Pause: //the other player paused or resumed the city
                     var pause = text.Split('|');

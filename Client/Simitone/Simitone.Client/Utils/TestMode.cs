@@ -792,12 +792,22 @@ namespace Simitone.Client.Utils
                 case "gohome":
                     if (screen.SelectedAvatar != null) Simitone.Client.Utils.VisitTravel.GoHome(screen, screen.SelectedAvatar);
                     break;
+                case "invitetest":
+                    Log("invitetest: " + Simitone.Client.Utils.PhoneInvite.CallFirstKnown(screen));
+                    break;
+                case "pielist": //pielist <object name>: every interaction it offers the selected Sim
+                    {
+                        var plObj = vm.Entities.FirstOrDefault(x => x.ToString().IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0);
+                        var plMenu = plObj?.GetPieMenu(vm, screen.SelectedAvatar, false, true) ?? new List<VMPieMenuInteraction>();
+                        Log("pielist " + plObj + ": " + string.Join(" | ", plMenu.Select(x => x.Name + "#" + x.ID + "/" + x.Param0)));
+                    }
+                    break;
                 case "phonemenu":
                     {
                         var ph = vm.Entities.FirstOrDefault(x => Simitone.Client.Utils.VisitTravel.IsPhone(x));
                         var phMenu = ph?.GetPieMenu(vm, screen.SelectedAvatar, false, true) ?? new List<VMPieMenuInteraction>();
                         Simitone.Client.Utils.VisitTravel.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar);
-                        Log("phonemenu " + ph + " semi=" + ph?.Object.Resource.SemiGlobal?.Iff?.Filename + ": " + string.Join(" | ", phMenu.Take(4).Select(x => x.Name)));
+                        Log("phonemenu " + ph + " semi=" + ph?.Object.Resource.SemiGlobal?.Iff?.Filename + ": " + string.Join(" | ", phMenu.Select(x => x.Name)));
                     }
                     break;
                 case "maplot":

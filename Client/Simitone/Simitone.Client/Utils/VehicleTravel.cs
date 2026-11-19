@@ -51,6 +51,7 @@ namespace Simitone.Client.Utils
             if (!HouseholdSim(screen, caller, out var sim) || screen.RemoteVisit) return;
             if (obj != null && obj.MultitileGroup?.BaseObject is VMEntity car && car.IsParkedVehicle)
             {
+                if (sim.IsChild) return; //only adults and elders drive
                 var neighbourhoods = Content.Get().Neighborhood.LotLocations;
                 foreach (var dest in Destinations.Reverse())
                 {
@@ -60,15 +61,29 @@ namespace Simitone.Client.Utils
                 }
                 return;
             }
+            //away from home, the phone only takes the household home or somewhere else
+            if (VisitTravel.IsPhone(obj) && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
+            {
+                menu.Clear();
+                var neighbourhoods = Content.Get().Neighborhood.LotLocations;
+                foreach (var dest in Destinations)
+                {
+                    if (neighbourhoods?.Get<FSO.Files.Formats.IFF.Chunks.STR>(dest.Mode) == null) continue;
+                    var d = dest;
+                    menu.Add(new VMPieMenuInteraction { Name = d.Name, ClientAction = () => PickLot(screen, sim, null, d.Mode) });
+                }
+                menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer en voiture", "Go home by car"), ClientAction = () => GoHome(screen, sim) });
+                return;
+            }
             //away from home (a public lot, or visiting): clicking the Sim offers the way home
-            if (obj == sim && (screen.Downtown || VisitTravel.Visiting))
+            if (obj == sim && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
                 menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer en voiture", "Go home by car"), ClientAction = () => GoHome(screen, sim) });
         }
 
         private static void PickLot(TS1GameScreen screen, VMAvatar sim, VMEntity car, ushort mode)
         {
             var home = screen.ActiveFamily?.HouseNumber ?? -1;
-            var picker = new UINeighborhoodSelectionPanel(mode);
+            var picker = new UINeighborhoodSelectionPanel(mode) { TravelPicker = true };
             screen.Add(picker);
             screen.Bg.Visible = true;
             screen.LotControl.Visible = false;
@@ -112,6 +127,7 @@ namespace Simitone.Client.Utils
         /// <summary>The Sim walks to the car; once there (or after a while), everyone leaves.</summary>
         private static void WalkThenLeave(TS1GameScreen screen, VMAvatar sim, VMEntity car, List<VMAvatar> travellers, short house)
         {
+            if (car == null) { Leave(screen, travellers, house); return; } //no car here (phone): straight away
             //beside the driver's side of the car: one tile off its first tile
             var basePos = car.Position;
             var target = new LotTilePos((short)(basePos.x - 16), basePos.y, basePos.Level);

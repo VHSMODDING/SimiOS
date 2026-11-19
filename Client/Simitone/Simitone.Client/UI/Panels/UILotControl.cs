@@ -209,6 +209,15 @@ namespace Simitone.Client.UI.Panels
                 }
                 return;
             }
+            if (info != null && vm.TS1 && info.Block && info.Operand?.Type == VMDialogType.TS1PhoneBook && PhoneInvite.TakePending(out var invitedNow))
+            {
+                //"Invite a Sim…": the Sim was already picked in our window
+                TestMode.Log("invite: phone book answered with neighbour " + invitedNow);
+                LastDialogID = info.DialogID;
+                vm.SendCommand(new VMNetDialogResponseCmd { ActorUID = info.Caller.PersistID, ResponseCode = 1, ResponseText = invitedNow.ToString() });
+                return;
+            }
+            if (info != null && vm.TS1 && PhoneInvite.HandleDialog(vm, info)) { LastDialogID = info.DialogID; return; }
             if (info != null && TestMode.HandleDialog(vm, info)) return;
             //return if same dialog as before, or not ours
             if ((info == null || info.Block) && BlockingDialog != null)
@@ -277,6 +286,13 @@ namespace Simitone.Client.UI.Panels
                     TS1NeighSelector.OnHouseSelect += HouseSelected;
                     return;
                 case VMDialogType.TS1PhoneBook:
+                    //"Invite a Sim…": the Sim was already picked in our window
+                    if (PhoneInvite.TakePending(out var invited))
+                    {
+                        TestMode.Log("invite: phone book answered with neighbour " + invited);
+                        vm.SendCommand(new VMNetDialogResponseCmd { ActorUID = info.Caller.PersistID, ResponseCode = 1, ResponseText = invited.ToString() });
+                        return;
+                    }
                     var phone = new UICallNeighborAlert(((VMAvatar)info.Caller).GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.NeighborId), vm);
                     BlockingDialog = phone;
                     UIScreen.GlobalShowDialog(phone, true);
@@ -588,7 +604,7 @@ namespace Simitone.Client.UI.Panels
                         else
                         {
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
-                            VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
+                            VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if (TestMode.Enabled) TestMode.Log("pie for " + obj + " by " + ActiveEntity + ": " + menu.Count + " entries");
                             if (menu.Count != 0)
                             {
@@ -670,7 +686,7 @@ namespace Simitone.Client.UI.Panels
                             if (obj != null)
                             {
                                 var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
-                                VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
+                                VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                                 InteractionsAvailable = (menu.Count > 0);
                             }
                         }

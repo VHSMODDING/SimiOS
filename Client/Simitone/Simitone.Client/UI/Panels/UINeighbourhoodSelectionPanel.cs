@@ -314,6 +314,8 @@ namespace Simitone.Client.UI.Panels
         }
 
         public UIHouseSelectPanel LastHS;
+        /// <summary>Choosing where to go (a trip): the house panel only offers to go there.</summary>
+        public bool TravelPicker;
 
         public void SelectHouse(int house)
         {
@@ -325,7 +327,7 @@ namespace Simitone.Client.UI.Panels
             else
             {
                 LastHS?.Kill();
-                LastHS = new UIHouseSelectPanel(house);
+                LastHS = new UIHouseSelectPanel(house, TravelPicker);
                 GameFacade.Screens.CurrentUIScreen.Add(LastHS);
                 GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() {
                     { "Zoom", (Mode==4)?3f:1.5f },

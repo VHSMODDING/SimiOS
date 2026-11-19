@@ -65,6 +65,8 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
                 var objDefinition = CreatedGroup.BaseObject.MasterDefinition ?? CreatedGroup.BaseObject.Object.OBJ;
 
                 if (Mode != PurchaseMode.Donate) CreatedGroup.InitialPrice = (int)value;
+                //SimiOS: a vehicle the player bought stays parked
+                if (vm.TS1 && VMEntity.ParkedVehicleGUIDs.Contains(GUID)) CreatedGroup.SalePrice = VMEntity.PARKED_MARKER;
 
                 return true;
             }

@@ -62,7 +62,7 @@ namespace Simitone.Client.Utils
         private static void PickHouse(TS1GameScreen screen, VMAvatar sim)
         {
             var home = screen.ActiveFamily?.HouseNumber ?? -1;
-            var picker = new UINeighborhoodSelectionPanel(4);
+            var picker = new UINeighborhoodSelectionPanel(4) { TravelPicker = true };
             screen.Add(picker);
             screen.Bg.Visible = true;
             screen.LotControl.Visible = false;

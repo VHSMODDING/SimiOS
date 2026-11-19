@@ -167,7 +167,7 @@ namespace Simitone.Client.UI.Panels
         /// <summary>The language and The Sims folder, changed here (the game restarts if needed).</summary>
         private void ConfirmRelaunch()
         {
-            UIScreen.GlobalShowDialog(new UISetupDialog(false), true);
+            UIScreen.GlobalShowDialog(new UISetupDialog(UISetupDialog.SetupStep.Settings), true);
         }
 
         /// <summary>
