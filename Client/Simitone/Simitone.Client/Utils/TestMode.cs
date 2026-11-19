@@ -281,9 +281,25 @@ namespace Simitone.Client.Utils
             if (CasFrames == 760) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
         }
 
+        public static readonly bool WorldTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_WORLD") == "1";
+
         private static void UpdateMenuTest(TS1GameScreen screen)
         {
             MenuFrames++;
+            if (WorldTest)
+            {
+                if (MenuFrames == 300) PendingShot = Path.Combine(OutDir, "menu.png");
+                if (MenuFrames == 310) Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowWorldEditor();
+                if (MenuFrames == 400) PendingShot = Path.Combine(OutDir, "world_edit.png");
+                if (MenuFrames == 410) Simitone.Client.UI.Panels.UIWorldEditor.Instance?.TestFill();
+                if (MenuFrames == 470) { PendingShot = Path.Combine(OutDir, "world_edit2.png"); Log("world lots: " + Simitone.Client.UI.Panels.UIWorldEditor.Instance?.World.Lots.Count); }
+                if (MenuFrames == 480) Simitone.Client.UI.Panels.UIWorldEditor.Instance?.TogglePreview();
+                if (MenuFrames == 560) PendingShot = Path.Combine(OutDir, "world_3d.png");
+                if (MenuFrames == 570) Simitone.Client.UI.Panels.UIWorldEditor.Instance?.Create();
+                if (MenuFrames == 800) PendingShot = Path.Combine(OutDir, "world_neigh.png");
+                if (MenuFrames == 830) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+                return;
+            }
             if (CasTest && MenuFrames == 862) { GameController.EnterCAS(); return; }
             if (CasTest && MenuFrames > 862) return;
             if (MenuFrames == 300) PendingShot = Path.Combine(OutDir, "menu.png");

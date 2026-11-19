@@ -230,6 +230,7 @@ namespace Simitone.Client.Utils
         {
             if (city == "sunrisecrater") return "Sunrise Crater";
             if (city == "steamcity") return "SteamCity";
+            if (city == "world") return Lang.T("Monde", "World");
             var n = NeighbourhoodOf(city);
             return n <= 1 ? "Simville" : "Simville " + n;
         }
@@ -253,11 +254,30 @@ namespace Simitone.Client.Utils
             WorldClock.Forget();
             //Sunrise Crater and SteamCity are towns of their own: they start from the game's blank
             //neighbourhood (houses for sale and empty lots, no families), with the Sims' townies
-            var newTown = (city == "sunrisecrater" || city == "steamcity") && !Content.TS1SteamInstall
+            var newTown = (city == "sunrisecrater" || city == "steamcity" || city == "world") && !Content.TS1SteamInstall
                 && Directory.Exists(System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", "TemplateUserData"));
             Content.Get().Neighborhood.InitFolder(info.Path, newTown ? "TemplateUserData" : UserDataName(NeighbourhoodOf(city)));
             WriteInfo(info);
             info.LastPlayed = DateTime.Now;
+            return info;
+        }
+
+        /// <summary>
+        /// Create a World: a new game in a blank town (the game's empty neighbourhood) laid out
+        /// on the player's map, named after the world.
+        /// </summary>
+        public static SaveInfo CreateWorld(WorldMap world, bool multiplayer = false)
+        {
+            var info = Create("world", multiplayer);
+            world.Save(System.IO.Path.Combine(info.Path, WorldMap.FILE));
+            if (!string.IsNullOrWhiteSpace(world.Name))
+            {
+                var existing = List().Where(x => x.Path != info.Path).Select(x => x.Name).ToHashSet();
+                var name = world.Name; var n = 2;
+                while (existing.Contains(name)) name = world.Name + " (" + n++ + ")";
+                info.Name = name;
+                WriteInfo(info);
+            }
             return info;
         }
 

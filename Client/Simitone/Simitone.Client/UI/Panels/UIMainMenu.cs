@@ -28,6 +28,9 @@ namespace Simitone.Client.UI.Panels
 
         private UIContainer Home;
         private UIGamesPage Games;
+        private UIWorldEditor WorldEditor;
+        private UIWorldIconButton WorldButton;
+        private UILabel WorldLabel;
         private UIMenuBubbleButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
         private UILabel ContinueLabel, Greeting, CurrentName;
         private UISimitoneLogo Logo;
@@ -58,6 +61,30 @@ namespace Simitone.Client.UI.Panels
             Add(Games);
             Home.Visible = false;
             Layout();
+        }
+
+        /// <summary>"Create a World": the editor in place of the home.</summary>
+        public void ShowWorldEditor()
+        {
+            CloseGames();
+            WorldEditor = new UIWorldEditor();
+            WorldEditor.OnBack += () => { CloseWorldEditor(); Home.Visible = true; Layout(); };
+            WorldEditor.OnCreate += (world) =>
+            {
+                SaveManager.CreateWorld(world);
+                if (CityNet.Active) CityNet.Stop();
+                OnPlay?.Invoke();
+            };
+            Add(WorldEditor);
+            Home.Visible = false;
+            Layout();
+        }
+
+        private void CloseWorldEditor()
+        {
+            if (WorldEditor == null) return;
+            Remove(WorldEditor);
+            WorldEditor = null;
         }
 
         private void CloseGames()
@@ -112,6 +139,15 @@ namespace Simitone.Client.UI.Panels
             QuitButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Quitter", "Quit"), Width = BUTTON_W };
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Home.Add(QuitButton);
+
+            //bottom right: Create a World
+            WorldButton = new UIWorldIconButton();
+            WorldButton.OnClick += ShowWorldEditor;
+            Add(WorldButton);
+            WorldLabel = Text(this, Lang.T("Créer un monde", "Create a World"), 17, Color.White);
+            WorldLabel.CaptionStyle.Shadow = true;
+            WorldLabel.Alignment = TextAlignment.Center | TextAlignment.Top;
+            WorldLabel.Size = new Vector2(200, 24);
 
             //"Bonjour (name), jouons avec la vie !" under the logo
             Greeting = Text(this, "", 26, Color.White);
@@ -169,7 +205,17 @@ namespace Simitone.Client.UI.Panels
             MenuBackground.Position = new Vector2(w / 2, h / 2);
             MenuBackground.Size = new Vector2(w, h);
             Greeting.Size = new Vector2(w, 34);
-            Greeting.Visible = Games == null && Greeting.Caption != "";
+            Greeting.Visible = Games == null && WorldEditor == null && Greeting.Caption != "";
+            WorldButton.Visible = WorldLabel.Visible = Games == null && WorldEditor == null;
+            WorldButton.Position = new Vector2(w - 150, h - 190);
+            WorldLabel.Position = new Vector2(w - 200, h - 70);
+            Logo.Visible = WorldEditor == null;
+            if (WorldEditor != null)
+            {
+                MenuBackground.ShadeSize = Vector2.Zero;
+                WorldEditor.Layout(w, h);
+                return;
+            }
 
             if (Games != null)
             {
@@ -271,6 +317,8 @@ namespace Simitone.Client.UI.Panels
 
         public string Caption;
         public bool Disabled;
+        /// <summary>Shown as chosen (a tool, a toggle): the primary look.</summary>
+        public bool Selected;
         public event Action<UIElement> OnButtonClick;
         public TextStyle CaptionStyle;
 
@@ -317,19 +365,59 @@ namespace Simitone.Client.UI.Panels
         {
             if (!Visible) return;
             var accent = Simitone.Client.UI.Model.UIStyle.Current.Accent;
-            var baseColor = Primary ? new Color(48, 122, 106) : new Color(18, 43, 78);
+            var primary = Primary || Selected;
+            var baseColor = primary ? new Color(48, 122, 106) : new Color(18, 43, 78);
             if (Disabled) baseColor *= 0.45f;
             var outer = Hovered && !Disabled ? Color.White * 0.38f : Color.White * 0.16f;
-            var face = Hovered && !Disabled ? Color.Lerp(baseColor, accent, Primary ? 0.32f : 0.18f) : baseColor;
+            var face = Hovered && !Disabled ? Color.Lerp(baseColor, accent, primary ? 0.32f : 0.18f) : baseColor;
             if (Pressed) face *= 0.74f;
 
             var top = Color.Lerp(face, Color.White, 0.10f) * 0.94f;
             var bottom = Color.Lerp(face, Color.Black, 0.18f) * 0.94f;
-            var border = Primary ? accent * (Hovered && !Disabled ? 0.95f : 0.60f) : outer;
+            var border = primary ? accent * (Hovered && !Disabled ? 0.95f : 0.60f) : outer;
             UIRounded.DrawPanel(this, batch, Vector2.Zero, new Vector2(_Width, HEIGHT), HEIGHT / 2 - 8, top, bottom, border, Hovered ? 0.14f : 0.09f, Disabled ? 0.15f : 0.35f);
 
             var state = Disabled ? UIElementState.Disabled : UIElementState.Normal;
             DrawLocalString(batch, Caption, Vector2.Zero, CaptionStyle, new Rectangle(0, 0, _Width, HEIGHT), TextAlignment.Center | TextAlignment.Middle, Rectangle.Empty, state);
+        }
+    }
+
+    /// <summary>"Create a World" on the start menu: a little generated island in a glass button.</summary>
+    public class UIWorldIconButton : UIElement
+    {
+        public event Action OnClick;
+        private static Texture2D Island;
+        private bool Hover, Down;
+        public const int SIZE = 108;
+
+        public UIWorldIconButton()
+        {
+            ListenForMouse(new Rectangle(0, 0, SIZE, SIZE), (type, state) =>
+            {
+                if (type == UIMouseEventType.MouseOver) Hover = true;
+                else if (type == UIMouseEventType.MouseOut) { Hover = false; Down = false; }
+                else if (type == UIMouseEventType.MouseDown) Down = true;
+                else if (type == UIMouseEventType.MouseUp) { if (Down && Hover) OnClick?.Invoke(); Down = false; }
+            });
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            if (Island == null || Island.IsDisposed)
+            {
+                var w = WorldMap.New(20261);
+                Island = new Texture2D(GameFacade.GraphicsDevice, WorldMap.SIZE, WorldMap.SIZE);
+                Island.SetData(w.TopDown());
+            }
+            var grow = Down ? -4 : (Hover ? 4 : 0);
+            var pos = new Vector2(-grow / 2f);
+            var size = new Vector2(SIZE + grow);
+            UIRounded.DrawPanel(this, batch, pos, size, 28, new Color(22, 60, 108) * 0.95f, new Color(10, 30, 62) * 0.97f,
+                Hover ? Simitone.Client.UI.Model.UIStyle.Current.Accent * 0.9f : Color.White * 0.25f, 0.06f, 0.45f);
+            var inset = 12f;
+            var k = (size.X - inset * 2) / WorldMap.SIZE;
+            DrawLocalTexture(batch, Island, null, pos + new Vector2(inset), new Vector2(k));
         }
     }
 }

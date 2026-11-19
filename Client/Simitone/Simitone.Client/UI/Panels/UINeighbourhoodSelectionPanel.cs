@@ -184,7 +184,16 @@ namespace Simitone.Client.UI.Panels
             var crater = (mode == 1 || mode == 4) && SaveManager.CurrentCity == "sunrisecrater";
             Dictionary<int, Vector2> craterPositions = null;
             Texture2D craterMap = null;
-            if (crater)
+            //a created world: its own 3D map and lots (same handling)
+            var world = (mode == 1 || mode == 4) ? WorldMap.Current() : null;
+            var worldMap = false;
+            if (world != null)
+            {
+                craterMap = world.Render(GameFacade.GraphicsDevice, out craterPositions);
+                crater = craterMap != null;
+                worldMap = crater;
+            }
+            else if (crater)
             {
                 var houses = new List<int>();
                 var lotList = Content.Get().Neighborhood.LotLocations.Get<STR>(mode);
@@ -257,7 +266,8 @@ namespace Simitone.Client.UI.Panels
                     || !int.TryParse(loc[1].TrimStart(), out var x) || !int.TryParse(loc[2].TrimStart(), out var y)) continue;
                 if (num == 99) continue;
                 if (crater && !craterPositions.ContainsKey(num)) continue; //no room left on the map
-                var button = new UINeighborhoodHouseButton(num, SelectHouse, crater ? 2.6f : config.Scale);
+                var button = new UINeighborhoodHouseButton(num, SelectHouse, worldMap ? WorldMap.HOUSE_SCALE : crater ? 2.6f : config.Scale);
+                if (worldMap && button.LooksEmpty()) button.HidePicture = true; //(the world's own lawn shows instead)
                 button.Position = crater ? craterPositions[num] : new Vector2(x, y);
                 HousePositions[num] = button.Position;
                 buttons.Add(button);
@@ -536,8 +546,33 @@ namespace Simitone.Client.UI.Panels
                 });
         }
 
+        /// <summary>Not drawn (still clickable): an empty lot on a created world.</summary>
+        public bool HidePicture;
+
+        /// <summary>An empty lot: its picture is nearly all grass.</summary>
+        public bool LooksEmpty()
+        {
+            if (HouseTex == null) return false;
+            try
+            {
+                var px = new Color[HouseTex.Width * HouseTex.Height];
+                HouseTex.GetData(px);
+                int opaque = 0, green = 0;
+                for (int i = 0; i < px.Length; i += 3)
+                {
+                    var c = px[i];
+                    if (c.A < 128) continue;
+                    opaque++;
+                    if (c.G > c.R && c.G > c.B) green++;
+                }
+                return opaque > 0 && green > opaque * 0.85f;
+            }
+            catch (Exception) { return false; }
+        }
+
         public override void Draw(UISpriteBatch batch)
         {
+            if (HidePicture) return;
             var yOff = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
             var yOff2 = yOff;
             yOff2.Y -= Offsets.AddYOff / (HouseScale);
@@ -551,7 +586,7 @@ namespace Simitone.Client.UI.Panels
         /// <summary>The closed house, as drawn on the map, into a plain sprite batch (previews).</summary>
         public void DrawPreview(SpriteBatch batch)
         {
-            if (HouseTex == null) return;
+            if (HouseTex == null || HidePicture) return;
             var yOff = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
             var pos = Position + new Vector2(-Offsets.Width, -Offsets.Height) / HouseScale + yOff;
             batch.Draw(HouseTex, pos, null, Color.White, 0, Vector2.Zero, 1f / HouseScale, SpriteEffects.None, 0);
