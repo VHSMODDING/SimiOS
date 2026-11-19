@@ -792,6 +792,20 @@ namespace Simitone.Client.Utils
                 case "gohome":
                     if (screen.SelectedAvatar != null) Simitone.Client.Utils.VisitTravel.GoHome(screen, screen.SelectedAvatar);
                     break;
+                case "bulldozewall":
+                    {
+                        var bz = new Simitone.Client.UI.Panels.UIBulldozer(vm, screen.LotControl);
+                        Log("bulldozewall: " + bz.TestKnockDownWall());
+                    }
+                    break;
+                case "wallat": //wallat x y dir: is there a wall?
+                    {
+                        var wa = arg.Split(' ');
+                        var wt = vm.Context.Architecture.GetWall(short.Parse(wa[0]), short.Parse(wa[1]), 1);
+                        var wf = wa[2] == "0" ? FSO.LotView.Model.WallSegments.TopRight : FSO.LotView.Model.WallSegments.TopLeft;
+                        Log("wallat " + arg + ": " + ((wt.Segments & wf) > 0));
+                    }
+                    break;
                 case "invitetest":
                     Log("invitetest: " + Simitone.Client.Utils.PhoneInvite.CallFirstKnown(screen));
                     break;
@@ -911,6 +925,11 @@ namespace Simitone.Client.Utils
                             + " gender=" + ageSim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.Gender) + " guid=" + ageSim.Object.OBJ.GUID.ToString("X8")
                             + " file=" + ageSim.Object.Resource.Name + " type=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(0)
                             + " names=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(11) + " g12=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(12));
+                    break;
+                case "clock": //clock <hour>: the lot's time
+                    vm.Context.Clock.Hours = int.Parse(arg);
+                    vm.Context.Clock.Minutes = 0;
+                    Log("clock " + vm.Context.Clock.Hours);
                     break;
                 case "traffic":
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer

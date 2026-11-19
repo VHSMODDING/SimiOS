@@ -23,46 +23,40 @@ namespace Simitone.Client.UI.Panels
 
         public static UITravelCompanionsDialog Current;
 
-        public UITravelCompanionsDialog(VMAvatar leaving, List<VMAvatar> candidates)
+        public UITravelCompanionsDialog(VMAvatar leaving, List<VMAvatar> candidates) : base(true)
         {
             Current = this;
             Candidates = candidates;
             Caption = Lang.T("Qui part avec ", "Who goes with ") + leaving.Name + Lang.T(" ?", "?");
-            const int BTN_W = 300, GAP = 24, PER_ROW = 3;
+            const int BTN_W = 280, GAP = 20, PER_ROW = 3, ROW_H = 110;
             var rows = (candidates.Count + PER_ROW - 1) / PER_ROW;
-            var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
-            var body = new UIContainer();
-            body.ScaleX = body.ScaleY = scale;
-            body.Position = new Vector2(0, 80 - 80 * scale);
-            Add(body);
-            SetHeight((int)((110 + rows * 120 + 140) * scale) + 20);
-            var width = (int)(Width / scale);
             var rowW = BTN_W * PER_ROW + GAP * (PER_ROW - 1);
-            var left = (width - rowW) / 2;
+            var left = (Width - rowW) / 2;
 
             for (int i = 0; i < candidates.Count; i++)
             {
                 var sim = candidates[i];
                 var btn = new UIBigButton(false) { Caption = sim.Name, Width = BTN_W };
-                btn.CaptionStyle.Size = 30;
-                btn.Position = new Vector2(left + (i % PER_ROW) * (BTN_W + GAP), 110 + (i / PER_ROW) * 120);
+                btn.CaptionStyle.Size = 26;
+                btn.Position = new Vector2(left + (i % PER_ROW) * (BTN_W + GAP), 110 + (i / PER_ROW) * ROW_H);
                 btn.OnButtonClick += (b) =>
                 {
                     if (!Chosen.Remove(sim)) Chosen.Add(sim);
                     btn.SetGreen(Chosen.Contains(sim));
                 };
-                body.Add(btn);
+                Add(btn);
             }
 
-            var y = 110 + rows * 120 + 20;
-            var cancel = new UIBigButton(false) { Caption = Lang.T("Annuler", "Cancel"), Width = 300 };
-            cancel.Position = new Vector2(width / 2 - 320, y);
+            var y = 110 + rows * ROW_H + 20;
+            var cancel = new UIBigButton(false) { Caption = Lang.T("Annuler", "Cancel"), Width = 280 };
+            cancel.Position = new Vector2(Width / 2 - 300, y);
             cancel.OnButtonClick += (b) => Finish(null);
-            body.Add(cancel);
-            var go = new UIBigButton(true) { Caption = Lang.T("Partir", "Go"), Width = 300 };
-            go.Position = new Vector2(width / 2 + 20, y);
+            Add(cancel);
+            var go = new UIBigButton(true) { Caption = Lang.T("Partir", "Go"), Width = 280 };
+            go.Position = new Vector2(Width / 2 + 20, y);
             go.OnButtonClick += (b) => Finish(Chosen.ToList());
-            body.Add(go);
+            Add(go);
+            SetHeight(y + 130);
         }
 
         /// <summary>Test mode: choose these Sims (or cancel with null) and close.</summary>

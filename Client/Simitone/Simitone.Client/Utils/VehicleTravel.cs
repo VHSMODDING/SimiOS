@@ -61,8 +61,8 @@ namespace Simitone.Client.Utils
                 }
                 return;
             }
-            //away from home, the phone only takes the household home or somewhere else
-            if (VisitTravel.IsPhone(obj) && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
+            //away from home after coming in the household's car, the phone takes them home or elsewhere
+            if (CameByCar && VisitTravel.IsPhone(obj) && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
             {
                 menu.Clear();
                 var neighbourhoods = Content.Get().Neighborhood.LotLocations;
@@ -76,7 +76,7 @@ namespace Simitone.Client.Utils
                 return;
             }
             //away from home (a public lot, or visiting): clicking the Sim offers the way home
-            if (obj == sim && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
+            if (CameByCar && obj == sim && !sim.IsChild && (screen.Downtown || VisitTravel.Visiting))
                 menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer en voiture", "Go home by car"), ClientAction = () => GoHome(screen, sim) });
         }
 
@@ -151,6 +151,8 @@ namespace Simitone.Client.Utils
         /// <summary>Each frame: is the driver at the car yet?</summary>
         public static void Update(TS1GameScreen screen)
         {
+            //back home some other way (a taxi...): the car trip is over
+            if (CameByCar && !screen.Downtown && !VisitTravel.Visiting && (DateTime.Now - LeftByCarAt).TotalSeconds > 15) CameByCar = false;
             var trip = Pending;
             if (trip == null) return;
             if (trip.Screen != screen || trip.Sim.Dead || screen.vm == null) { Pending = null; return; }
@@ -164,8 +166,14 @@ namespace Simitone.Client.Utils
             Leave(screen, trip.Travellers, trip.House);
         }
 
+        /// <summary>The household came here in its own car (only then "go home by car").</summary>
+        public static bool CameByCar;
+        private static DateTime LeftByCarAt;
+
         private static void Leave(TS1GameScreen screen, List<VMAvatar> travellers, short house)
         {
+            CameByCar = true;
+            LeftByCarAt = DateTime.Now;
             //someone else's house is a visit; public lots are trips downtown
             var neigh = Content.Get().Neighborhood;
             var family = neigh.GetFamilyForHouse(house);
@@ -185,6 +193,7 @@ namespace Simitone.Client.Utils
                 var travellers = new List<VMAvatar> { sim };
                 travellers.AddRange(chosen);
                 VisitTravel.VisitedHouse = 0;
+                CameByCar = false;
                 TestMode.Log("vehicle trip: home with " + string.Join(", ", travellers.Select(x => x.Name)));
                 VMTS1Travel.Depart(screen.vm, -1, travellers);
             };

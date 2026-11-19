@@ -48,6 +48,7 @@ namespace Simitone.Client.Utils
 
         private class Driving
         {
+            public ushort Room; //the outdoors (for the light)
             public VMMultitileGroup Group;
             public float Along;
             public float Lane;
@@ -324,6 +325,14 @@ namespace Simitone.Client.Utils
                 facing = (car.Dir > 0) ? Direction.EAST : Direction.WEST;
             }
             car.Group.SetVisualPosition(pos, facing, VM.Context);
+            //the outdoors' light (time of day), as the game's own cars: moved by hand, the car
+            //would otherwise keep no room and stay lit as at noon
+            if (car.Room == 0)
+            {
+                try { car.Room = VM.Context.GetRoomAt(LotTilePos.FromBigTile((short)pos.X, (short)pos.Y, 1)); } catch (Exception) { }
+            }
+            foreach (var part in car.Group.Objects)
+                if (part.WorldUI != null && part.WorldUI.Room != car.Room) part.WorldUI.Room = car.Room;
         }
 
         private void Remove(Driving car)

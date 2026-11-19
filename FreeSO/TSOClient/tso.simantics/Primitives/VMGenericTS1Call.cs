@@ -247,7 +247,9 @@ namespace FSO.SimAntics.Primitives
                 case VMGenericTS1CallMode.BuildVacationFamilyPutFamilyNumInTemp0: //26
                     //in our implementation, vacation lots build the family in the same way as normal lots.
                     var crossData2 = Content.Content.Get().Neighborhood.GameState;
-                    if (crossData2.LotTransitInfo == 1)
+                    //(Simitone: the companions chosen in the "who goes?" window come too, even
+                    //though the game was told "not the whole household")
+                    if (crossData2.LotTransitInfo == 1 || (crossData2.TravelSubset != null && crossData2.TravelSubset.Length > 1))
                     {
                         if (crossData2.TravelSubset != null && crossData2.TravelSubset.Length > 0)
                             crossData2.ActiveFamily.RuntimeSubset = crossData2.TravelSubset;
@@ -290,15 +292,15 @@ namespace FSO.SimAntics.Primitives
 
                 case VMGenericTS1CallMode.SetStackObjectsSuit:
                     context.Thread.TempRegisters[1] = VMTS1PurchasableOutfitHelper.SetSuit(
-                        (VMAvatar)context.StackObject, 
+                        context.StackObject as VMAvatar, 
                         context.Thread.TempRegisters[0],
                         context.Thread.TempRegisters[1]);
                     return VMPrimitiveExitCode.GOTO_TRUE;
                 case VMGenericTS1CallMode.GetStackObjectsSuit:
-                    context.Thread.TempRegisters[1] = VMTS1PurchasableOutfitHelper.GetSuitIndex((VMAvatar)context.StackObject, context.Thread.TempRegisters[0]);
+                    context.Thread.TempRegisters[1] = VMTS1PurchasableOutfitHelper.GetSuitIndex(context.StackObject as VMAvatar, context.Thread.TempRegisters[0]);
                     return VMPrimitiveExitCode.GOTO_TRUE;
                 case VMGenericTS1CallMode.CountStackObjectSuits:
-                    var validSuits = VMTS1PurchasableOutfitHelper.GetValidOutfits((VMAvatar)context.StackObject, context.Thread.TempRegisters[0]);
+                    var validSuits = VMTS1PurchasableOutfitHelper.GetValidOutfits(context.StackObject as VMAvatar, context.Thread.TempRegisters[0]);
                     context.Thread.TempRegisters[0] = (short)validSuits.Length;
                     return VMPrimitiveExitCode.GOTO_TRUE;
                 // 32. CreatePurchasedPetsNearOwner

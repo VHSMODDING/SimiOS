@@ -33,7 +33,7 @@ namespace FSO.SimAntics.Utils
                 }
                 else
                 {
-                    collectionType = OutfitTypes[outfitType];
+                    collectionType = (outfitType >= 0 && outfitType < OutfitTypes.Length) ? OutfitTypes[outfitType] : "b";
 
                     var bodyStrings = avatar.Object.Resource.Get<FSO.Files.Formats.IFF.Chunks.STR>(avatar.Object.OBJ.BodyStringID);
                     simtype = bodyStrings.GetString(1).Substring(4);
@@ -42,8 +42,9 @@ namespace FSO.SimAntics.Utils
                 }
             }
             
-            var col = Content.Content.Get().BCFGlobal.CollectionsByName[collectionType];
-            var bodies = col.ClothesByAvatarType[simtype];
+            if (!Content.Content.Get().BCFGlobal.CollectionsByName.TryGetValue(collectionType, out var col)
+                || !col.ClothesByAvatarType.TryGetValue(simtype, out var found)) return new Tuple<string, string>[0];
+            var bodies = found.ToList();
 
             var tex = (TS1AvatarTextureProvider)Content.Content.Get().AvatarTextures;
             var texnames = tex.GetAllNames();
@@ -71,22 +72,31 @@ namespace FSO.SimAntics.Utils
             return result.ToArray();
         }
 
+        /// <summary>The body string holding this outfit type (pets: negative types, their body).</summary>
+        private static short BodyStringIndex(short outfitType) =>
+            (outfitType < 0 || outfitType >= OutfitTypeToInd.Length) ? (short)1 : OutfitTypeToInd[outfitType];
+
         public static short GetSuitIndex(VMAvatar avatar, short outfitType)
         {
+            if (avatar == null) return -1;
             var validSuits = GetValidOutfits(avatar, outfitType);
             var bodyStrings = avatar.Object.Resource.Get<FSO.Files.Formats.IFF.Chunks.STR>(avatar.Object.OBJ.BodyStringID);
+            if (bodyStrings == null) return -1;
 
-            var bsInd = OutfitTypeToInd[outfitType];
-            var prevInd = Array.IndexOf(validSuits, bodyStrings.GetString(bsInd).Split(';')[0].ToLowerInvariant());
-            return (short)prevInd;
+            var current = bodyStrings.GetString(BodyStringIndex(outfitType)).Split(';')[0].ToLowerInvariant();
+            return (short)Array.FindIndex(validSuits, x => x.Item1.ToLowerInvariant() == current);
         }
 
         public static short SetSuit(VMAvatar avatar, short outfitType, short newIndex)
         {
+            //(a pet bin asks with a negative type for pets; a wrong index or object changes nothing)
+            if (avatar == null) return -1;
             var validSuits = GetValidOutfits(avatar, outfitType);
             var bodyStrings = avatar.Object.Resource.Get<FSO.Files.Formats.IFF.Chunks.STR>(avatar.Object.OBJ.BodyStringID);
+            if (bodyStrings == null || validSuits.Length == 0) return -1;
+            if (newIndex < 0 || newIndex >= validSuits.Length) return GetSuitIndex(avatar, outfitType);
 
-            var bsInd = OutfitTypeToInd[outfitType];
+            var bsInd = BodyStringIndex(outfitType);
             var oldSuit = bodyStrings.GetString(bsInd).Split(';')[0];
             var prevInd = Array.FindIndex(validSuits, x => x.Item1.ToLowerInvariant() == bodyStrings.GetString(bsInd).Split(';')[0].ToLowerInvariant());
 

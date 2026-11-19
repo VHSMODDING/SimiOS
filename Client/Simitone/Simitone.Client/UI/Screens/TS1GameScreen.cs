@@ -910,7 +910,8 @@ namespace Simitone.Client.UI.Screens
                 // Old Town/Vacation whole-family trips set LotTransitInfo = 1; a date uses > 1 and
                 // must stay caller-only. The lot's script only spawns the caller, so activate the
                 // household here and let VerifyFamily add the missing members (and pets).
-                var tripInProgress = (Content.Get().Neighborhood?.GameState?.LotTransitInfo ?? 0) == 1;
+                var crossState = Content.Get().Neighborhood?.GameState;
+                var tripInProgress = (crossState?.LotTransitInfo ?? 0) == 1 || (crossState?.TravelSubset?.Length ?? 0) > 1; //(companions chosen)
                 if (ActiveFamily != null && (!Downtown || tripInProgress))
                 {
                     //Simitone: on a trip, only the Sims the player chose to take along

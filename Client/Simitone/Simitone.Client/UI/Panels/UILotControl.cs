@@ -409,7 +409,10 @@ namespace Simitone.Client.UI.Panels
                     var subset = new List<uint> { leaving.Object.OBJ.GUID };
                     subset.AddRange(chosen.Select(x => x.Object.OBJ.GUID));
                     cross.TravelSubset = subset.ToArray();
-                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 0, ResponseText = "" });
+                    //"the whole household?": yes only if everyone goes (otherwise the game walks
+                    //everyone to the taxi); the companions chosen join on arrival (TravelSubset)
+                    var everyone = chosen.Count >= candidates.Count;
+                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = (byte)(everyone ? 0 : 1), ResponseText = "" });
                 }
                 LastDialogID = 0;
             };
