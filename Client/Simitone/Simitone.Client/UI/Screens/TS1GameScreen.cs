@@ -177,6 +177,29 @@ namespace Simitone.Client.UI.Screens
         }
 
         private static bool TestNewCityDone;
+        private int GhostCheck;
+
+        /// <summary>
+        /// A tombstone's ghost showing a Sim who is alive (the grave points at another neighbour
+        /// than the one who died, e.g. in a town started from the game's template): it goes away.
+        /// </summary>
+        private void RemoveLivingGhosts()
+        {
+            HashSet<uint> living = null;
+            foreach (var ghost in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().ToList())
+            {
+                if (ghost.IsPet || ghost.GetPersonData(VMPersonDataVariable.IsGhost) == 0) continue;
+                if (living == null)
+                {
+                    living = new HashSet<uint>();
+                    foreach (var fam in Content.Get().Neighborhood.MainResource.List<FAMI>() ?? new List<FAMI>())
+                        foreach (var guid in fam.FamilyGUIDs) living.Add(guid);
+                }
+                if (!living.Contains(ghost.Object.OBJ.GUID)) continue;
+                TestMode.Log("ghost of a living Sim removed: " + ghost.Name);
+                try { ghost.Delete(true, vm.Context); } catch (Exception) { }
+            }
+        }
         /// <summary>Skills (cooking..logic) and job performance: what a live visit can change.</summary>
         private static readonly int[] CarriedPersonData = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 63 };
         public VMAvatar SelectedAvatar
@@ -559,6 +582,7 @@ namespace Simitone.Client.UI.Screens
             UpdateNetStatus();
             NpcRegistry.Update(this);
             VehicleTravel.Update(this); //a Sim walking to their car
+            if (vm != null && vm.Ready && ++GhostCheck % 120 == 0) RemoveLivingGhosts();
             if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
                 vm.Context.Architecture.BuildBuyEnabled = false; //not our house
             //visiting: the player only controls their own Sims, never the household living here.

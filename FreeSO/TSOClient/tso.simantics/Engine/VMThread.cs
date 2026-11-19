@@ -371,6 +371,13 @@ namespace FSO.SimAntics.Engine
                 if (e is ThreadAbortException) throw e;
                 if (Stack.Count == 0) return;
                 var context = Stack[Stack.Count - 1];
+                //Simitone: the interaction's object was deleted while it ran (a trolley leaving with
+                //only some of the household, for example): TS1 drops that interaction quietly
+                if (!IsCheck && context.Callee != null && context.Callee.Dead && context.Caller != null && !context.Caller.Dead)
+                {
+                    context.Caller.Reset(context.VM.Context);
+                    return;
+                }
                 bool Delete = ((Entity is VMGameObject) && (DialogCooldown > 30 * 20 - 10));
                 if (DialogCooldown == 0)
                 {

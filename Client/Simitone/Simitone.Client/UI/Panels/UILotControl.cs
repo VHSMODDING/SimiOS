@@ -383,6 +383,31 @@ namespace Simitone.Client.UI.Panels
         /// a small window asks who goes along; alone, the Sim just leaves. Time is shared by every
         /// lot, so the warning about the house being saved as it is no longer applies.
         /// </summary>
+        /// <summary>Sims who were not chosen for a trip: their "get in the vehicle" actions are removed.</summary>
+        private List<VMAvatar> StayBehind = new List<VMAvatar>();
+        private DateTime StayBehindUntil;
+
+        private void KeepBehind()
+        {
+            if (StayBehind.Count == 0) return;
+            if (DateTime.Now > StayBehindUntil) { StayBehind.Clear(); return; }
+            foreach (var sim in StayBehind)
+            {
+                if (sim.Dead || sim.Thread == null) continue;
+                for (int i = sim.Thread.Queue.Count - 1; i >= 0; i--)
+                {
+                    var action = sim.Thread.Queue[i];
+                    var label = action.Callee?.Object?.OBJ?.ChunkLabel ?? "";
+                    var vehicle = label.StartsWith("Car", StringComparison.OrdinalIgnoreCase) || label.IndexOf("Portal", StringComparison.OrdinalIgnoreCase) >= 0
+                        || (action.Name ?? "").IndexOf("Follower", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!vehicle) continue;
+                    if (i == 0) sim.Reset(vm.Context); //already going: stop
+                    else sim.Thread.Queue.RemoveAt(i);
+                    TestMode.Log("travel: " + sim.Name + " stays behind (" + action.Name + ")");
+                }
+            }
+        }
+
         private bool AskTravelCompanions(FSO.SimAntics.Model.VMDialogInfo info)
         {
             var leaving = info.Caller as VMAvatar;
@@ -409,10 +434,11 @@ namespace Simitone.Client.UI.Panels
                     var subset = new List<uint> { leaving.Object.OBJ.GUID };
                     subset.AddRange(chosen.Select(x => x.Object.OBJ.GUID));
                     cross.TravelSubset = subset.ToArray();
-                    //"the whole household?": yes only if everyone goes (otherwise the game walks
-                    //everyone to the taxi); the companions chosen join on arrival (TravelSubset)
-                    var everyone = chosen.Count >= candidates.Count;
-                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = (byte)(everyone ? 0 : 1), ResponseText = "" });
+                    //"yes" sends the whole household (there is no "alone" answer: "no" cancels the
+                    //trip): the Sims not chosen get their "get in" action taken away (StayBehind)
+                    vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 0, ResponseText = "" });
+                    StayBehind = candidates.Where(x => !chosen.Contains(x)).ToList();
+                    StayBehindUntil = DateTime.Now.AddSeconds(90);
                 }
                 LastDialogID = 0;
             };
@@ -823,6 +849,7 @@ namespace Simitone.Client.UI.Panels
         private WorldZoom LastZoom;
         public override void Update(UpdateState state)
         {
+            KeepBehind(); //Sims not chosen for a trip stay home
             base.Update(state);
 
             if (!vm.Ready || vm.Context.Architecture == null) return;
