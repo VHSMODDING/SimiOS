@@ -268,9 +268,9 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 480) { MenuDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
             if (MenuFrames == 500) Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves();
             if (MenuFrames == 580) PendingShot = Path.Combine(OutDir, "saves.png");
-            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves(true); }
+            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UIGamesPage.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves(true); }
             if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
-            if (MenuFrames == 680) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
+            if (MenuFrames == 680) { Simitone.Client.UI.Panels.UIGamesPage.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
             if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
             if (MenuFrames == 870) screen.TS1NeighPanel?.SelectHouse(5);
             if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");
@@ -790,6 +790,17 @@ namespace Simitone.Client.Utils
                     var worldLotClock = vm.Context.Clock;
                     Log("worldclock saved=" + (Simitone.Client.Utils.WorldClock.Read()?.ToString() ?? "none")
                         + " lot=" + worldLotClock.DayOfMonth + "/" + worldLotClock.Month + "/" + worldLotClock.Year + " " + worldLotClock.Hours + ":" + worldLotClock.Minutes);
+                    break;
+                case "rezone": //rezone <lot> <1 community|0 residential>, then reload the neighbourhood and read it back
+                    {
+                        var rz = arg.Split(' ');
+                        var lot = short.Parse(rz[0]);
+                        var neigh = FSO.Content.Content.Get().Neighborhood;
+                        var ok = neigh.SetZoning(lot, rz[1] == "1");
+                        neigh.InitFolder(neigh.UserPath);
+                        neigh.ZoningDictionary.TryGetValue(lot, out var zone);
+                        Log("rezone " + lot + ": saved=" + ok + " after reload zone=" + zone + " (zones " + neigh.ZoningDictionary.Count + ")");
+                    }
                     break;
                 case "zoning":
                     {

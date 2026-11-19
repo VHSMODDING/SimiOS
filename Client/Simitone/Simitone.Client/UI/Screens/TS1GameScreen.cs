@@ -293,6 +293,9 @@ namespace Simitone.Client.UI.Screens
             Content.Get().Neighborhood.PreparePersonDataFromObject = PersonGeneratorHelper.PreparePersonDataFromObject;
             Content.Get().Neighborhood.AddMissingNeighbors();
             TS1NeighPanel = new UINeighborhoodSelectionPanel(neighborhoodMode);
+            //the saves screen shows the neighbourhood as it was last seen
+            var previewPanel = TS1NeighPanel;
+            if (!moveInMode) GameThread.NextUpdate((st) => previewPanel.SavePreview(SaveManager.CurrentPreviewPath));
             var switcher = new UINeighbourhoodSwitcher(TS1NeighPanel, neighborhoodMode, moveInMode);
             TS1NeighPanel.OnHouseSelect += (house) =>
             {

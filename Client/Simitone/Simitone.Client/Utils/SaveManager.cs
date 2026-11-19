@@ -51,6 +51,10 @@ namespace Simitone.Client.Utils
 
         public static bool IsCurrent(SaveInfo save) => Normalize(save.Path) == CurrentPath;
 
+        /// <summary>The neighbourhood as it was last seen (saved each time its view is shown).</summary>
+        public static string PreviewPath(SaveInfo save) => System.IO.Path.Combine(save.Path, "preview.png");
+        public static string CurrentPreviewPath => System.IO.Path.Combine(CurrentPath, "preview.png");
+
         /// <summary>The city of the save being played ("ud1".."ud4", "sunrisecrater").</summary>
         public static string CurrentCity => ReadInfo(CurrentPath, Normalize(CurrentPath) == OriginalPath).City;
 
@@ -208,10 +212,11 @@ namespace Simitone.Client.Utils
             GlobalSettings.Default.NeighbourhoodCity = city;
             GlobalSettings.Default.Save();
             WorldClock.Forget();
-            //Sunrise Crater is a town of its own: it starts from the game's blank neighbourhood
-            //(its houses empty, as the Simvilles 2-4), with the Sims' townies
-            Content.Get().Neighborhood.InitFolder(info.Path, city == "sunrisecrater" && Directory.Exists(System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", "TemplateUserData"))
-                ? "TemplateUserData" : UserDataName(NeighbourhoodOf(city)));
+            //Sunrise Crater and SteamCity are towns of their own: they start from the game's blank
+            //neighbourhood (houses for sale and empty lots, no families), with the Sims' townies
+            var newTown = (city == "sunrisecrater" || city == "steamcity") && !Content.TS1SteamInstall
+                && Directory.Exists(System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", "TemplateUserData"));
+            Content.Get().Neighborhood.InitFolder(info.Path, newTown ? "TemplateUserData" : UserDataName(NeighbourhoodOf(city)));
             WriteInfo(info);
             info.LastPlayed = DateTime.Now;
             return info;

@@ -206,6 +206,7 @@ namespace Simitone.Client.UI.Panels
             else if (customMap != null) bg = new UIImage(customMap);
             else bg = new UIImage(((ITextureRef)Provider.Get(config.Graphic)).Get(GameFacade.GraphicsDevice));
             Add(bg);
+            Background = bg;
             bg.ListenForMouse((evt, state) =>
             {
                 if (evt == UIMouseEventType.MouseDown) ResetZoom();
@@ -271,6 +272,37 @@ namespace Simitone.Client.UI.Panels
             CenterPositionX = CenterPositionX;
             CenterPositionY = CenterPositionY;
             //SimitoneNeighOBJExporter.SaveOBJ(Path.Combine(FSOEnvironment.UserDir, "NeighModel" + mode + "/"), locations);
+        }
+
+        private UIImage Background;
+
+        /// <summary>
+        /// The neighbourhood as it looks now (map and houses), 800x600, for the saves screen's
+        /// preview. Only the main neighbourhood (modes 1 and 4).
+        /// </summary>
+        public void SavePreview(string path)
+        {
+            if ((Mode != 1 && Mode != 4) || Background?.Texture == null) return;
+            var gd = GameFacade.GraphicsDevice;
+            try
+            {
+                using (var rt = new RenderTarget2D(gd, 800, 600, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents))
+                using (var batch = new SpriteBatch(gd))
+                {
+                    var old = gd.GetRenderTargets();
+                    var viewport = gd.Viewport;
+                    gd.SetRenderTarget(rt);
+                    gd.Clear(Color.Black);
+                    batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null);
+                    batch.Draw(Background.Texture, new Rectangle(0, 0, 800, 600), Color.White);
+                    foreach (var house in GetChildren().OfType<UINeighborhoodHouseButton>()) house.DrawPreview(batch);
+                    batch.End();
+                    gd.SetRenderTargets(old);
+                    gd.Viewport = viewport;
+                    using (var stream = File.Create(path)) rt.SaveAsPng(stream, 800, 600);
+                }
+            }
+            catch (Exception e) { Console.WriteLine("neighbourhood preview: " + e.Message); }
         }
 
         public void ResetZoom()
@@ -470,6 +502,15 @@ namespace Simitone.Client.UI.Panels
                 DrawLocalTexture(batch, HouseOpenTex, null, new Vector2(-Offsets.Width, -Offsets.Height)/ HouseScale + yOff2, new Vector2(1f / HouseScale, 1f / HouseScale));
             }
             DrawLocalTexture(batch, HouseTex, null, new Vector2(-Offsets.Width, -Offsets.Height) / HouseScale + yOff, new Vector2(1f / HouseScale, 1f / HouseScale), Color.White * (1 - AlphaTime));
+        }
+
+        /// <summary>The closed house, as drawn on the map, into a plain sprite batch (previews).</summary>
+        public void DrawPreview(SpriteBatch batch)
+        {
+            if (HouseTex == null) return;
+            var yOff = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
+            var pos = Position + new Vector2(-Offsets.Width, -Offsets.Height) / HouseScale + yOff;
+            batch.Draw(HouseTex, pos, null, Color.White, 0, Vector2.Zero, 1f / HouseScale, SpriteEffects.None, 0);
         }
 
         public override void Removed()

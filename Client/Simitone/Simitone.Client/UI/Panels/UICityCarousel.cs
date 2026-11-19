@@ -124,7 +124,7 @@ namespace Simitone.Client.UI.Panels
             }
             catch (Exception) { }
             if (steam != null)
-                Cities.Add(new City { ID = "steamcity", Name = "SteamCity", Description = Simitone.Client.Utils.Lang.T("Le quartier des Sims, version steampunk", "The Sims neighbourhood, steampunk style"), Picture = steam });
+                Cities.Add(new City { ID = "steamcity", Name = "SteamCity", Description = Simitone.Client.Utils.Lang.T("Une nouvelle ville steampunk, sans familles", "A new steampunk town, with no families"), Picture = steam });
 
             //then Sunrise Crater, FreeSO's city: locked for now (its map is not finished)
             Texture2D crater = null;

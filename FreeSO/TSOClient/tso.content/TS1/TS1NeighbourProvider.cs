@@ -152,6 +152,56 @@ namespace FSO.Content.TS1
             //todo: manage avatar iffs here
         }
 
+        /// <summary>
+        /// Simitone: rezones a lot (residential or community) in this save, in memory and in its
+        /// LotZoning.iff (every language set, since the game reads the English one first).
+        /// </summary>
+        public bool SetZoning(short lotId, bool community)
+        {
+            ZoningDictionary[lotId] = (short)(community ? 1 : 0);
+            try
+            {
+                var path = Path.Combine(UserPath, "LotZoning.iff");
+                var file = new IffFile(path);
+                var zones = file.Get<STR>(1);
+                if (zones == null) return false;
+                var value = lotId + (community ? ", community" : ", residential");
+                var found = false;
+                for (int i = 0; i < zones.Length; i++)
+                {
+                    var current = zones.GetString(i, STRLangCode.EnglishUS);
+                    if (string.IsNullOrWhiteSpace(current)) current = zones.GetString(i);
+                    var split = current.Split(',');
+                    if (split.Length < 2 || !short.TryParse(split[0], out var id) || id != lotId) continue;
+                    foreach (var set in zones.LanguageSets)
+                        if (set != null && i < set.Strings.Length) set.Strings[i].Value = value;
+                    found = true;
+                }
+                if (!found)
+                {
+                    //(language sets may have different lengths: add at the end of each)
+                    byte code = 1;
+                    foreach (var set in zones.LanguageSets)
+                    {
+                        if (set != null && (set.Strings.Length > 0 || code == 1))
+                        {
+                            var list = set.Strings.ToList();
+                            list.Add(new STRItem { LanguageCode = code, Value = value, Comment = "" });
+                            set.Strings = list.ToArray();
+                        }
+                        code++;
+                    }
+                }
+                using (var stream = new FileStream(path, FileMode.Create)) file.Write(stream);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("Could not save zoning: " + e.Message);
+                return false;
+            }
+        }
+
         public void AddMissingNeighbors()
         {
             var objs = (TS1ObjectProvider)ContentManager.WorldObjects;

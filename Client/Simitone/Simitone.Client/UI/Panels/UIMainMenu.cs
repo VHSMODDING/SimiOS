@@ -8,88 +8,118 @@ using Simitone.Client.UI.Controls;
 using Simitone.Client.UI.Screens;
 using Simitone.Client.Utils;
 using System;
+using System.IO;
 using System.Linq;
 
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Start menu: the Simitone logo, the city carousel on a card, and a column of buttons:
-    /// Continue (the save being played), Solo (saves), Multiplayer, Settings, Quit.
+    /// Start menu. Home: the logo, the game being played (its neighbourhood as last seen) and a
+    /// column of buttons: Continue, Solo, Multiplayer, Settings, Quit. Solo and Multiplayer open
+    /// the games page (load a save, or start a new one in a chosen city) in place of the home.
     /// </summary>
     public class UIMainMenu : UIContainer
     {
         public event Action OnPlay;
 
-        private UICityCarousel Carousel;
+        private UIContainer Home;
+        private UIGamesPage Games;
         private UIBigButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
-        private UILabel ContinueLabel, Footer;
+        private UILabel ContinueLabel, Footer, CurrentName;
         private UISimitoneLogo Logo;
         private UIMenuCard Card;
+        private UIImage CurrentPicture;
+        private Texture2D CurrentTexture;
+        private SaveManager.SaveInfo CurrentSave;
 
         private const int BUTTON_W = 380, BUTTON_STEP = 118, CARD_W = 760, CARD_H = 470, GAP = 70;
 
         public static UIMainMenu Current;
-        public void NextCity() => Carousel.Move(1);
+        public void NextCity() => Games?.NextCity();
         public void Play() => OnPlay?.Invoke();
-        public string SelectedCity => Carousel.Selected.ID;
+        public string SelectedCity => Games?.SelectedCity ?? GlobalSettings.Default.NeighbourhoodCity;
 
-        /// <summary>Opens the saves (solo or multiplayer tab); loading or creating one goes on to the neighbourhood.</summary>
+        /// <summary>Opens the games page (solo or multiplayer); loading or creating a game goes on to the neighbourhood.</summary>
         public void ShowSaves(bool multiplayer = false)
         {
-            var saves = new UISavesDialog(SelectedCity, multiplayer);
-            saves.OnLoaded += () => OnPlay?.Invoke();
-            UIScreen.GlobalShowDialog(saves, true);
+            CloseGames();
+            Games = new UIGamesPage(multiplayer, GlobalSettings.Default.NeighbourhoodCity);
+            Games.OnPlay += () => OnPlay?.Invoke();
+            Games.OnBack += () => { CloseGames(); Home.Visible = true; };
+            Add(Games);
+            Home.Visible = false;
+            Layout();
+        }
+
+        private void CloseGames()
+        {
+            if (Games == null) return;
+            Remove(Games);
+            Games = null;
         }
 
         public UIMainMenu()
         {
             Current = this;
-            var settings = GlobalSettings.Default;
-
-            Card = new UIMenuCard();
-            Add(Card);
             Logo = new UISimitoneLogo();
             Add(Logo);
+            Home = new UIContainer();
+            Add(Home);
 
-            Carousel = new UICityCarousel(settings.NeighbourhoodCity);
-            Carousel.OnChange += (city) =>
+            //the game being played, as its neighbourhood was last seen
+            CurrentSave = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
+            Card = new UIMenuCard();
+            Home.Add(Card);
+            CurrentPicture = new UIImage();
+            Home.Add(CurrentPicture);
+            CurrentName = Text(Home, "", 24, Color.White);
+            CurrentName.Alignment = TextAlignment.Center | TextAlignment.Top;
+            if (CurrentSave != null)
             {
-                settings.NeighbourhoodCity = city.ID;
-                settings.Save();
-            };
-            Add(Carousel);
+                var preview = SaveManager.PreviewPath(CurrentSave);
+                try
+                {
+                    if (File.Exists(preview))
+                        using (var stream = File.OpenRead(preview)) CurrentTexture = FSO.Files.ImageLoader.FromStream(GameFacade.GraphicsDevice, stream);
+                }
+                catch (Exception) { CurrentTexture = null; }
+                CurrentName.Caption = Short(CurrentSave.Name, 34) + " · " + SaveManager.CityName(CurrentSave.City);
+            }
+            if (CurrentTexture == null)
+            {
+                //no preview yet: the city's picture
+                var cities = new UICityCarousel(CurrentSave?.City ?? "ud1");
+                var city = CurrentSave?.City == "simville" ? "ud1" : CurrentSave?.City;
+                CurrentPicture.Texture = cities.Cities.FirstOrDefault(x => x.ID == city)?.Picture ?? cities.Cities.FirstOrDefault()?.Picture;
+            }
+            else CurrentPicture.Texture = CurrentTexture;
 
-            //continue the save being played
-            var current = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
             ContinueButton = new UIBigButton(true) { Caption = Lang.T("Continuer", "Continue"), Width = BUTTON_W };
             ContinueButton.OnButtonClick += (btn) =>
             {
-                if (current != null && current.Multiplayer == "host") CityNet.StartHost(current.Name);
+                if (CurrentSave != null && CurrentSave.Multiplayer == "host") CityNet.StartHost(CurrentSave.Name);
                 OnPlay?.Invoke();
             };
-            Add(ContinueButton);
-            ContinueLabel = Text(current == null ? "" : Short(current.Name, 30) + " · " + SaveManager.CityName(current.City), 18, new Color(220, 240, 235));
-            ContinueLabel.Alignment = TextAlignment.Center | TextAlignment.Top;
-            ContinueLabel.Size = new Vector2(BUTTON_W, 24);
-            ContinueButton.Visible = ContinueLabel.Visible = current != null;
+            Home.Add(ContinueButton);
+            ContinueButton.Visible = CurrentSave != null;
 
             PlayButton = new UIBigButton(false) { Caption = Lang.T("Solo", "Solo"), Width = BUTTON_W };
             PlayButton.OnButtonClick += (btn) => ShowSaves(false);
-            Add(PlayButton);
+            Home.Add(PlayButton);
 
             MultiButton = new UIBigButton(false) { Caption = Lang.T("Multijoueur", "Multiplayer"), Width = BUTTON_W };
             MultiButton.OnButtonClick += (btn) => ShowSaves(true);
-            Add(MultiButton);
+            Home.Add(MultiButton);
 
             SettingsButton = new UIBigButton(false) { Caption = Lang.T("Réglages", "Settings"), Width = BUTTON_W };
             SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true);
-            Add(SettingsButton);
+            Home.Add(SettingsButton);
 
             QuitButton = new UIBigButton(false) { Caption = Lang.T("Quitter", "Quit"), Width = BUTTON_W };
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
-            Add(QuitButton);
+            Home.Add(QuitButton);
 
-            Footer = Text(Lang.T("SimiOS · Les Sims 1 sur macOS", "SimiOS · The Sims 1 on macOS"), 16, new Color(255, 255, 255) * 0.6f);
+            Footer = Text(this, Lang.T("SimiOS · Les Sims 1 sur macOS", "SimiOS · The Sims 1 on macOS"), 16, new Color(255, 255, 255) * 0.6f);
             Footer.Alignment = TextAlignment.Center | TextAlignment.Top;
 
             Layout();
@@ -97,14 +127,14 @@ namespace Simitone.Client.UI.Panels
 
         private static string Short(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";
 
-        private UILabel Text(string caption, int size, Color color)
+        private UILabel Text(UIContainer into, string caption, int size, Color color)
         {
             var label = new UILabel();
             label.CaptionStyle = label.CaptionStyle.Clone();
             label.CaptionStyle.Size = size;
             label.CaptionStyle.Color = color;
             label.Caption = caption;
-            Add(label);
+            into.Add(label);
             return label;
         }
 
@@ -122,6 +152,17 @@ namespace Simitone.Client.UI.Panels
             ScaleX = ScaleY = scale;
             var w = (int)(screen.ScreenWidth / scale);
             var h = (int)(screen.ScreenHeight / scale);
+            Footer.Position = new Vector2(0, h - 40);
+            Footer.Size = new Vector2(w, 24);
+
+            if (Games != null)
+            {
+                //the games page: a small logo in the corner
+                Logo.LogoScale = 0.4f;
+                Logo.Position = new Vector2(w - 230, 60);
+                Games.Layout(w, h);
+                return;
+            }
 
             const int logoH = 170;
             var contentH = logoH + 40 + CARD_H;
@@ -133,28 +174,34 @@ namespace Simitone.Client.UI.Panels
             var x = (w - rowW) / 2;
             var y = top + logoH + 40;
 
-            //the city, on its card
+            //the game being played, on its card
             Card.Position = new Vector2(x, y);
             Card.Size = new Vector2(CARD_W, CARD_H);
-            Carousel.Position = new Vector2(x + (CARD_W - UICityCarousel.PICTURE_W) / 2, y + 40);
+            var pic = CurrentPicture.Texture;
+            if (pic != null)
+            {
+                var s = Math.Min((CARD_W - 60f) / pic.Width, (CARD_H - 90f) / pic.Height);
+                CurrentPicture.SetSize(pic.Width * s, pic.Height * s);
+                CurrentPicture.Position = new Vector2(x + (CARD_W - pic.Width * s) / 2, y + 22);
+            }
+            CurrentName.Position = new Vector2(x, y + CARD_H - 52);
+            CurrentName.Size = new Vector2(CARD_W, 30);
 
             //the buttons, in a column beside it
             var bx = x + CARD_W + GAP;
             var by = y + (ContinueButton.Visible ? 0 : BUTTON_STEP / 2);
-            if (ContinueButton.Visible)
+            foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
             {
-                ContinueButton.Position = new Vector2(bx, by);
-                ContinueLabel.Position = new Vector2(bx, by + 98);
-                by += BUTTON_STEP + 14;
-            }
-            foreach (var button in new[] { PlayButton, MultiButton, SettingsButton, QuitButton })
-            {
+                if (!button.Visible) continue;
                 button.Position = new Vector2(bx, by);
                 by += BUTTON_STEP;
             }
+        }
 
-            Footer.Position = new Vector2(0, h - 40);
-            Footer.Size = new Vector2(w, 24);
+        public override void Removed()
+        {
+            base.Removed();
+            CurrentTexture?.Dispose();
         }
     }
 

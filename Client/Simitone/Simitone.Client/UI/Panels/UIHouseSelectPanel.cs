@@ -324,17 +324,21 @@ namespace Simitone.Client.UI.Panels
             More.OnButtonClick += (btn) => { ShowMore(true); };
             if (moveIn == null) Add(More);
 
+            //an empty lot of the main neighbourhood can change zone (residential <-> community)
+            short currentZone;
+            if (!neigh.ZoningDictionary.TryGetValue((short)houseID, out currentZone)) currentZone = (short)((houseID >= 81 && houseID <= 89) ? 2 : 0);
+            var canRezone = family == null && houseID < 80 && moveIn == null;
             var optionFunctions = new ButtonClickDelegate[]
             {
                 (family==null)?null:(ButtonClickDelegate)((btn) => Evict(family)),
-                null,
+                canRezone ? (ButtonClickDelegate)((btn) => Rezone(currentZone != 1)) : null,
                 null,
                 (btn) => ShowMore(false)
             };
             var optionNames = new string[]
             {
                 (family==null) ? Utils.Lang.T("Raser", "Bulldoze") : Utils.Lang.T("Expulser", "Evict"),
-                Utils.Lang.T("Changer de zone", "Rezone"),
+                currentZone == 1 ? Utils.Lang.T("Rendre résidentiel", "Make residential") : Utils.Lang.T("Rendre communautaire", "Make community"),
                 Utils.Lang.T("Exporter", "Export"),
                 Utils.Lang.T("Retour", "Back")
             };
@@ -356,6 +360,16 @@ namespace Simitone.Client.UI.Panels
             X = screen.ScreenWidth / -2;
             GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "X", 0f } }, TweenQuad.EaseOut);
             MoreTween = MoreTween;
+        }
+
+        /// <summary>Changes the lot's zone, then shows the panel again with its new zone.</summary>
+        public void Rezone(bool community)
+        {
+            var house = HouseID;
+            if (!Content.Get().Neighborhood.SetZoning((short)house, community)) return;
+            var neighPanel = (UIScreen.Current as TS1GameScreen)?.TS1NeighPanel;
+            Close();
+            if (neighPanel != null) GameThread.SetTimeout(() => neighPanel.SelectHouse(house), 600);
         }
 
         public void Evict(FAMI family)
