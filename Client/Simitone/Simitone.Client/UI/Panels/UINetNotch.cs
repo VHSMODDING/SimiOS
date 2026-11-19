@@ -63,7 +63,7 @@ namespace Simitone.Client.UI.Panels
         {
             if (!Visible) return;
             //rounded on the left; its right side runs off the screen edge
-            UIRounded.Draw(this, batch, Vector2.Zero, Size + new Vector2(30, 0), 16, new Color(8, 22, 32) * 0.9f);
+            UIRounded.Draw(this, batch, Vector2.Zero, Size + new Vector2(30, 0), 16, new Color(10, 26, 54) * 0.9f);
             UIRounded.Draw(this, batch, new Vector2(0, 12), new Vector2(5, Size.Y - 24), 2, UIStyle.Current.Accent);
             base.Draw(batch);
         }

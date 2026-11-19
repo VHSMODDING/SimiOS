@@ -120,7 +120,7 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible || House == 0) return;
-            var color = Player ? new Color(40, 150, 90) * 0.95f : new Color(10, 20, 25) * 0.9f;
+            var color = Player ? new Color(40, 150, 90) * 0.95f : new Color(10, 26, 54) * 0.9f;
             UIRounded.Draw(this, batch, Vector2.Zero, Size, 14, color);
             base.Draw(batch);
         }

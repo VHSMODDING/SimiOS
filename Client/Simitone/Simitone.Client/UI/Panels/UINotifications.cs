@@ -132,7 +132,7 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(UINotifications.WIDTH, Height), new Color(10, 20, 25) * (0.88f * Opacity));
+            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(UINotifications.WIDTH, Height), new Color(10, 26, 54) * (0.88f * Opacity));
             DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(4, Height), Simitone.Client.UI.Model.UIStyle.Current.Accent * Opacity);
             base.Draw(batch);
         }

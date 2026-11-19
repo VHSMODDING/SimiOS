@@ -163,6 +163,7 @@ namespace Simitone.Client.UI.Panels
 
             Switcher = new UICategorySwitcher();
             Switcher.Horizontal = Game.Desktop;
+            Switcher.RowScale = 0.72f; //starts in live mode
             Switcher.Position = new Vector2(164 - (Game.Desktop ? 16 : 0), 0);
             Switcher.InitCategories(LiveCategories);
             Switcher.OnCategorySelect += Switcher_OnCategorySelect;
@@ -218,6 +219,8 @@ namespace Simitone.Client.UI.Panels
             Mode = mode;
 
             Game.LotControl.World.State.BuildMode = 0;
+            //live mode's categories (needs, job...) are smaller icons than the catalog's
+            Switcher.RowScale = (mode == UIMainPanelMode.LIVE || mode == UIMainPanelMode.OPTIONS) ? 0.72f : 1f;
             switch (mode)
             {
                 case UIMainPanelMode.LIVE:
@@ -425,15 +428,8 @@ namespace Simitone.Client.UI.Panels
 
             if (CurWidth > 211)
             {
-                if (ShowingSelect)
-                {
-                    DrawLocalTexture(batch, WhitePx, null, new Vector2(0, 0), new Vector2(211+52, 128), UIStyle.Current.Bg);
-                }
-                else
-                {
-                    DrawLocalTexture(batch, WhitePx, null, new Vector2(0, 0), new Vector2(211, 128), UIStyle.Current.Bg);
-                    DrawLocalTexture(batch, Div, DivRect, new Vector2(211, 0), Vector2.One, UIStyle.Current.Bg);
-                }
+                //SimiOS: one continuous bar (no curved cut-out between the category and the rest)
+                DrawLocalTexture(batch, WhitePx, null, new Vector2(0, 0), new Vector2(Math.Min(CurWidth, 211 + 52), 128), UIStyle.Current.Bg);
             }
             base.Draw(batch);
 

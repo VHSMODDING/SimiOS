@@ -21,11 +21,12 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
     /// </summary>
     public class UIAgeDisplay : UIContainer
     {
-        public const int ICON = 28, BAR_W = 80, WIDTH = ICON * 3 + BAR_W * 2;
+        public const int WIDTH = 220, PILLS = 10;
+        private const float PILL_SCALE = 1.7f;
         private static readonly string[] STAGES_EN = { "Child", "Adult", "Elder" };
         private static readonly string[] STAGES = { "Enfant", "Adulte", "Âgé" };
         private TS1GameScreen Game;
-        private Texture2D Child, Adult, Elder, Px;
+        private Texture2D Child, Adult, Elder, Px, Pill;
         private UILabel Title, Days;
         private int Stage = -1;
         private float Progress;
@@ -41,12 +42,15 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             Adult = ui.Get("cas_adult.png").Get(gd);
             Elder = ui.Get("age_elder.png").Get(gd);
             Px = TextureGenerator.GetPxWhite(gd);
+            Pill = ui.Get("skill.png").Get(gd); //the skills' bar segments
 
             Title = new UILabel();
             Title.CaptionStyle = Title.CaptionStyle.Clone();
-            Title.CaptionStyle.Size = 15;
+            Title.CaptionStyle.Size = 21;
             Title.CaptionStyle.Color = UIStyle.Current.Text;
-            Title.Position = new Vector2(0, 8);
+            Title.Alignment = TextAlignment.Center | TextAlignment.Top;
+            Title.Size = new Vector2(WIDTH, 28);
+            Title.Position = new Vector2(0, 14);
             Add(Title);
 
             Days = new UILabel();
@@ -55,7 +59,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             Days.CaptionStyle.Color = UIStyle.Current.SecondaryText;
             Days.Alignment = TextAlignment.Center | TextAlignment.Top;
             Days.Size = new Vector2(WIDTH, 14);
-            Days.Position = new Vector2(0, 76);
+            Days.Position = new Vector2(0, 82);
             Add(Days);
         }
 
@@ -88,28 +92,17 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
         public override void Draw(UISpriteBatch batch)
         {
             base.Draw(batch);
-            if (Stage < 0) return;
-            var icons = new[] { Child, Adult, Elder };
-            var pos = new Vector2(0, 38);
-            for (int s = 0; s < 3; s++)
+            if (Stage < 0 || !GlobalSettings.Default.AgingEnabled) return;
+            //the stage's days, as the skills show their points: ten segments, centred
+            var step = 8 * PILL_SCALE;
+            var x = (WIDTH - step * PILLS) / 2;
+            var filled = (int)Math.Round(Progress * PILLS);
+            for (int i = 0; i < PILLS; i++)
             {
-                var tint = Color.White * (s == Stage ? Opacity : 0.35f * Opacity);
-                DrawLocalTexture(batch, icons[s], null, pos, new Vector2(ICON / (float)icons[s].Width), tint);
-                pos.X += ICON;
-                if (s == 2) break;
-                var barPos = pos + new Vector2(5, ICON / 2f - 4);
-                var fill = s < Stage ? 1f : (s == Stage ? Progress : 0f);
-                DrawLocalTexture(batch, Px, null, barPos, new Vector2(BAR_W - 10, 8), new Color(0, 0, 0) * (0.5f * Opacity));
-                var color = (s == Stage && Progress > 0.85f) ? new Color(235, 180, 90) : Simitone.Client.UI.Model.UIStyle.Current.Accent;
-                DrawLocalTexture(batch, Px, null, barPos, new Vector2((BAR_W - 10) * fill, 8), color * Opacity);
-                pos.X += BAR_W;
-            }
-            if (Stage == 2)
-            {
-                //an elder's remaining time
-                var barPos = new Vector2(0, 70);
-                DrawLocalTexture(batch, Px, null, barPos, new Vector2(WIDTH, 3), new Color(0, 0, 0) * (0.5f * Opacity));
-                DrawLocalTexture(batch, Px, null, barPos, new Vector2(WIDTH * Progress, 3), new Color(235, 180, 90) * Opacity);
+                Color color;
+                if (i < filled) color = Progress > 0.85f ? UIStyle.Current.SkillNeeded : UIStyle.Current.SkillActive;
+                else color = UIStyle.Current.SkillInactive;
+                DrawLocalTexture(batch, Pill, null, new Vector2(x + i * step, 54), new Vector2(PILL_SCALE), color * Opacity);
             }
         }
     }

@@ -216,7 +216,7 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            UIRounded.Draw(this, batch, Vector2.Zero, Size, 26, new Color(0, 20, 30) * 0.45f);
+            UIRounded.Draw(this, batch, Vector2.Zero, Size, 26, new Color(10, 28, 60) * 0.5f);
         }
     }
 }

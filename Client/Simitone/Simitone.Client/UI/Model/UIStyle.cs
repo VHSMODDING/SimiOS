@@ -16,8 +16,8 @@ namespace Simitone.Client.UI.Model
 
         //class definition
 
-        public Color Bg = Color.Black * 0.75f;
-        public Color TitleBg = Color.Black * 0.85f;
+        public Color Bg = new Color(10, 28, 60) * 0.82f; //SimiOS: translucent navy blue (bars, panels)
+        public Color TitleBg = new Color(8, 22, 48) * 0.9f;
 
         public Color BtnNormal = Color.White;
         public Color BtnActive = new Color(0, 225, 235, 255); //SimiOS: blue-green rather than green
@@ -28,7 +28,7 @@ namespace Simitone.Client.UI.Model
         public Color Text = Color.White;
         public Color SecondaryText = new Color(0, 225, 235, 255);
 
-        public Color DialogBg = Color.Black * 0.8f;
+        public Color DialogBg = new Color(8, 22, 48) * 0.88f;
         public Color DialogText = Color.White;
         public Color DialogTitle = Color.Black;
 

@@ -84,6 +84,8 @@ namespace Simitone.Client.UI.Panels
                 Add(SelectedHead);
                 FamilyHeads = new UIFamilyHeads(screen);
                 Add(FamilyHeads);
+                Bulldozer = new UIBulldozerButton(screen);
+                Add(Bulldozer);
                 PlaceHeads();
             }
             else
@@ -115,6 +117,7 @@ namespace Simitone.Client.UI.Panels
 
         public UISelectedHead SelectedHead;
         public UIFamilyHeads FamilyHeads;
+        public UIBulldozerButton Bulldozer;
 
         /// <summary>Desktop: heads above the main button (at 55,42 in the control panel).</summary>
         private void PlaceHeads()
@@ -123,6 +126,8 @@ namespace Simitone.Client.UI.Panels
             SelectedHead.Position = DesktopUCP.Position + new Vector2(55, 42);
             FamilyHeads.Position = DesktopUCP.Position + new Vector2(55, -70);
             FamilyHeads.MaxHeight = Math.Max(200, DesktopUCP.Y - 120);
+            //between build mode (179,80) and options (242,165)
+            if (Bulldozer != null) Bulldozer.Position = DesktopUCP.Position + new Vector2(252, 146);
         }
 
         private void ModeChanged(UIMainPanelMode obj)

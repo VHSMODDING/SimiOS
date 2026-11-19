@@ -49,7 +49,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
 
         private void PlaceAge()
         {
-            Age.Position = new Vector2(Math.Max(17 + 4 * 180 + 20, Size.X - UIAgeDisplay.WIDTH - 40), 6);
+            Age.Position = new Vector2(Math.Max(17 + 4 * 180 + 20, Size.X - UIAgeDisplay.WIDTH - 120), 6); //(clear of the bar's close arrow)
         }
 
         public override void GameResized()

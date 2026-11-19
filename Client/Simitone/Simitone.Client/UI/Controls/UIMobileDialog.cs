@@ -121,7 +121,7 @@ namespace Simitone.Client.UI.Controls
                 //the screen behind dims, then the window
                 var px = FSO.Common.Utils.TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
                 DrawLocalTexture(batch, px, null, -Position, new Vector2(ScrWidth, ScrHeight), Color.Black * (0.45f * _i));
-                UIRounded.Draw(this, batch, Vector2.Zero, new Vector2(Width, Height), 28, new Color(8, 22, 32) * _i);
+                UIRounded.Draw(this, batch, Vector2.Zero, new Vector2(Width, Height), 28, new Color(10, 26, 54) * _i);
                 UIRounded.Draw(this, batch, new Vector2(28, 86), new Vector2(Width - 56, 2), 1, UIStyle.Current.Accent * (0.5f * _i));
             }
             base.Draw(batch);

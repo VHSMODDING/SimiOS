@@ -31,7 +31,11 @@ namespace Simitone.Client.UI.Controls
         public bool Horizontal;
         /// <summary>How far left of the panel the tab reaches (under the control panel).</summary>
         public float LeftReach = 60;
-        private const int ROW_STEP = 78, ROW_Y = -78, ROW_RADIUS = 18; //(the row sits on the bar)
+        private const int ROW_RADIUS = 18;
+        /// <summary>Size of the row's icons (live mode's are smaller than the catalog's).</summary>
+        public float RowScale = 1f;
+        private float ROW_STEP => 78 * RowScale;
+        private int ROW_Y => -(int)(65 * RowScale + 13); //(the row sits on the bar)
 
         private float _ce;
         public float CategoryExpand
@@ -106,6 +110,7 @@ namespace Simitone.Client.UI.Controls
                     {
                         btn.X = 10 + CatSwitchButtons.Count * ROW_STEP;
                         btn.Y = ROW_Y;
+                        btn.ScaleX = btn.ScaleY = RowScale;
                         btn.Visible = true;
                         btn.Selected = catG.ID == cat;
                     }
