@@ -310,6 +310,14 @@ namespace FSO.Content.TS1
             return ItemsByCategory[category];
         }
 
+        /// <summary>SimiOS: an object sold in buy mode that the game itself does not sell (vehicles).</summary>
+        public void AddCatalogItem(ObjectCatalogItem item)
+        {
+            if (ItemsByGUID == null || ItemsByGUID.ContainsKey(item.GUID)) return;
+            ItemsByGUID[item.GUID] = item;
+            ItemsByCategory[item.Category].Add(item);
+        }
+
         public ObjectCatalogItem? GetItemByGUID(uint guid)
         {
             ObjectCatalogItem item;

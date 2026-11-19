@@ -50,6 +50,8 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
         };
 
         public static List<List<UICatalogSubcat>> Categories;
+        /// <summary>SimiOS's vehicles subcategory (not a catalog bit: the vehicles list).</summary>
+        public const int VEHICLES = 20;
         public static string[][] CatIcons = new string[][]
         {
             new string[]
@@ -312,6 +314,13 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
                         StrTable = 210,
                         MaskBit = 6,
                         StrInd = 4, //magic
+                    });
+
+                    //SimiOS: the game's vehicles
+                    cat.Add(new UICatalogSubcat()
+                    {
+                        MaskBit = VEHICLES,
+                        Label = Simitone.Client.Utils.Lang.T("Véhicules", "Vehicles"),
                     });
                 }
 
@@ -926,7 +935,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             for (int i=0; i<cats.Count; i++)
             {
                 var cat = cats[i];
-                var str = GameFacade.Strings.GetString(cat.StrTable.ToString(), cat.StrInd.ToString());
+                var str = cat.Label ?? GameFacade.Strings.GetString(cat.StrTable.ToString(), cat.StrInd.ToString());
 
                 var label = new UILabel();
                 label.Caption = str;
@@ -953,6 +962,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
                 {
                     if (cat.MaskBit == 7) name = "other";
                     else if (cat.MaskBit == 8) name = "all";
+                    else if (cat.MaskBit == VEHICLES) name = "dt_street";
                     else name = CatIcons[category][cat.MaskBit];
                 }
 
@@ -1219,6 +1229,10 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             {
                 return !FullCategory.Any(x => (GetSubsort(x.Item)) > 0);
             }
+            else if (index == VEHICLES)
+            {
+                return !FullCategory.Any(x => Simitone.Client.Utils.Vehicles.Get(x.Item.GUID) != null);
+            }
             else
             {
                 var mask = 1 << index;
@@ -1331,6 +1345,10 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             {
                 FilterCategory = FullCategory.Where(x => (GetSubsort(x.Item)) > 0);
             }
+            else if (index == VEHICLES)
+            {
+                FilterCategory = FullCategory.Where(x => Simitone.Client.Utils.Vehicles.Get(x.Item.GUID) != null);
+            }
             else
             {
                 var mask = 1 << index;
@@ -1338,7 +1356,8 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
                 {
                     mask |= 16;
                 }
-                FilterCategory = FullCategory.Where(x => (GetSubsort(x.Item) & mask) > 0);
+                //(the vehicles have their own subcategory)
+                FilterCategory = FullCategory.Where(x => (GetSubsort(x.Item) & mask) > 0 && Simitone.Client.Utils.Vehicles.Get(x.Item.GUID) == null);
             }
             CatContainer.Reset();
         }
@@ -1383,5 +1402,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
         public int StrInd;
         public int MaskBit;
         public string IconName;
+        /// <summary>A label of our own (instead of the game's StrTable/StrInd).</summary>
+        public string Label;
     }
 }

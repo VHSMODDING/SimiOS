@@ -294,8 +294,16 @@ namespace FSO.SimAntics
             if (TreeTable != null) TreeTableStrings = obj.Resource.Get<TTAs>(id);
         }
 
+        /// <summary>
+        /// SimiOS: vehicles the player bought stay parked: their own script (a car driving off the
+        /// lot) does not run. The game's cars (carpool, taxis...) cost nothing; bought ones do.
+        /// </summary>
+        public static HashSet<uint> ParkedVehicleGUIDs = new HashSet<uint>();
+        public bool IsParkedVehicle => Object != null && ParkedVehicleGUIDs.Contains(MasterDefinition?.GUID ?? Object.OBJ.GUID) && (MultitileGroup?.InitialPrice ?? 0) > 0;
+
         public virtual void Tick()
         {
+            if (Thread != null && IsParkedVehicle) return; //parked: nothing to run
             if (Thread != null)
             {
                 Thread.ScheduleIdleEnd = 0;

@@ -228,6 +228,7 @@ namespace Simitone.Client.UI.Screens
             {
                 //the game starts with the original neighbourhood: switch to the save being played
                 SaveManager.EnsureCurrentLoaded();
+                Vehicles.Register(); //the vehicles sold in buy mode
                 var testCity = Environment.GetEnvironmentVariable("SIMITONE_TEST_NEWCITY");
                 if (testCity != null && !TestNewCityDone) { TestNewCityDone = true; SaveManager.Create(testCity); }
                 if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.ShowMenu))
@@ -557,6 +558,7 @@ namespace Simitone.Client.UI.Screens
             }
             UpdateNetStatus();
             NpcRegistry.Update(this);
+            VehicleTravel.Update(this); //a Sim walking to their car
             if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
                 vm.Context.Architecture.BuildBuyEnabled = false; //not our house
             //visiting: the player only controls their own Sims, never the household living here.

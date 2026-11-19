@@ -588,7 +588,7 @@ namespace Simitone.Client.UI.Panels
                         else
                         {
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
-                            VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
+                            VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if (TestMode.Enabled) TestMode.Log("pie for " + obj + " by " + ActiveEntity + ": " + menu.Count + " entries");
                             if (menu.Count != 0)
                             {
@@ -670,7 +670,7 @@ namespace Simitone.Client.UI.Panels
                             if (obj != null)
                             {
                                 var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
-                                VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
+                                VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                                 InteractionsAvailable = (menu.Count > 0);
                             }
                         }

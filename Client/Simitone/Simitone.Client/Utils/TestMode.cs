@@ -44,6 +44,7 @@ namespace Simitone.Client.Utils
         [System.Runtime.InteropServices.DllImport("libSDL2-2.0.0.dylib", CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
         private static extern void SDL_SetWindowSize(IntPtr window, int w, int h);
         private static string PendingShot;
+        private static FSO.SimAntics.VMEntity PlacedTest;
         private static int LastHour = -1;
 
         static TestMode()
@@ -722,6 +723,30 @@ namespace Simitone.Client.Utils
                         + " myUID=" + vm.MyUID + " pie=" + (screen.LotControl.PieMenu == null ? "none" : screen.LotControl.PieMenu.m_Obj + " for " + screen.LotControl.PieMenu.m_Caller)
                         + " holding=" + screen.LotControl.ObjectHolder.Holding?.Group?.BaseObject);
                     break;
+                case "carlist": //the game's vehicle objects
+                    {
+                        var objs = (FSO.Content.TS1.TS1ObjectProvider)FSO.Content.Content.Get().WorldObjects;
+                        foreach (var entry in objs.Entries.Values.Where(x => x.Name != null && System.Text.RegularExpressions.Regex.IsMatch(x.Name, "car|limo|taxi|bus|wagon|trolley|truck|jeep|suv|squad|bentley|van", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).OrderBy(x => x.Name))
+                        {
+                            var o = objs.Get(entry.ID);
+                            if (o == null) continue;
+                            var d = o.OBJ;
+                            Log("car " + entry.Name + " file=" + System.IO.Path.GetFileName(o.Resource?.Name ?? entry.FileName ?? "") + " guid=" + entry.ID.ToString("X8") + " label=" + d.ChunkLabel + " price=" + d.Price + " master=" + d.MasterID + " sub=" + d.SubIndex + " type=" + d.ObjectType + " func=" + d.FunctionFlags);
+                        }
+                    }
+                    break;
+                case "place": //place <guid hex> <x> <y>: an object on that tile, then its state
+                    {
+                        var pl = arg.Split(' ');
+                        var plGuid = Convert.ToUInt32(pl[0], 16);
+                        var plGroup = vm.Context.CreateObjectInstance(plGuid, FSO.LotView.Model.LotTilePos.FromBigTile(short.Parse(pl[1]), short.Parse(pl[2]), 1), FSO.LotView.Model.Direction.NORTH);
+                        Log("place " + pl[0] + " -> " + (plGroup == null ? "refused" : plGroup.BaseObject + " objects=" + plGroup.Objects.Count + " at " + plGroup.BaseObject.Position));
+                        if (plGroup != null) PlacedTest = plGroup.BaseObject;
+                    }
+                    break;
+                case "placed": //what became of the last placed object
+                    Log("placed: " + (PlacedTest == null ? "none" : (PlacedTest.Dead ? "deleted" : PlacedTest + " at " + PlacedTest.Position + " thread=" + string.Join(">", PlacedTest.Thread?.Stack?.Select(f => f.Routine?.Rti?.Name ?? "?") ?? new string[0]))));
+                    break;
                 case "spawnguid":
                     {
                         //create the Sim (or object) with this GUID at the mailbox; logs whether it was allowed
@@ -951,6 +976,41 @@ namespace Simitone.Client.Utils
                     break;
                 case "category":
                     screen.Frontend.MainPanel.Switcher_OnCategorySelect(int.Parse(arg));
+                    break;
+                case "buysub": //buysub <index>: a subcategory of the open buy category
+                    {
+                        var bb = screen.Frontend.MainPanel.SubPanel as UIBuyBrowsePanel;
+                        if (bb == null) { Log("buysub: no catalog open"); break; }
+                        var subs = UIBuyBrowsePanel.Categories[bb.Category];
+                        var sc = subs[int.Parse(arg)];
+                        bb.InitSubcategory(sc);
+                        Log("buysub " + (sc.Label ?? sc.MaskBit.ToString()) + ": " + bb.FilterCategory.Count() + " items: " + string.Join(", ", bb.FilterCategory.Take(30).Select(x => x.DisplayName + " §" + x.Item.Price)));
+                    }
+                    break;
+                case "buy": //buy <guid hex> <tile x> <tile y>: buys and places an object as the game does
+                    {
+                        var bu = arg.Split(' ');
+                        var buGuid = Convert.ToUInt32(bu[0], 16);
+                        vm.SendCommand(new FSO.SimAntics.NetPlay.Model.Commands.VMNetBuyObjectCmd { GUID = buGuid, x = (short)(short.Parse(bu[1]) * 16 + 8), y = (short)(short.Parse(bu[2]) * 16 + 8), level = 1, dir = FSO.LotView.Model.Direction.NORTH });
+                        Log("buy " + bu[0] + " sent");
+                    }
+                    break;
+                case "cartrip": //cartrip <house>: the selected Sim drives the household there
+                    Log("cartrip " + arg + ": " + Simitone.Client.Utils.VehicleTravel.TripNow(screen, short.Parse(arg)));
+                    break;
+                case "carpie": //the pie menu of the first parked vehicle, for the selected Sim
+                    {
+                        var car = vm.Entities.FirstOrDefault(x => x.IsParkedVehicle && x == x.MultitileGroup.BaseObject);
+                        if (car == null) { Log("carpie: no parked vehicle"); break; }
+                        var cm = car.GetPieMenu(vm, screen.SelectedAvatar, false, true);
+                        Simitone.Client.Utils.VehicleTravel.AddPieEntries(screen, cm, car, screen.SelectedAvatar);
+                        Log("carpie " + car + ": " + string.Join(" | ", cm.Select(x => x.Name)));
+                        if (arg != "" && int.TryParse(arg, out var pick) && pick < cm.Count) cm[pick].ClientAction?.Invoke();
+                    }
+                    break;
+                case "vehicles": //the vehicles on the lot: parked or not, and what they run
+                    foreach (var ent in vm.Entities.Where(x => Simitone.Client.Utils.Vehicles.Is(x) && x == x.MultitileGroup.BaseObject))
+                        Log("vehicle " + ent + " price=" + ent.MultitileGroup.InitialPrice + " parked=" + ent.IsParkedVehicle + " at " + ent.Position + " thread=" + string.Join(">", ent.Thread?.Stack?.Select(f => f.Routine?.Rti?.Name ?? "?") ?? new string[0]));
                     break;
                 case "subcategory":
                     var browse = screen.Frontend.MainPanel.SubPanel as UIBuyBrowsePanel;

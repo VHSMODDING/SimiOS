@@ -169,7 +169,13 @@ namespace Simitone.Client.UI.Panels
             var item = Content.Get().WorldCatalog.GetItemByGUID(def.GUID);
 
             CTSS catString = obj.Resource.Get<CTSS>(def.CatalogStringsID);
-            if (catString != null)
+            var vehicle = Simitone.Client.Utils.Vehicles.Get(def.GUID);
+            if (vehicle != null)
+            {
+                Title.Caption = vehicle.Name;
+                Body.Caption = vehicle.Description;
+            }
+            else if (catString != null)
             {
                 Body.Caption = catString.GetString(1);
                 Title.Caption = catString.GetString(0);
