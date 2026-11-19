@@ -11,6 +11,12 @@
   </PropertyGroup>
   
   <ItemGroup>
+    <!-- extra neighbourhood maps (SteamCity) -->
+    <Content Include="Content\Neighbourhoods\**\*.bmp">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="Content\Cursors\eyedropper.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

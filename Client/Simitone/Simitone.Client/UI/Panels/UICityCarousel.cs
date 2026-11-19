@@ -77,10 +77,11 @@ namespace Simitone.Client.UI.Panels
             DescLabel = Label(20, Color.White);
             DescLabel.Position = new Vector2(0, PICTURE_H + 60);
 
-            //old setting "simville" is neighbourhood 1; default: Simville, right of Sunrise Crater
+            //old setting "simville" is neighbourhood 1; default: Simville, the first one (the
+            //carousel goes round: left of Simville is the last city)
             if (selectedID == "simville" || string.IsNullOrEmpty(selectedID)) selectedID = "ud1";
             Index = Cities.FindIndex(x => x.ID == selectedID);
-            if (Index < 0 || Cities[Index].Locked) Index = Math.Min(1, Cities.Count - 1);
+            if (Index < 0 || Cities[Index].Locked) Index = 0;
             Show();
         }
 
@@ -108,7 +109,24 @@ namespace Simitone.Client.UI.Panels
                     ?? ((ITextureRef)Content.Get().TS1Global.Get("Nbhd\\NScreen.BMP"))?.Get(gd);
             }
             catch (Exception) { }
-            //Sunrise Crater, FreeSO's city, on the left
+            //TS1's own neighbourhoods first, as they are in the game files (UserData, UserData2...)
+            var hoods = Simitone.Client.Utils.SaveManager.InstalledNeighbourhoods();
+            if (hoods.Count == 0) hoods.Add(1);
+            foreach (var n in hoods)
+                Cities.Add(new City { ID = "ud" + n, Name = Simitone.Client.Utils.SaveManager.CityName("ud" + n), Description = n == 1 ? Simitone.Client.Utils.Lang.T("Le quartier des Sims, avec ses familles", "The Sims neighbourhood, with its families") : Simitone.Client.Utils.Lang.T("Quartier " + n + " des Sims (fichiers du jeu)", "Sims neighbourhood " + n + " (game files)"), Picture = simville });
+
+            //SteamCity: the Sims' neighbourhood on a steampunk map
+            Texture2D steam = null;
+            try
+            {
+                var folder = Simitone.Client.Utils.SaveManager.NeighbourhoodMapFolder("steamcity");
+                steam = new FSO.Content.Model.FileTextureRef(Path.Combine(folder, "NScreen_unleashed.bmp")).Get(gd);
+            }
+            catch (Exception) { }
+            if (steam != null)
+                Cities.Add(new City { ID = "steamcity", Name = "SteamCity", Description = Simitone.Client.Utils.Lang.T("Le quartier des Sims, version steampunk", "The Sims neighbourhood, steampunk style"), Picture = steam });
+
+            //then Sunrise Crater, FreeSO's city: locked for now (its map is not finished)
             Texture2D crater = null;
             try
             {
@@ -116,14 +134,7 @@ namespace Simitone.Client.UI.Panels
                 using (var stream = File.OpenRead(path)) crater = ImageLoader.FromStream(gd, stream);
             }
             catch (Exception) { }
-            //locked for now: its map is not finished
             Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = Simitone.Client.Utils.Lang.T("Bientôt disponible", "Coming soon"), Picture = crater, Locked = true });
-
-            //then TS1's own neighbourhoods, as they are in the game files (UserData, UserData2...)
-            var hoods = Simitone.Client.Utils.SaveManager.InstalledNeighbourhoods();
-            if (hoods.Count == 0) hoods.Add(1);
-            foreach (var n in hoods)
-                Cities.Add(new City { ID = "ud" + n, Name = Simitone.Client.Utils.SaveManager.CityName("ud" + n), Description = n == 1 ? Simitone.Client.Utils.Lang.T("Le quartier des Sims, avec ses familles", "The Sims neighbourhood, with its families") : Simitone.Client.Utils.Lang.T("Quartier " + n + " des Sims (fichiers du jeu)", "Sims neighbourhood " + n + " (game files)"), Picture = simville });
         }
 
         public void Move(int dir)

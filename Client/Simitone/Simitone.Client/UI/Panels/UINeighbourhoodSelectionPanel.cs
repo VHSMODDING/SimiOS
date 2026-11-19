@@ -180,12 +180,30 @@ namespace Simitone.Client.UI.Panels
                 crater = craterMap != null;
             }
 
+            //SteamCity: the Sims' neighbourhood with its own (steampunk) map and waves
+            var mapFolder = (!crater && mode == 4) ? SaveManager.NeighbourhoodMapFolder(SaveManager.CurrentCity) : null;
+            Texture2D customMap = null;
+            Texture2D[] customWaves = null;
+            if (mapFolder != null)
+            {
+                try
+                {
+                    customMap = new FSO.Content.Model.FileTextureRef(Path.Combine(mapFolder, "NScreen_unleashed.bmp")).Get(GameFacade.GraphicsDevice);
+                    customWaves = Enumerable.Range(1, 6)
+                        .Select(i => Path.Combine(mapFolder, "NScreen_unleashed_waves" + i.ToString("000") + ".bmp"))
+                        .Where(File.Exists)
+                        .Select(f => new FSO.Content.Model.FileTextureRef(f).Get(GameFacade.GraphicsDevice)).ToArray();
+                }
+                catch (Exception e) { Console.WriteLine("neighbourhood map: " + e.Message); customMap = null; }
+            }
+
             UIImage bg;
             if (crater)
             {
                 bg = new UIImage(craterMap);
                 bg.SetSize(800, 600);
             }
+            else if (customMap != null) bg = new UIImage(customMap);
             else bg = new UIImage(((ITextureRef)Provider.Get(config.Graphic)).Get(GameFacade.GraphicsDevice));
             Add(bg);
             bg.ListenForMouse((evt, state) =>
@@ -221,7 +239,9 @@ namespace Simitone.Client.UI.Panels
             var ordered = buttons.OrderBy(x => x.Y);
             foreach (var btn in ordered) Add(btn);
 
-            foreach (var layer in crater ? new NeighborhoodImageAnim[0] : config.FullImageAnimations)
+            if (customMap != null && customWaves != null && customWaves.Length > 0)
+                Add(new UINeighborhoodAnimationLayer(customWaves, config.Pulsate, config.FrameDuration));
+            foreach (var layer in (crater || customMap != null) ? new NeighborhoodImageAnim[0] : config.FullImageAnimations)
             {
                 var lelem = new UINeighborhoodAnimationLayer(layer, config.Pulsate, config.FrameDuration);
                 lelem.Position = layer.Position;
@@ -328,9 +348,15 @@ namespace Simitone.Client.UI.Panels
         public NeighborhoodImageAnim Anim;
 
         public UINeighborhoodAnimationLayer(NeighborhoodImageAnim anim, bool pulsate, int frameTime)
+            : this(anim.Frames.Select(x => ((ITextureRef)Content.Get().TS1Global.Get(x)).Get(GameFacade.GraphicsDevice)).ToArray(), pulsate, frameTime)
         {
-            var provider = Content.Get().TS1Global;
-            Frames = anim.Frames.Select(x => ((ITextureRef)provider.Get(x)).Get(GameFacade.GraphicsDevice)).ToArray();
+            Anim = anim;
+        }
+
+        /// <summary>Frames already loaded (a neighbourhood's own map, like SteamCity's).</summary>
+        public UINeighborhoodAnimationLayer(Texture2D[] frames, bool pulsate, int frameTime)
+        {
+            Frames = frames;
             SubFrame = frameTime;
             FrameTime = frameTime;
             FrameTime *= GlobalSettings.Default.TargetRefreshRate;

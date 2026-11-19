@@ -54,6 +54,9 @@ plutil -replace NSHighResolutionCapable -bool YES "$app/Contents/Info.plist"
 # The game's name, as the Finder, the Dock and the menu bar show it.
 plutil -replace CFBundleName -string "SimiOS" "$app/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "SimiOS" "$app/Contents/Info.plist"
+# SimiOS's icon (Finder, Dock, Launchpad)
+cp "$repo_root/Client/Simitone/Simitone.Desktop/Packaging/SimiOS.icns" "$resources/Icon.icns"
+plutil -replace CFBundleIconFile -string "Icon.icns" "$app/Contents/Info.plist"
 
 # MonoGame's macOS native libraries are not copied by the framework pack.
 package_root=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}

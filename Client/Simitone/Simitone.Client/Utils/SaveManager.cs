@@ -136,7 +136,7 @@ namespace Simitone.Client.Utils
             return true;
         }
 
-        public const int NEIGHBOURHOODS_SHOWN = 4;
+        public const int NEIGHBOURHOODS_SHOWN = 8; //every neighbourhood of the installed game
 
         /// <summary>TS1's neighbourhoods: "ud1" is UserData, "ud2" UserData2...</summary>
         public static string UserDataName(int n) => n <= 1 ? "UserData" : "UserData" + n;
@@ -159,7 +159,13 @@ namespace Simitone.Client.Utils
             return result;
         }
 
-        /// <summary>"ud2" -> 2 (old saves: "simville" is neighbourhood 1).</summary>
+        /// <summary>
+        /// SteamCity: the Sims' own neighbourhood (UserData) on a steampunk map (Content/Neighbourhoods/SteamCity).
+        /// </summary>
+        public static string NeighbourhoodMapFolder(string city) =>
+            city == "steamcity" ? System.IO.Path.Combine(FSOEnvironment.ContentDir, "Neighbourhoods", "SteamCity") : null;
+
+        /// <summary>"ud2" -> 2 (old saves: "simville" and SteamCity are neighbourhood 1).</summary>
         public static int NeighbourhoodOf(string city)
         {
             if (city != null && city.StartsWith("ud") && int.TryParse(city.Substring(2), out var n)) return n;
@@ -180,6 +186,7 @@ namespace Simitone.Client.Utils
         public static string CityName(string city)
         {
             if (city == "sunrisecrater") return "Sunrise Crater";
+            if (city == "steamcity") return "SteamCity";
             var n = NeighbourhoodOf(city);
             return n <= 1 ? "Simville" : "Simville " + n;
         }
