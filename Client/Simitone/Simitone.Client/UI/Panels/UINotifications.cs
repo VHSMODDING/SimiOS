@@ -107,7 +107,11 @@ namespace Simitone.Client.UI.Panels
             text.Caption = (message ?? "").Replace("\r", "");
             text.Position = new Vector2(14, 34);
             Add(text);
-            Height = 34 + Math.Max(1, text.NumLines) * 17 + 14;
+            //the lines, measured here (the label only counts them once drawn)
+            var lines = Math.Min(text.MaxLines, CountLines(text.Caption, text.CaptionStyle, w - 28));
+            text.Alignment = TextAlignment.Left | TextAlignment.Top;
+            text.Size = new Vector2(w - 28, lines * 20);
+            Height = 36 + Math.Max(1, lines) * 20 + 18;
 
             //the small cross
             var cross = new UILabel();
@@ -129,11 +133,29 @@ namespace Simitone.Client.UI.Panels
             });
         }
 
+        /// <summary>How many lines "text" takes, wrapped at "width".</summary>
+        private static int CountLines(string text, TextStyle style, float width)
+        {
+            var count = 0;
+            foreach (var paragraph in text.Split('\n'))
+            {
+                var line = "";
+                count++;
+                foreach (var word in paragraph.Split(' '))
+                {
+                    var test = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && style.MeasureString(test).X > width) { count++; line = word; }
+                    else line = test;
+                }
+            }
+            return Math.Max(1, count);
+        }
+
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(UINotifications.WIDTH, Height), new Color(10, 26, 54) * (0.88f * Opacity));
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(4, Height), Simitone.Client.UI.Model.UIStyle.Current.Accent * Opacity);
+            Simitone.Client.UI.Controls.UIRounded.Draw(this, batch, Vector2.Zero, new Vector2(UINotifications.WIDTH, Height), 16, new Color(10, 26, 54) * (0.9f * Opacity));
+            Simitone.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(4, 12), new Vector2(4, Height - 24), 2, Simitone.Client.UI.Model.UIStyle.Current.Accent * Opacity);
             base.Draw(batch);
         }
     }

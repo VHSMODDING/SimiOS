@@ -34,6 +34,12 @@ namespace Simitone.Client.UI.Panels
         public static UIMainMenu Current;
         public void NextCity() => Games?.NextCity();
         public void Play() => OnPlay?.Invoke();
+
+        public override void Removed()
+        {
+            base.Removed();
+            MenuMusic.Stop(); //into the game: the neighbourhood's music
+        }
         public string SelectedCity => Games?.SelectedCity ?? GlobalSettings.Default.NeighbourhoodCity;
 
         /// <summary>Opens the games page (solo or multiplayer); loading or creating a game goes on to the neighbourhood.</summary>
@@ -55,24 +61,11 @@ namespace Simitone.Client.UI.Panels
             Games = null;
         }
 
-        /// <summary>
-        /// The menu's music, picked at random once per launch: the base game's loading music or
-        /// an expansion's theme (Hot Date, Vacation, Unleashed, Superstar, Makin' Magic).
-        /// </summary>
-        private static readonly string[] MUSIC = { FSO.Client.UI.Model.UIMusic.LoadLoop, FSO.Client.UI.Model.UIMusic.Downtown, FSO.Client.UI.Model.UIMusic.Vacation,
-            FSO.Client.UI.Model.UIMusic.Unleashed, FSO.Client.UI.Model.UIMusic.Superstar, FSO.Client.UI.Model.UIMusic.Magictown };
-        private static string LaunchMusic;
-
         public UIMainMenu()
         {
             Current = this;
-            if (LaunchMusic == null) LaunchMusic = MUSIC[new Random().Next(MUSIC.Length)];
-            try
-            {
-                var music = FSO.HIT.HITVM.Get().PlaySoundEvent(LaunchMusic);
-                TestMode.Log("menu music " + LaunchMusic + (music == null ? " (not found)" : " playing"));
-            }
-            catch (Exception) { }
+            //The Sims 1's loading music, as when the game opened
+            MenuMusic.Play();
             Logo = new UISimitoneLogo();
             Add(Logo);
             Home = new UIContainer();

@@ -65,6 +65,17 @@ namespace Simitone.Client.Utils
             var oldAge = LifespanOverride ?? Math.Max(1, settings.ElderDays);
             foreach (var avatar in VM.Context.ObjectQueries.Avatars.OfType<VMAvatar>().ToList())
             {
+                //the household's pets: the same look all their life, then they pass away
+                if (avatar.IsPet && IsFamilyPet(avatar))
+                {
+                    var petId = avatar.GetPersonData(VMPersonDataVariable.NeighborId);
+                    if (petId > 0 && !Dying.Contains(petId) && today - store.Since(petId, "pet", today) >= adulthood + oldAge)
+                    {
+                        Dying.Add(petId);
+                        PetPassesAway(avatar, petId);
+                    }
+                    continue;
+                }
                 if (!IsFamilySim(avatar)) continue;
                 var id = avatar.GetPersonData(VMPersonDataVariable.NeighborId);
                 if (id <= 0 || Dying.Contains(id) || Changing.Contains(id)) continue;
@@ -168,6 +179,28 @@ namespace Simitone.Client.Utils
             if (avatar.GetPersonData(VMPersonDataVariable.IsGhost) != 0) return false;
             var family = avatar.GetPersonData(VMPersonDataVariable.TS1FamilyNumber);
             return family == Family.ChunkID || family == Family.FamilyNumber;
+        }
+
+        private bool IsFamilyPet(VMAvatar avatar)
+        {
+            var family = avatar.GetPersonData(VMPersonDataVariable.TS1FamilyNumber);
+            return family == Family.ChunkID || family == Family.FamilyNumber || Family.FamilyGUIDs.Contains(avatar.Object.OBJ.GUID);
+        }
+
+        /// <summary>A pet's life is over: it leaves the household and the lot, with a word for the player.</summary>
+        private void PetPassesAway(VMAvatar pet, short id)
+        {
+            var name = pet.Name;
+            var screen = FSO.Client.GameFacade.Screens.CurrentUIScreen as Simitone.Client.UI.Screens.TS1GameScreen;
+            screen?.Notifications?.Add(Lang.T("Adieu, " + name, "Goodbye, " + name),
+                Lang.T(name + " s'est éteint paisiblement après une longue vie auprès de sa famille.", name + " passed away peacefully after a long life with the family."));
+            var guid = pet.Object.OBJ.GUID;
+            Family.FamilyGUIDs = Family.FamilyGUIDs.Where(x => x != guid).ToArray();
+            if (Family.RuntimeSubset != null) Family.RuntimeSubset = Family.RuntimeSubset.Where(x => x != guid).ToArray();
+            var neighbour = FSO.Content.Content.Get().Neighborhood.GetNeighborByID(id);
+            if (neighbour?.PersonData != null) neighbour.PersonData[(int)VMPersonDataVariable.TS1FamilyNumber] = 0;
+            try { pet.Delete(true, VM.Context); } catch (Exception) { }
+            TestMode.Log("aging: pet " + name + " passed away");
         }
 
         private void Die(VMAvatar avatar)
