@@ -25,12 +25,12 @@ namespace Simitone.Client.Utils
         {
             switch (mode)
             {
-                case "off": return "Désactivée";
-                case "rain": return "Pluie";
-                case "storm": return "Orage";
-                case "snow": return "Neige";
-                case "hail": return "Grêle";
-                default: return "Saisons";
+                case "off": return Lang.T("Désactivée", "Off");
+                case "rain": return Lang.T("Pluie", "Rain");
+                case "storm": return Lang.T("Orage", "Storm");
+                case "snow": return Lang.T("Neige", "Snow");
+                case "hail": return Lang.T("Grêle", "Hail");
+                default: return Lang.T("Saisons", "Seasons");
             }
         }
 
@@ -39,8 +39,10 @@ namespace Simitone.Client.Utils
         /// </summary>
         public static short Code(GlobalSettings settings, VM vm)
         {
-            var intensity = Math.Clamp(settings.WeatherIntensity, 0, 100);
-            switch (settings.WeatherMode)
+            //multiplayer guest: the host's settings, so both players see the same sky
+            var mode = CityNet.Connected && CityNet.HostWeatherMode != null ? CityNet.HostWeatherMode : settings.WeatherMode;
+            var intensity = Math.Clamp(CityNet.Connected && CityNet.HostWeatherMode != null ? CityNet.HostWeatherIntensity : settings.WeatherIntensity, 0, 100);
+            switch (mode)
             {
                 case "off": return CLEAR;
                 case "rain": return Rain(intensity, false);

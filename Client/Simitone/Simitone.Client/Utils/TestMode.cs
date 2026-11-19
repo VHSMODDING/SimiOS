@@ -181,7 +181,7 @@ namespace Simitone.Client.Utils
             }
             var t = (DateTime.Now - NetStart).TotalSeconds;
             Func<string> lotSims = () => screen.vm == null ? "no lot" : "lot " + screen.vm.GetGlobalValue(10) + " remote=" + screen.RemoteVisit
-                + " me=" + screen.SelectedAvatar?.Name + " sims=" + string.Join(", ", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name));
+                + " me=" + screen.SelectedAvatar?.Name + " sims=" + string.Join(", ", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name)) + " weather=" + screen.vm.Context.Blueprint?.Weather?.WeatherData;
             switch (NetStep)
             {
                 case 0: if (t > 3) { FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new Simitone.Client.UI.Panels.UIJoinDialog(() => Simitone.Client.UI.Panels.UIMainMenu.Current?.Play()), true); NetStep++; } break;
@@ -256,7 +256,6 @@ namespace Simitone.Client.Utils
         private static VMAvatar NetMine, NetTheirs;
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
-        private static Simitone.Client.UI.Panels.UIMultiplayerDialog MultiDialog;
 
         private static void UpdateMenuTest(TS1GameScreen screen)
         {
@@ -269,9 +268,9 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 480) { MenuDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
             if (MenuFrames == 500) Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves();
             if (MenuFrames == 580) PendingShot = Path.Combine(OutDir, "saves.png");
-            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); MultiDialog = new Simitone.Client.UI.Panels.UIMultiplayerDialog("simville", null); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MultiDialog, true); }
+            if (MenuFrames == 590) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves(true); }
             if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
-            if (MenuFrames == 680) { MultiDialog?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
+            if (MenuFrames == 680) { Simitone.Client.UI.Panels.UISavesDialog.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
             if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
             if (MenuFrames == 870) screen.TS1NeighPanel?.SelectHouse(5);
             if (MenuFrames == 960) PendingShot = Path.Combine(OutDir, "house.png");

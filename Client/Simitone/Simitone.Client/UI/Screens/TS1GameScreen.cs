@@ -176,6 +176,9 @@ namespace Simitone.Client.UI.Screens
             }
         }
 
+        private static bool TestNewCityDone;
+        /// <summary>Skills (cooking..logic) and job performance: what a live visit can change.</summary>
+        private static readonly int[] CarriedPersonData = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 63 };
         public VMAvatar SelectedAvatar
         {
             get
@@ -219,6 +222,8 @@ namespace Simitone.Client.UI.Screens
             {
                 //the game starts with the original neighbourhood: switch to the save being played
                 SaveManager.EnsureCurrentLoaded();
+                var testCity = Environment.GetEnvironmentVariable("SIMITONE_TEST_NEWCITY");
+                if (testCity != null && !TestNewCityDone) { TestNewCityDone = true; SaveManager.Create(testCity); }
                 if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.ShowMenu))
                 {
                     //start menu once per launch: city, play, settings, quit
@@ -244,7 +249,7 @@ namespace Simitone.Client.UI.Screens
         static TS1GameScreen()
         {
             NpcRegistry.Install();
-            CityNet.OnFamilySynced += (text) => { CitySynced = "partie enregistrée chez l'hôte"; CitySyncedAt = DateTime.Now; };
+            CityNet.OnFamilySynced += (text) => { CitySynced = Lang.T("partie enregistrée chez l'hôte", "game saved at the host"); CitySyncedAt = DateTime.Now; };
         }
         private static int DebugUpdates;
         private int ControlFixWait;
@@ -261,8 +266,8 @@ namespace Simitone.Client.UI.Screens
             //stay above the neighbourhood map and the lot, which are added later
             var children = GetChildren();
             if (children.Count > 0 && children[children.Count - 1] != NetStatus) { Remove(NetStatus); Add(NetStatus); }
-            var role = CityNet.Mode == CityNet.NetMode.Host ? "Vous hébergez « " + CityNet.SaveName + " »" : "Ville de " + CityNet.PeerName;
-            var peer = CityNet.Connected ? " · " + CityNet.PeerName + (CityNet.PeerHouse > 0 ? " est au terrain " + CityNet.PeerHouse : " est dans le quartier") : " · " + CityNet.Status;
+            var role = CityNet.Mode == CityNet.NetMode.Host ? Lang.T("Vous hébergez « ", "You are hosting “") + CityNet.SaveName + Lang.T(" »", "”") : Lang.T("Ville de ", "City of ") + CityNet.PeerName;
+            var peer = CityNet.Connected ? " · " + CityNet.PeerName + (CityNet.PeerHouse > 0 ? Lang.T(" est au terrain ", " is at lot ") + CityNet.PeerHouse : Lang.T(" est dans le quartier", " is in the neighbourhood")) : " · " + CityNet.Status;
             if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) peer += " · " + CitySynced;
             NetStatus.Caption = role + peer;
             NetStatus.Size = new Vector2(ScreenWidth, 30);
@@ -983,6 +988,7 @@ namespace Simitone.Client.UI.Screens
         }
 
         private int LastWeatherHour = -1;
+        private int WeatherCheck;
 
         /// <summary>
         /// Applies the weather from the settings once per in-game hour.
@@ -993,7 +999,7 @@ namespace Simitone.Client.UI.Screens
             if (weather == null || !vm.Ready) return;
             var clock = vm.Context.Clock;
             var hour = (clock.DayOfMonth * 24) + clock.Hours;
-            if (hour == LastWeatherHour) return;
+            if (hour == LastWeatherHour && ++WeatherCheck % 60 != 0) return; //(also once a second: settings, or the host's, may change)
             LastWeatherHour = hour;
             var code = WeatherSettings.Code(GlobalSettings.Default, vm);
             if (weather.WeatherData != code) weather.SetWeather(code);
@@ -1214,8 +1220,8 @@ namespace Simitone.Client.UI.Screens
                 UIMobileAlert visitAlert = null;
                 visitAlert = new UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
                 {
-                    Title = "Enregistrer",
-                    Message = "Vous êtes en visite : la partie s'enregistrera de retour à la maison.",
+                    Title = Lang.T("Enregistrer", "Save"),
+                    Message = Lang.T("Vous êtes en visite : la partie s'enregistrera de retour à la maison.", "You are visiting: the game will be saved back home."),
                     Buttons = FSO.Client.UI.Controls.UIAlertButton.Ok((b) => visitAlert.Close())
                 });
                 UIScreen.GlobalShowDialog(visitAlert, true);
@@ -1327,6 +1333,15 @@ namespace Simitone.Client.UI.Screens
         public void GoHomeFromRemote()
         {
             if (!RemoteVisit) return;
+            //what the visit changed (needs, skills, job performance) comes home with the Sims;
+            //relationships are already in the neighbourhood, which the visit's lot updates directly
+            var carried = new Dictionary<uint, Tuple<short[], short[]>>();
+            if (vm != null && ActiveFamily != null)
+                foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+                    if (ActiveFamily.FamilyGUIDs.Contains(sim.Object.OBJ.GUID) && !carried.ContainsKey(sim.Object.OBJ.GUID))
+                        carried[sim.Object.OBJ.GUID] = new Tuple<short[], short[]>(
+                            Enumerable.Range(0, 16).Select(i => sim.GetMotiveData((FSO.SimAntics.Model.VMMotive)i)).ToArray(),
+                            CarriedPersonData.Select(i => sim.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)i)).ToArray());
             LotNet.OnVisitEnded -= GoHomeFromRemote;
             LotNet.LeaveVisit();
             RemoteVisit = false;
@@ -1337,6 +1352,14 @@ namespace Simitone.Client.UI.Screens
                 var home = SavedLot;
                 SavedLot = null;
                 InitializeLot(home);
+                if (vm != null)
+                    foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+                    {
+                        if (!carried.TryGetValue(sim.Object.OBJ.GUID, out var state)) continue;
+                        for (int i = 0; i < 16; i++) sim.SetMotiveData((FSO.SimAntics.Model.VMMotive)i, state.Item1[i]);
+                        for (int i = 0; i < CarriedPersonData.Length; i++) sim.SetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)CarriedPersonData[i], state.Item2[i]);
+                    }
+                TestMode.Log("carried home: " + string.Join(", ", carried.Select(x => x.Key + " hunger " + x.Value.Item1[7] + " charisma " + x.Value.Item2[1])));
             }
             else ExitLot();
         }

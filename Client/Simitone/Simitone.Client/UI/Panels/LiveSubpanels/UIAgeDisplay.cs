@@ -22,6 +22,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
     public class UIAgeDisplay : UIContainer
     {
         public const int ICON = 28, BAR_W = 80, WIDTH = ICON * 3 + BAR_W * 2;
+        private static readonly string[] STAGES_EN = { "Child", "Adult", "Elder" };
         private static readonly string[] STAGES = { "Enfant", "Adulte", "Âgé" };
         private TS1GameScreen Game;
         private Texture2D Child, Adult, Elder, Px;
@@ -79,8 +80,8 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             else { Stage = 1; age = ""; length = Math.Max(1, settings.AdultLifespanDays); }
             var lived = Math.Max(0, today - (store.Peek(id, age) ?? today));
             Progress = Math.Min(1f, lived / (float)length);
-            Title.Caption = "Âge · " + STAGES[Stage];
-            Days.Caption = settings.AgingEnabled ? "jour " + (lived + 1) + " / " + length : "vieillissement désactivé";
+            Title.Caption = Lang.T("Âge · ", "Age · ") + (Lang.French ? STAGES : STAGES_EN)[Stage];
+            Days.Caption = settings.AgingEnabled ? Lang.T("jour ", "day ") + (lived + 1) + " / " + length : Lang.T("vieillissement désactivé", "aging off");
         }
 
         public override void Draw(UISpriteBatch batch)

@@ -161,7 +161,7 @@ namespace Simitone.Client.Utils
                 try
                 {
                     var connect = tcp.BeginConnect(address, PORT, null, null);
-                    if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception("pas de réponse");
+                    if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception(Lang.T("pas de réponse", "no answer"));
                     tcp.EndConnect(connect);
                     tcp.NoDelay = true;
                     var data = new MemoryStream();

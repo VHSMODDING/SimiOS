@@ -15,8 +15,8 @@ namespace Simitone.Client.Utils
 {
     /// <summary>
     /// Visiting another household: TS1 never lets Sims go to another family's house, so the phone
-    /// gets "Rendre visite…" (pick a house on the map, choose who goes along) and, while visiting,
-    /// "Rentrer à la maison". The household living there is at home and lives on by itself; the
+    /// gets Lang.T("Rendre visite…", "Visit…") (pick a house on the map, choose who goes along) and, while visiting,
+    /// Lang.T("Rentrer à la maison", "Go Home"). The household living there is at home and lives on by itself; the
     /// house cannot be saved, built or bought on while visiting.
     /// </summary>
     public static class VisitTravel
@@ -43,9 +43,9 @@ namespace Simitone.Client.Utils
             var family = screen.ActiveFamily ?? screen.vm.TS1State?.CurrentFamily;
             if (family == null || !family.FamilyGUIDs.Contains(sim.Object.OBJ.GUID)) return;
             if (Visiting)
-                menu.Insert(0, new VMPieMenuInteraction { Name = "Rentrer à la maison", ClientAction = () => GoHome(screen, sim) });
+                menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer à la maison", "Go Home"), ClientAction = () => GoHome(screen, sim) });
             else if (!screen.Downtown)
-                menu.Insert(0, new VMPieMenuInteraction { Name = "Rendre visite…", ClientAction = () => PickHouse(screen, sim) });
+                menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rendre visite…", "Visit…"), ClientAction = () => PickHouse(screen, sim) });
         }
 
         /// <summary>The household Sims on the lot who could go along.</summary>

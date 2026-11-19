@@ -179,9 +179,12 @@ namespace Simitone.Client.UI.Screens
             Logo = ui.Get("load_logo.png").Get(GameFacade.GraphicsDevice);
         }
 
+        public float LogoScale = 1f;
+
         public override void Draw(UISpriteBatch batch)
         {
-            DrawLocalTexture(batch, Logo, new Vector2(Logo.Width, Logo.Height) / -2);
+            if (!Visible) return;
+            DrawLocalTexture(batch, Logo, null, new Vector2(Logo.Width, Logo.Height) * (LogoScale / -2), new Vector2(LogoScale));
         }
     }
 

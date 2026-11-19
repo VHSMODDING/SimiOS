@@ -155,7 +155,7 @@ namespace FSO.Content.TS1
         public void AddMissingNeighbors()
         {
             var objs = (TS1ObjectProvider)ContentManager.WorldObjects;
-            var missing = objs.PersonGUIDs.Where(x => !Neighbors.Entries.Any(y => y.GUID == x)).Select(x => objs.Get(x));
+            var missing = objs.PersonGUIDs.Where(x => !Neighbors.Entries.Any(y => y.GUID == x)).Select(x => objs.Get(x)).Where(x => x?.Resource != null).ToList();
             foreach (var obj in missing)
             {
                 var id = Neighbors.GetFreeID();
@@ -180,7 +180,7 @@ namespace FSO.Content.TS1
                 foreach (var obj in objs.Entries.Where(x => x.Value.Source == GameObjectSource.User))
                 {
                     objs.RemoveObject((uint)obj.Key);
-                    objs.PersonGUIDs.Add((uint)obj.Key);
+                    objs.PersonGUIDs.Remove((uint)obj.Key); //the previous neighbourhood's Sims are gone
                 }
             }
 
@@ -189,7 +189,7 @@ namespace FSO.Content.TS1
             var files = Directory.EnumerateFiles(path);
             foreach (var filename in files)
             {
-                if (Path.GetExtension(filename) != ".iff") return;
+                if (Path.GetExtension(filename) != ".iff") continue; //(.DS_Store...)
 
                 int userID;
                 var name = Path.GetFileName(filename);

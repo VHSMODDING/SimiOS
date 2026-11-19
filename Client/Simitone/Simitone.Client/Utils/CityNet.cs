@@ -26,7 +26,7 @@ namespace Simitone.Client.Utils
     public static class CityNet
     {
         public const int TCP_PORT = 37570, DISCOVERY_PORT = 37571;
-        public const string PROTOCOL = "simitone-city-1";
+        public const string PROTOCOL = "simitone-city-2";
 
         public enum NetMode { Off, Host, Guest }
         public static NetMode Mode { get; private set; } = NetMode.Off;
@@ -44,7 +44,11 @@ namespace Simitone.Client.Utils
         public static event Action OnChanged;
         public static string Status = "";
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10 }
+        /// <summary>Guest: the host's weather settings (null when not a guest), so both see the same sky.</summary>
+        public static string HostWeatherMode;
+        public static int HostWeatherIntensity = 50;
+
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11 }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
@@ -62,7 +66,7 @@ namespace Simitone.Client.Utils
             Stop();
             Mode = NetMode.Host;
             SaveName = saveName;
-            Status = "En attente d'un joueur…";
+            Status = Lang.T("En attente d'un joueur…", "Waiting for a player…");
             try
             {
                 Listener = new TcpListener(IPAddress.Any, TCP_PORT);
@@ -75,7 +79,7 @@ namespace Simitone.Client.Utils
             }
             catch (Exception e)
             {
-                Status = "Impossible d'héberger : " + e.Message;
+                Status = Lang.T("Impossible d'héberger : ", "Cannot host: ") + e.Message;
                 Log(Status);
                 Mode = NetMode.Off;
             }
@@ -103,7 +107,7 @@ namespace Simitone.Client.Utils
                 if (Peer != null)
                 {
                     //two players for now
-                    try { Write(client.GetStream(), Msg.Refused, Encoding.UTF8.GetBytes("La ville est complète.")); client.Close(); } catch { }
+                    try { Write(client.GetStream(), Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("La ville est complète.", "The city is full."))); client.Close(); } catch { }
                     continue;
                 }
                 Attach(client);
@@ -199,7 +203,7 @@ namespace Simitone.Client.Utils
         {
             Stop();
             Mode = NetMode.Guest;
-            Status = "Connexion à " + address + "…";
+            Status = Lang.T("Connexion à ", "Connecting to ") + address + "…";
             Changed();
             new Thread(() =>
             {
@@ -207,16 +211,16 @@ namespace Simitone.Client.Utils
                 {
                     var client = new TcpClient();
                     var connect = client.BeginConnect(address, port, null, null);
-                    if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception("pas de réponse");
+                    if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception(Lang.T("pas de réponse", "no answer"));
                     client.EndConnect(connect);
                     Attach(client);
                     Send(Msg.Hello, Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName)));
-                    Status = "Réception de la ville…";
+                    Status = Lang.T("Réception de la ville…", "Receiving the city…");
                     Changed();
                 }
                 catch (Exception e)
                 {
-                    Status = "Connexion impossible : " + e.Message;
+                    Status = Lang.T("Connexion impossible : ", "Cannot connect: ") + e.Message;
                     Log(Status);
                     Mode = NetMode.Off;
                     Changed();
@@ -258,6 +262,7 @@ namespace Simitone.Client.Utils
         private static void Disconnected(string why)
         {
             Log("peer left: " + why);
+            HostWeatherMode = null;
             var wasGuest = Mode == NetMode.Guest;
             CloseLater(Peer);
             Peer = null;
@@ -267,10 +272,10 @@ namespace Simitone.Client.Utils
             PeerBusy = new HashSet<uint>();
             if (wasGuest)
             {
-                Status = "L'hôte a quitté la partie.";
+                Status = Lang.T("L'hôte a quitté la partie.", "The host left the game.");
                 Mode = NetMode.Off;
             }
-            else Status = "Le joueur est parti. En attente d'un joueur…";
+            else Status = Lang.T("Le joueur est parti. En attente d'un joueur…", "The player left. Waiting for a player…");
             Changed();
         }
 
@@ -283,11 +288,11 @@ namespace Simitone.Client.Utils
                     var hello = text.Split('|');
                     if (hello.Length < 2 || hello[0] != PROTOCOL)
                     {
-                        Send(Msg.Refused, Encoding.UTF8.GetBytes("Version de Simitone différente."));
+                        Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de Simitone différente.", "Different Simitone version.")));
                         return;
                     }
                     PeerName = hello[1];
-                    Status = PeerName + " a rejoint la ville.";
+                    Status = PeerName + Lang.T(" a rejoint la ville.", " joined the city.");
                     Log(Status);
                     GameThread.NextUpdate((s) => SendCity());
                     Changed();
@@ -295,26 +300,31 @@ namespace Simitone.Client.Utils
                 case Msg.Welcome: //guest side
                     var welcome = text.Split('|');
                     PeerName = welcome[0];
-                    SaveName = welcome.Length > 1 ? welcome[1] : "Ville";
+                    SaveName = welcome.Length > 1 ? welcome[1] : Lang.T("Ville", "City");
                     Changed();
                     break;
                 case Msg.SaveData:
                     var folder = Unpack(payload);
-                    Status = "Ville reçue.";
+                    Status = Lang.T("Ville reçue.", "City received.");
                     Log("city save received: " + folder);
-                    GameThread.NextUpdate((s) => OnSaveReceived?.Invoke(folder, SaveName + " (avec " + PeerName + ")"));
+                    GameThread.NextUpdate((s) => OnSaveReceived?.Invoke(folder, SaveName + Lang.T(" (avec ", " (with ") + PeerName + ")"));
                     Changed();
                     break;
                 case Msg.Clock:
                     Log("clock " + text);
                     if (Mode == NetMode.Guest) GameThread.NextUpdate((s) => WorldClock.SetShared(text));
                     break;
+                case Msg.Weather: //guest: the host's weather settings rule the city
+                    var w = text.Split('|');
+                    HostWeatherMode = w[0];
+                    HostWeatherIntensity = w.Length > 1 && int.TryParse(w[1], out var wi) ? wi : 50;
+                    break;
                 case Msg.Presence:
                     PeerHouse = int.TryParse(text, out var house) ? house : 0;
                     Changed();
                     break;
                 case Msg.Refused:
-                    Status = "Refusé : " + text;
+                    Status = Lang.T("Refusé : ", "Refused: ") + text;
                     Log(Status);
                     Stop();
                     break;
@@ -363,6 +373,8 @@ namespace Simitone.Client.Utils
             if (Mode != NetMode.Host || Peer == null) return;
             var time = WorldClock.Now();
             if (time != null) Send(Msg.Clock, Encoding.UTF8.GetBytes(time));
+            var settings = FSO.Client.GlobalSettings.Default;
+            Send(Msg.Weather, Encoding.UTF8.GetBytes(settings.WeatherMode + "|" + settings.WeatherIntensity));
         }
 
         /// <summary>Guest: the household just saved goes into the host's city save.</summary>
@@ -468,6 +480,7 @@ namespace Simitone.Client.Utils
 
         public static void Stop()
         {
+            HostWeatherMode = null;
             if (Peer != null) { try { Send(Msg.Bye, new byte[0]); } catch { } }
             try { BeaconTimer?.Dispose(); } catch { }
             try { ClockTimer?.Dispose(); } catch { }

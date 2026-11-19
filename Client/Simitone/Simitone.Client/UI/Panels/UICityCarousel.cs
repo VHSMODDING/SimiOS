@@ -66,7 +66,7 @@ namespace Simitone.Client.UI.Panels
             Next.OnButtonClick += (btn) => Move(1);
             Add(Next);
 
-            NameLabel = Label(34, UIStyle.Current.DialogTitle);
+            NameLabel = Label(34, Color.White);
             NameLabel.Position = new Vector2(0, PICTURE_H + 14);
             DescLabel = Label(20, Color.White);
             DescLabel.Position = new Vector2(0, PICTURE_H + 60);
@@ -110,13 +110,13 @@ namespace Simitone.Client.UI.Panels
                 using (var stream = File.OpenRead(path)) crater = ImageLoader.FromStream(gd, stream);
             }
             catch (Exception) { }
-            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = "La ville des Sims Online", Picture = crater });
+            Cities.Add(new City { ID = "sunrisecrater", Name = "Sunrise Crater", Description = Simitone.Client.Utils.Lang.T("Une ville à part, aux maisons vides à construire", "A town of its own, with empty houses to build"), Picture = crater });
 
             //then TS1's own neighbourhoods, as they are in the game files (UserData, UserData2...)
             var hoods = Simitone.Client.Utils.SaveManager.InstalledNeighbourhoods();
             if (hoods.Count == 0) hoods.Add(1);
             foreach (var n in hoods)
-                Cities.Add(new City { ID = "ud" + n, Name = Simitone.Client.Utils.SaveManager.CityName("ud" + n), Description = "Quartier " + n + " des Sims (fichiers du jeu)", Picture = simville });
+                Cities.Add(new City { ID = "ud" + n, Name = Simitone.Client.Utils.SaveManager.CityName("ud" + n), Description = n == 1 ? Simitone.Client.Utils.Lang.T("Le quartier des Sims, avec ses familles", "The Sims neighbourhood, with its families") : Simitone.Client.Utils.Lang.T("Quartier " + n + " des Sims (fichiers du jeu)", "Sims neighbourhood " + n + " (game files)"), Picture = simville });
         }
 
         public void Move(int dir)

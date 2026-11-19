@@ -28,7 +28,7 @@ namespace Simitone.Client.UI.Panels
 
         public UISettingsDialog()
         {
-            Caption = "Réglages";
+            Caption = Lang.T("Réglages", "Settings");
             //the Simitone controls are sized for phones: scale the content to the window
             var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
             Body = new UIContainer();
@@ -46,23 +46,23 @@ namespace Simitone.Client.UI.Panels
             var col3 = col2 + COL_W + gap;
 
             //old age
-            Title(col1, 88, "Vieillissement");
+            Title(col1, 88, Lang.T("Vieillissement", "Aging"));
             Toggle(col1, 150, () => Settings.AgingEnabled, (v) => Settings.AgingEnabled = v);
-            Text(col1, 255, "Enfance", 20);
-            Stepper(col1, 290, () => Settings.ChildhoodDays, (v) => Settings.ChildhoodDays = v, 5, 5, 365, (v) => v + " jours");
-            Text(col1, 400, "Âge adulte", 20);
-            Stepper(col1, 435, () => Settings.AdultLifespanDays, (v) => Settings.AdultLifespanDays = v, 5, 5, 365, (v) => v + " jours");
-            Text(col1, 545, "Vieillesse", 20);
-            Stepper(col1, 580, () => Settings.ElderDays, (v) => Settings.ElderDays = v, 5, 5, 365, (v) => v + " jours");
+            Text(col1, 255, Lang.T("Enfance", "Childhood"), 20);
+            Stepper(col1, 290, () => Settings.ChildhoodDays, (v) => Settings.ChildhoodDays = v, 5, 5, 365, (v) => v + Lang.T(" jours", " days"));
+            Text(col1, 400, Lang.T("Âge adulte", "Adulthood"), 20);
+            Stepper(col1, 435, () => Settings.AdultLifespanDays, (v) => Settings.AdultLifespanDays = v, 5, 5, 365, (v) => v + Lang.T(" jours", " days"));
+            Text(col1, 545, Lang.T("Vieillesse", "Old age"), 20);
+            Stepper(col1, 580, () => Settings.ElderDays, (v) => Settings.ElderDays = v, 5, 5, 365, (v) => v + Lang.T(" jours", " days"));
 
             //traffic
-            Title(col2, 88, "Trafic");
+            Title(col2, 88, Lang.T("Trafic", "Traffic"));
             Toggle(col2, 150, () => Settings.TrafficEnabled, (v) => Settings.TrafficEnabled = v);
-            Text(col2, 255, "Une voiture toutes les", 20);
+            Text(col2, 255, Lang.T("Une voiture toutes les", "One car every"), 20);
             Stepper(col2, 290, () => Settings.TrafficIntervalSeconds, (v) => Settings.TrafficIntervalSeconds = v, 2, 2, 120, (v) => v + " s");
 
             //weather
-            Title(col3, 88, "Météo");
+            Title(col3, 88, Lang.T("Météo", "Weather"));
             var weather = new UIBigButton(false) { Width = COL_W };
             weather.Position = new Vector2(col3, 150);
             Action refreshWeather = () => weather.Caption = WeatherSettings.Label(Settings.WeatherMode);
@@ -74,12 +74,12 @@ namespace Simitone.Client.UI.Panels
             };
             refreshWeather();
             Add(weather);
-            Text(col3, 255, "Intensité", 20);
+            Text(col3, 255, Lang.T("Intensité", "Intensity"), 20);
             Stepper(col3, 290, () => Settings.WeatherIntensity, (v) => Settings.WeatherIntensity = v, 10, 0, 100, (v) => v + " %");
 
 
             //installation and language: needs a restart, since all game data is reloaded
-            var install = new UIBigButton(false) { Caption = "Installation / langue", Width = COL_W };
+            var install = new UIBigButton(false) { Caption = Lang.T("Installation / langue", "Installation / language"), Width = COL_W };
             install.CaptionStyle = install.CaptionStyle.Clone();
             install.CaptionStyle.Size = 28;
             install.Position = new Vector2(col2, 710);
@@ -90,7 +90,7 @@ namespace Simitone.Client.UI.Panels
             var screen = GameFacade.Screens.CurrentUIScreen as TS1GameScreen;
             if (screen != null && screen.vm == null)
             {
-                var menu = new UIBigButton(false) { Caption = "Menu principal", Width = COL_W };
+                var menu = new UIBigButton(false) { Caption = Lang.T("Menu principal", "Main menu"), Width = COL_W };
                 menu.Position = new Vector2(col1, 710);
                 menu.OnButtonClick += (btn) =>
                 {
@@ -101,7 +101,7 @@ namespace Simitone.Client.UI.Panels
                 Add(menu);
             }
 
-            var close = new UIBigButton(true) { Caption = "Fermer", Width = COL_W };
+            var close = new UIBigButton(true) { Caption = Lang.T("Fermer", "Close"), Width = COL_W };
             close.Position = new Vector2(col3, 710);
             close.OnButtonClick += (btn) =>
             {
@@ -133,7 +133,7 @@ namespace Simitone.Client.UI.Panels
         {
             var btn = new UIBigButton(false) { Width = COL_W };
             btn.Position = new Vector2(x, y);
-            Action refresh = () => btn.Caption = get() ? "Activé" : "Désactivé";
+            Action refresh = () => btn.Caption = get() ? Lang.T("Activé", "On") : Lang.T("Désactivé", "Off");
             btn.OnButtonClick += (b) => { set(!get()); refresh(); };
             refresh();
             Add(btn);
@@ -169,8 +169,8 @@ namespace Simitone.Client.UI.Panels
             UIMobileAlert confirm = null;
             confirm = new UIMobileAlert(new UIAlertOptions()
             {
-                Title = "Installation et langue",
-                Message = "Simitone va redémarrer pour vous laisser choisir l'installation des Sims et la langue. Pensez à sauvegarder votre partie.",
+                Title = Lang.T("Installation et langue", "Installation and language"),
+                Message = Lang.T("Simitone va redémarrer pour vous laisser choisir l'installation des Sims et la langue. Pensez à sauvegarder votre partie.", "Simitone will restart to let you choose the Sims installation and the language. Remember to save your game."),
                 Buttons = UIAlertButton.YesNo((b) =>
                 {
                     confirm.Close();

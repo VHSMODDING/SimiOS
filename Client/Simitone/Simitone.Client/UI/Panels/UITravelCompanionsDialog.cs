@@ -3,6 +3,7 @@ using FSO.Client.UI.Framework;
 using FSO.SimAntics;
 using Microsoft.Xna.Framework;
 using Simitone.Client.UI.Controls;
+using Simitone.Client.Utils;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,7 +27,7 @@ namespace Simitone.Client.UI.Panels
         {
             Current = this;
             Candidates = candidates;
-            Caption = "Qui part avec " + leaving.Name + " ?";
+            Caption = Lang.T("Qui part avec ", "Who goes with ") + leaving.Name + Lang.T(" ?", "?");
             const int BTN_W = 300, GAP = 24, PER_ROW = 3;
             var rows = (candidates.Count + PER_ROW - 1) / PER_ROW;
             var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
@@ -54,11 +55,11 @@ namespace Simitone.Client.UI.Panels
             }
 
             var y = 110 + rows * 120 + 20;
-            var cancel = new UIBigButton(false) { Caption = "Annuler", Width = 300 };
+            var cancel = new UIBigButton(false) { Caption = Lang.T("Annuler", "Cancel"), Width = 300 };
             cancel.Position = new Vector2(width / 2 - 320, y);
             cancel.OnButtonClick += (b) => Finish(null);
             body.Add(cancel);
-            var go = new UIBigButton(true) { Caption = "Partir", Width = 300 };
+            var go = new UIBigButton(true) { Caption = Lang.T("Partir", "Go"), Width = 300 };
             go.Position = new Vector2(width / 2 + 20, y);
             go.OnButtonClick += (b) => Finish(Chosen.ToList());
             body.Add(go);

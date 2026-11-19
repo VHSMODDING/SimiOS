@@ -7,71 +7,67 @@ using Simitone.Client.UI.Model;
 using Simitone.Client.Utils;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Saves: load one, delete one, or start a new game in the city chosen on the start menu.
-    /// "OnLoaded" is called once a save is loaded, to go on to the neighbourhood.
+    /// Saves, in two tabs that never mix:
+    /// - Solo: load, delete, or start a new game in the city chosen on the start menu;
+    /// - Multiplayer: the cities this player hosts (host one, or a new one) and the copies of
+    ///   other players' cities; join a game on the local network.
+    /// "OnLoaded" is called once a save is loaded (and hosted, if so), to go on to the neighbourhood.
     /// </summary>
     public class UISavesDialog : UIMobileDialog
     {
         public event Action OnLoaded;
 
-        private const int PER_PAGE = 4, ROW_H = 125, CONTENT_W = 1100;
+        private const int PER_PAGE = 4, ROW_H = 112, CONTENT_W = 1100, LIST_TOP = 215, TABS_Y = 95;
         private UIContainer Body;
-        private UIContainer Rows;
+        private UIContainer Rows, Footer;
         private List<SaveManager.SaveInfo> Saves;
         private int Page;
         private string NewCity;
-        private UIBigButton PrevPage, NextPage;
-        private UILabel PageLabel;
+        private bool MultiTab;
+        private UIBigButton SoloTab, MultiTabButton;
         private int Left;
 
         public static UISavesDialog Current;
 
-        public UISavesDialog(string newCity)
+        public UISavesDialog(string newCity, bool multiplayer = false)
         {
             Current = this;
             NewCity = newCity;
-            Caption = "Parties";
+            MultiTab = multiplayer;
+            Caption = Lang.T("Parties", "Games");
             var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
             Body = new UIContainer();
             Body.ScaleX = Body.ScaleY = scale;
             Body.Position = new Vector2(0, 80 - 80 * scale);
             Add(Body);
-            SetHeight((int)((100 + PER_PAGE * ROW_H + 150) * scale) + 20);
+            SetHeight((int)((LIST_TOP + PER_PAGE * ROW_H + 170) * scale) + 20);
             var width = (int)(Width / scale);
             Left = (width - CONTENT_W) / 2;
 
+            //the two tabs
+            SoloTab = new UIBigButton(false) { Caption = Lang.T("Solo", "Solo"), Width = 260 };
+            SoloTab.Position = new Vector2(Left, TABS_Y);
+            SoloTab.OnButtonClick += (b) => { MultiTab = false; Page = 0; Refresh(); };
+            Body.Add(SoloTab);
+            MultiTabButton = new UIBigButton(false) { Caption = Lang.T("Multijoueur", "Multiplayer"), Width = 320 };
+            MultiTabButton.Position = new Vector2(Left + 280, TABS_Y);
+            MultiTabButton.OnButtonClick += (b) => { MultiTab = true; Page = 0; Refresh(); };
+            Body.Add(MultiTabButton);
+            var where = Label(Lang.T("Nouvelle partie dans : ", "New games in: ") + SaveManager.CityName(NewCity), 20, new Color(200, 200, 200));
+            where.Alignment = TextAlignment.Right | TextAlignment.Middle;
+            where.Size = new Vector2(480, 100);
+            where.Position = new Vector2(Left + CONTENT_W - 480, TABS_Y);
+            Body.Add(where);
+
             Rows = new UIContainer();
             Body.Add(Rows);
-
-            var y = 100 + PER_PAGE * ROW_H + 20;
-            var create = new UIBigButton(true) { Caption = "Nouvelle partie", Width = 360 };
-            create.CaptionStyle.Size = 30;
-            create.Position = new Vector2(Left, y);
-            create.OnButtonClick += (b) => CreateNew();
-            Body.Add(create);
-
-            PrevPage = new UIBigButton(false) { Caption = "<", Width = 100 };
-            PrevPage.Position = new Vector2(Left + 420, y);
-            PrevPage.OnButtonClick += (b) => { Page--; Refresh(); };
-            Body.Add(PrevPage);
-            PageLabel = Label("", 26, Color.White);
-            PageLabel.Alignment = TextAlignment.Center | TextAlignment.Middle;
-            PageLabel.Position = new Vector2(Left + 520, y);
-            PageLabel.Size = new Vector2(120, 100);
-            Body.Add(PageLabel);
-            NextPage = new UIBigButton(false) { Caption = ">", Width = 100 };
-            NextPage.Position = new Vector2(Left + 640, y);
-            NextPage.OnButtonClick += (b) => { Page++; Refresh(); };
-            Body.Add(NextPage);
-
-            var close = new UIBigButton(false) { Caption = "Fermer", Width = 300 };
-            close.Position = new Vector2(Left + CONTENT_W - 300, y);
-            close.OnButtonClick += (b) => Close();
-            Body.Add(close);
+            Footer = new UIContainer();
+            Body.Add(Footer);
 
             Saves = SaveManager.List();
             Refresh();
@@ -87,49 +83,86 @@ namespace Simitone.Client.UI.Panels
             return label;
         }
 
+        private static string Short(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";
+
+        private UIBigButton Button(UIContainer into, string caption, bool green, int width, int x, int y, Action click)
+        {
+            var button = new UIBigButton(green) { Caption = caption, Width = width };
+            button.CaptionStyle.Size = 28;
+            button.Position = new Vector2(x, y);
+            button.OnButtonClick += (b) => click();
+            into.Add(button);
+            return button;
+        }
+
         private void Refresh()
         {
+            SoloTab.SetGreen(!MultiTab);
+            MultiTabButton.SetGreen(MultiTab);
             foreach (var child in new List<UIElement>(Rows.GetChildren())) Rows.Remove(child);
-            var pages = Math.Max(1, (Saves.Count + PER_PAGE - 1) / PER_PAGE);
-            Page = Math.Clamp(Page, 0, pages - 1);
-            PageLabel.Caption = (Page + 1) + " / " + pages;
-            PrevPage.Visible = NextPage.Visible = PageLabel.Visible = pages > 1;
+            foreach (var child in new List<UIElement>(Footer.GetChildren())) Footer.Remove(child);
 
-            if (Saves.Count == 0)
+            var shown = Saves.Where(x => x.IsMultiplayer == MultiTab).ToList();
+            var pages = Math.Max(1, (shown.Count + PER_PAGE - 1) / PER_PAGE);
+            Page = Math.Clamp(Page, 0, pages - 1);
+
+            if (shown.Count == 0)
             {
-                var empty = Label("Aucune partie. Commencez-en une nouvelle.", 26, Color.White);
-                empty.Position = new Vector2(Left, 120);
+                var empty = Label(MultiTab
+                    ? Lang.T("Aucune ville multijoueur. Créez-en une pour l'héberger, ou rejoignez un ami.", "No multiplayer city. Create one to host it, or join a friend.")
+                    : Lang.T("Aucune partie. Commencez-en une nouvelle.", "No game. Start a new one."), 24, Color.White);
+                empty.Position = new Vector2(Left, LIST_TOP + 20);
                 Rows.Add(empty);
             }
 
             for (int i = 0; i < PER_PAGE; i++)
             {
                 var index = Page * PER_PAGE + i;
-                if (index >= Saves.Count) break;
-                var save = Saves[index];
-                var y = 100 + i * ROW_H;
+                if (index >= shown.Count) break;
+                var save = shown[index];
+                var y = LIST_TOP + i * ROW_H;
                 var current = SaveManager.IsCurrent(save);
 
-                var name = Label(save.Name + (current ? "  (en cours)" : ""), 30, current ? new Color(120, 235, 170) : Color.White);
+                var name = Label(Short(save.Name, 26) + (current ? Lang.T("  (en cours)", "  (current)") : ""), 30, current ? new Color(120, 235, 170) : Color.White);
                 name.Position = new Vector2(Left, y + 10);
                 Rows.Add(name);
-                var city = SaveManager.CityName(save.City);
-                var detail = Label(city + " · dernière partie le " + save.LastPlayed.ToString("dd/MM/yyyy HH:mm"), 20, new Color(200, 200, 200));
+                var kind = save.Multiplayer == "guest" ? Lang.T("ville d'un ami", "a friend's city") + " · " : save.Multiplayer == "host" ? Lang.T("vous hébergez", "you host") + " · " : "";
+                var detail = Label(kind + SaveManager.CityName(save.City) + " · " + save.LastPlayed.ToString(Lang.French ? "dd/MM/yyyy HH:mm" : "MM/dd/yyyy HH:mm"), 20, new Color(200, 200, 200));
                 detail.Position = new Vector2(Left, y + 55);
                 Rows.Add(detail);
 
-                var load = new UIBigButton(true) { Caption = "Charger", Width = 230 };
-                load.CaptionStyle.Size = 30;
-                load.Position = new Vector2(Left + CONTENT_W - 500, y);
-                load.OnButtonClick += (b) => LoadSave(save);
-                Rows.Add(load);
-
-                var delete = new UIBigButton(false) { Caption = "Supprimer", Width = 250 };
-                delete.CaptionStyle.Size = 30;
-                delete.Position = new Vector2(Left + CONTENT_W - 250, y);
-                delete.OnButtonClick += (b) => ConfirmDelete(save);
-                Rows.Add(delete);
+                if (save.Multiplayer == "host")
+                    Button(Rows, Lang.T("Héberger", "Host"), true, 230, Left + CONTENT_W - 500, y, () => Host(save));
+                else
+                    Button(Rows, Lang.T("Charger", "Load"), true, 230, Left + CONTENT_W - 500, y, () => LoadSave(save));
+                Button(Rows, Lang.T("Supprimer", "Delete"), false, 250, Left + CONTENT_W - 250, y, () => ConfirmDelete(save));
             }
+
+            //footer: new game (and join, in multiplayer), pages, close
+            var fy = LIST_TOP + PER_PAGE * ROW_H + 20;
+            var x = Left;
+            if (MultiTab)
+            {
+                Button(Footer, Lang.T("Nouvelle ville", "New city"), true, 300, x, fy, () => CreateNew(true));
+                Button(Footer, Lang.T("Rejoindre…", "Join…"), false, 260, x + 320, fy, Join);
+                x += 600;
+            }
+            else
+            {
+                Button(Footer, Lang.T("Nouvelle partie", "New game"), true, 340, x, fy, () => CreateNew(false));
+                x += 360;
+            }
+            if (pages > 1)
+            {
+                Button(Footer, "<", false, 90, x, fy, () => { Page--; Refresh(); });
+                var pageLabel = Label((Page + 1) + "/" + pages, 24, Color.White);
+                pageLabel.Alignment = TextAlignment.Center | TextAlignment.Middle;
+                pageLabel.Position = new Vector2(x + 90, fy);
+                pageLabel.Size = new Vector2(80, 100);
+                Footer.Add(pageLabel);
+                Button(Footer, ">", false, 90, x + 170, fy, () => { Page++; Refresh(); });
+            }
+            Button(Footer, Lang.T("Fermer", "Close"), false, 240, Left + CONTENT_W - 240, fy, Close);
         }
 
         public void LoadSave(SaveManager.SaveInfo save)
@@ -139,11 +172,28 @@ namespace Simitone.Client.UI.Panels
             OnLoaded?.Invoke();
         }
 
-        public void CreateNew()
+        /// <summary>Multiplayer: plays this city and lets another player join it.</summary>
+        public void Host(SaveManager.SaveInfo save)
         {
-            SaveManager.Create(NewCity);
+            SaveManager.Load(save);
+            CityNet.StartHost(save.Name);
             Close();
             OnLoaded?.Invoke();
+        }
+
+        public void CreateNew(bool multiplayer)
+        {
+            var save = SaveManager.Create(NewCity, multiplayer);
+            if (multiplayer) CityNet.StartHost(save.Name);
+            Close();
+            OnLoaded?.Invoke();
+        }
+
+        private void Join()
+        {
+            var play = OnLoaded;
+            Close();
+            UIScreen.GlobalShowDialog(new UIJoinDialog(() => play?.Invoke()), true);
         }
 
         private void ConfirmDelete(SaveManager.SaveInfo save)
@@ -151,10 +201,12 @@ namespace Simitone.Client.UI.Panels
             UIMobileAlert confirm = null;
             confirm = new UIMobileAlert(new UIAlertOptions()
             {
-                Title = "Supprimer la partie",
+                Title = Lang.T("Supprimer la partie", "Delete game"),
                 Message = save.Original
-                    ? "« " + save.Name + " » sera remise à zéro : le quartier repartira de celui de votre installation des Sims. Continuer ?"
-                    : "« " + save.Name + " » sera supprimée définitivement. Continuer ?",
+                    ? Lang.T("« " + save.Name + " » sera remise à zéro : le quartier repartira de celui de votre installation des Sims. Continuer ?",
+                             "“" + save.Name + "” will be reset: the neighbourhood will start again from your Sims installation. Continue?")
+                    : Lang.T("« " + save.Name + " » sera supprimée définitivement. Continuer ?",
+                             "“" + save.Name + "” will be deleted for good. Continue?"),
                 Buttons = UIAlertButton.YesNo((b) =>
                 {
                     confirm.Close();

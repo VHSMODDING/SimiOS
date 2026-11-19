@@ -108,8 +108,8 @@ namespace Simitone.Client.Utils
             var heads = AgeChange.Heads(avatar, false);
             if (body == null || heads.Count == 0) { Done(id); return; }
             var female = AgeChange.IsFemale(avatar);
-            Ask(id, avatar.Name + " devient adulte : choisissez sa tête",
-                ADULT_TEMPLATE, female, heads, AgeChange.BodyOutfit(body, female), "Au hasard", (res) =>
+            Ask(id, avatar.Name + Lang.T(" devient adulte : choisissez sa tête", " grows up: choose a head"),
+                ADULT_TEMPLATE, female, heads, AgeChange.BodyOutfit(body, female), Lang.T("Au hasard", "Random"), (res) =>
                 {
                     var head = heads[res >= 0 ? res % heads.Count : Rand.Next(heads.Count)];
                     AgeChange.GrowUp(avatar, VM.Context, body, head.Item1, head.Item2, Rand);
@@ -124,8 +124,8 @@ namespace Simitone.Client.Utils
         {
             var heads = AgeChange.Heads(avatar, true);
             var female = AgeChange.IsFemale(avatar);
-            Ask(id, avatar.Name + " prend de l'âge : choisissez sa tête",
-                avatar.Object.OBJ.GUID, female, heads, null, "Garder", (res) =>
+            Ask(id, avatar.Name + Lang.T(" prend de l'âge : choisissez sa tête", " is getting older: choose a head"),
+                avatar.Object.OBJ.GUID, female, heads, null, Lang.T("Garder", "Keep"), (res) =>
                 {
                     if (res >= 0) AgeChange.SetHead(avatar, heads[res % heads.Count].Item1, heads[res % heads.Count].Item2);
                     var store = AgingStore.Get();
@@ -140,7 +140,7 @@ namespace Simitone.Client.Utils
             var speed = Math.Max(1, Math.Min(3, VM.SpeedMultiplier));
             screen?.ChangeSpeedTo(0);
             var alert = new Simitone.Client.UI.Panels.LotControls.UISelectSkinAlert(caption, VM, baseGUID, female ? "fa" : "ma",
-                heads.Select(x => x.Item1).ToList(), heads.Select(x => x.Item2).ToList(), body, "Choisir", cancel);
+                heads.Select(x => x.Item1).ToList(), heads.Select(x => x.Item2).ToList(), body, Lang.T("Choisir", "Choose"), cancel);
             Current = alert;
             alert.OnResult += (res) =>
             {

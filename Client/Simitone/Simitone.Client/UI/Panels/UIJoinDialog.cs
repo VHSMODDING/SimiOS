@@ -13,82 +13,6 @@ using System.Linq;
 namespace Simitone.Client.UI.Panels
 {
     /// <summary>
-    /// Multiplayer on the local network: host one of your saves as a shared city, or join a city
-    /// hosted by another player. "Play" goes on to the neighbourhood once the city is ready.
-    /// </summary>
-    public class UIMultiplayerDialog : UIMobileDialog
-    {
-        private Action Play;
-        private string City;
-
-        public UIMultiplayerDialog(string city, Action play)
-        {
-            Play = play;
-            City = city;
-            Caption = "Multijoueur";
-            var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
-            var body = new UIContainer();
-            body.ScaleX = body.ScaleY = scale;
-            body.Position = new Vector2(0, 80 - 80 * scale);
-            Add(body);
-            SetHeight((int)(520 * scale) + 20);
-            var width = (int)(Width / scale);
-            const int W = 460, GAP = 60;
-            var left = (width - (W * 2 + GAP)) / 2;
-
-            var intro = Label("Jouez à deux dans la même ville, sur le même réseau local.", 24);
-            intro.Position = new Vector2(left, 110);
-            body.Add(intro);
-
-            var host = new UIBigButton(true) { Caption = "Héberger une partie", Width = W };
-            host.CaptionStyle.Size = 28;
-            host.Position = new Vector2(left, 190);
-            host.OnButtonClick += (b) => ChooseSaveToHost();
-            body.Add(host);
-
-            var join = new UIBigButton(true) { Caption = "Rejoindre une partie", Width = W };
-            join.CaptionStyle.Size = 28;
-            join.Position = new Vector2(left + W + GAP, 190);
-            join.OnButtonClick += (b) =>
-            {
-                var dialog = new UIJoinDialog(Play);
-                Close();
-                UIScreen.GlobalShowDialog(dialog, true);
-            };
-            body.Add(join);
-
-            var close = new UIBigButton(false) { Caption = "Fermer", Width = 300 };
-            close.Position = new Vector2((width - 300) / 2, 340);
-            close.OnButtonClick += (b) => Close();
-            body.Add(close);
-        }
-
-        private static UILabel Label(string text, int size)
-        {
-            var label = new UILabel();
-            label.CaptionStyle = label.CaptionStyle.Clone();
-            label.CaptionStyle.Size = size;
-            label.CaptionStyle.Color = Color.White;
-            label.Caption = text;
-            return label;
-        }
-
-        /// <summary>Host: pick (or start) the save to share, then host it and play.</summary>
-        public void ChooseSaveToHost()
-        {
-            var saves = new UISavesDialog(City) { Caption = "Quelle partie héberger ?" };
-            saves.OnLoaded += () =>
-            {
-                var current = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
-                CityNet.StartHost(current?.Name ?? "Ville");
-                Play?.Invoke();
-            };
-            Close();
-            UIScreen.GlobalShowDialog(saves, true);
-        }
-    }
-
-    /// <summary>
     /// Join: the cities announced on the local network (refreshed live), or an address typed in.
     /// Once the host's save has arrived, it is loaded and the game goes on to the neighbourhood.
     /// </summary>
@@ -107,7 +31,7 @@ namespace Simitone.Client.UI.Panels
         {
             Current = this;
             Play = play;
-            Caption = "Rejoindre une partie";
+            Caption = Lang.T("Rejoindre une partie", "Join a game");
             var scale = Math.Clamp(ScrHeight / 1000f, 0.45f, 1f);
             Body = new UIContainer();
             Body.ScaleX = Body.ScaleY = scale;
@@ -128,13 +52,13 @@ namespace Simitone.Client.UI.Panels
             Body.Add(Rows);
 
             var y = 110 + ROWS * ROW_H + 60;
-            var ip = new UIBigButton(false) { Caption = "Adresse IP…", Width = 320 };
+            var ip = new UIBigButton(false) { Caption = Lang.T("Adresse IP…", "IP address…"), Width = 320 };
             ip.CaptionStyle.Size = 30;
             ip.Position = new Vector2(Left, y);
             ip.OnButtonClick += (b) => AskAddress();
             Body.Add(ip);
 
-            var close = new UIBigButton(false) { Caption = "Fermer", Width = 300 };
+            var close = new UIBigButton(false) { Caption = Lang.T("Fermer", "Close"), Width = 300 };
             close.Position = new Vector2(Left + CONTENT_W - 300, y);
             close.OnButtonClick += (b) => { if (CityNet.Mode == CityNet.NetMode.Guest && !CityNet.Connected) CityNet.Stop(); Close(); };
             Body.Add(close);
@@ -157,7 +81,7 @@ namespace Simitone.Client.UI.Panels
             base.Update(state);
             StatusLabel.Caption = CityNet.Mode == CityNet.NetMode.Guest
                 ? CityNet.Status
-                : "Recherche des villes sur le réseau local…";
+                : Lang.T("Recherche des villes sur le réseau local…", "Looking for cities on the local network…");
             var list = string.Join(";", CityNet.Hosts.Select(x => x.Address + x.Save));
             if (list != LastList) { LastList = list; RefreshRows(); }
         }
@@ -178,7 +102,7 @@ namespace Simitone.Client.UI.Panels
             var hosts = CityNet.Hosts;
             if (hosts.Count == 0)
             {
-                var none = Text("Aucune ville trouvée pour l'instant.", 24, Color.White);
+                var none = Text(Lang.T("Aucune ville trouvée pour l'instant.", "No city found yet."), 24, Color.White);
                 none.Position = new Vector2(Left, 160);
                 Rows.Add(none);
             }
@@ -189,10 +113,10 @@ namespace Simitone.Client.UI.Panels
                 var name = Text(host.Save, 30, Color.White);
                 name.Position = new Vector2(Left, y + 8);
                 Rows.Add(name);
-                var detail = Text("hébergée par " + host.Name + " · " + host.Address, 20, new Color(200, 200, 200));
+                var detail = Text(Lang.T("hébergée par ", "hosted by ") + host.Name + " · " + host.Address, 20, new Color(200, 200, 200));
                 detail.Position = new Vector2(Left, y + 52);
                 Rows.Add(detail);
-                var join = new UIBigButton(true) { Caption = "Rejoindre", Width = 260 };
+                var join = new UIBigButton(true) { Caption = Lang.T("Rejoindre", "Join"), Width = 260 };
                 join.CaptionStyle.Size = 30;
                 join.Position = new Vector2(Left + CONTENT_W - 260, y);
                 join.OnButtonClick += (b) => CityNet.Join(host.Address, host.Port);
@@ -205,8 +129,8 @@ namespace Simitone.Client.UI.Panels
             UIMobileAlert ask = null;
             ask = new UIMobileAlert(new UIAlertOptions()
             {
-                Title = "Adresse IP de l'hôte",
-                Message = "L'adresse de l'hôte se trouve chez lui dans Réglages système > Réseau (par exemple 192.168.1.20).",
+                Title = Lang.T("Adresse IP de l'hôte", "Host IP address"),
+                Message = Lang.T("L'adresse de l'hôte se trouve chez lui dans Réglages système > Réseau (par exemple 192.168.1.20).", "The host finds their address in System Settings > Network (for example 192.168.1.20)."),
                 TextEntry = true,
                 Buttons = UIAlertButton.Ok((b) =>
                 {

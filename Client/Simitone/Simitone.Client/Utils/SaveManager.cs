@@ -26,6 +26,9 @@ namespace Simitone.Client.Utils
             public string City = "simville";
             public DateTime LastPlayed;
             public bool Original;
+            /// <summary>"" solo, "host" a city this player hosts, "guest" a copy of another player's city.</summary>
+            public string Multiplayer = "";
+            public bool IsMultiplayer => Multiplayer != "";
         }
 
         private const string INFO_FILE = "SimitoneSave.txt";
@@ -65,7 +68,7 @@ namespace Simitone.Client.Utils
 
         private static SaveInfo ReadInfo(string path, bool original)
         {
-            var info = new SaveInfo { Path = path, Original = original, Name = original ? "Partie principale" : System.IO.Path.GetFileName(path.TrimEnd('/')) };
+            var info = new SaveInfo { Path = path, Original = original, Name = original ? Lang.T("Partie principale", "Main game") : System.IO.Path.GetFileName(path.TrimEnd('/')) };
             try
             {
                 var file = System.IO.Path.Combine(path, INFO_FILE);
@@ -79,6 +82,7 @@ namespace Simitone.Client.Utils
                         var value = line.Substring(split + 1).Trim();
                         if (key == "name" && value != "") info.Name = value;
                         if (key == "city" && value != "") info.City = value;
+                        if (key == "multiplayer") info.Multiplayer = value;
                     }
                 }
                 var ngbh = System.IO.Path.Combine(path, "Neighborhood.iff");
@@ -92,7 +96,9 @@ namespace Simitone.Client.Utils
         {
             try
             {
-                File.WriteAllLines(System.IO.Path.Combine(info.Path, INFO_FILE), new[] { "name=" + info.Name, "city=" + info.City });
+                var lines = new List<string> { "name=" + info.Name, "city=" + info.City };
+                if (info.IsMultiplayer) lines.Add("multiplayer=" + info.Multiplayer);
+                File.WriteAllLines(System.IO.Path.Combine(info.Path, INFO_FILE), lines);
             }
             catch (Exception e) { Console.WriteLine("Could not write save info: " + e.Message); }
         }
@@ -157,6 +163,14 @@ namespace Simitone.Client.Utils
             return 1;
         }
 
+        /// <summary>Marks a save as a multiplayer city (hosted by this player).</summary>
+        public static void MarkMultiplayer(SaveInfo save, string kind)
+        {
+            if (save == null || save.Original) return;
+            save.Multiplayer = kind;
+            WriteInfo(save);
+        }
+
         public static string CityName(string city)
         {
             if (city == "sunrisecrater") return "Sunrise Crater";
@@ -165,24 +179,26 @@ namespace Simitone.Client.Utils
         }
 
         /// <summary>A new save: a fresh copy of the installed game's neighbourhood, as in the game files.</summary>
-        public static SaveInfo Create(string city)
+        public static SaveInfo Create(string city, bool multiplayer = false)
         {
             Directory.CreateDirectory(SavesRoot);
             var cityName = CityName(city);
             var existing = List().Select(x => x.Name).ToHashSet();
             int n = 1;
             string name;
-            do name = cityName + " " + n++; while (existing.Contains(name));
+            do name = cityName + " (" + n++ + ")"; while (existing.Contains(name));
 
             var folder = "save-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-            var info = new SaveInfo { Path = Normalize(System.IO.Path.Combine(SavesRoot, folder)), Name = name, City = city };
+            var info = new SaveInfo { Path = Normalize(System.IO.Path.Combine(SavesRoot, folder)), Name = name, City = city, Multiplayer = multiplayer ? "host" : "" };
             //loading a missing folder copies the installed neighbourhood into it
             GlobalSettings.Default.CurrentSave = info.Path;
             GlobalSettings.Default.NeighbourhoodCity = city;
             GlobalSettings.Default.Save();
             WorldClock.Forget();
-            //Sunrise Crater has no TS1 neighbourhood yet: it starts from Simville's
-            Content.Get().Neighborhood.InitFolder(info.Path, UserDataName(city == "sunrisecrater" ? 1 : NeighbourhoodOf(city)));
+            //Sunrise Crater is a town of its own: it starts from the game's blank neighbourhood
+            //(its houses empty, as the Simvilles 2-4), with the Sims' townies
+            Content.Get().Neighborhood.InitFolder(info.Path, city == "sunrisecrater" && Directory.Exists(System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", "TemplateUserData"))
+                ? "TemplateUserData" : UserDataName(NeighbourhoodOf(city)));
             WriteInfo(info);
             info.LastPlayed = DateTime.Now;
             return info;
