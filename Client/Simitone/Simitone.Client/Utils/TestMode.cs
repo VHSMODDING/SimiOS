@@ -219,19 +219,41 @@ namespace Simitone.Client.Utils
                     if (screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
                     {
                         Log("guest at home: " + lotSims() + " ; host is at house " + CityNet.PeerHouse);
-                        VisitTravel.VisitNow(screen, (short)CityNet.PeerHouse, false);
+                        VisitTravel.VisitNow(screen, (short)CityNet.PeerHouse, true);
                         NetStep++; NetStart2 = DateTime.Now;
                     }
                     break;
-                case 4: if ((DateTime.Now - NetStart2).TotalSeconds > 20) { Log("guest visiting: " + lotSims()); PendingShot = Path.Combine(OutDir, "guest_visit.png"); NetStep++; } break;
-                case 5: if ((DateTime.Now - NetStart2).TotalSeconds > 35) { Log("guest visiting: " + lotSims() + " time " + screen.vm?.Context.Clock.Hours + ":" + screen.vm?.Context.Clock.Minutes); PendingShot = Path.Combine(OutDir, "guest_visit2.png"); NetStep++; } break;
+                case 4:
+                    if ((DateTime.Now - NetStart2).TotalSeconds > 20)
+                    {
+                        Log("guest visiting: " + lotSims());
+                        PendingShot = Path.Combine(OutDir, "guest_visit.png");
+                        //control: another Sim of ours (allowed), then one of the host's (refused)
+                        var mineOther = screen.vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().FirstOrDefault(x => screen.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && x != screen.SelectedAvatar);
+                        var theirs = screen.vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().FirstOrDefault(x => !screen.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && x.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1FamilyNumber) != 0);
+                        NetMine = mineOther; NetTheirs = theirs;
+                        if (mineOther != null) screen.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = mineOther.ObjectID });
+                        NetStep++;
+                    }
+                    break;
+                case 5 when NetSubStep == 0:
+                    if ((DateTime.Now - NetStart2).TotalSeconds > 25)
+                    {
+                        Log("guest control after switching to " + NetMine?.Name + ": me=" + screen.SelectedAvatar?.Name);
+                        if (NetTheirs != null) screen.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = NetTheirs.ObjectID });
+                        NetSubStep = 1;
+                    }
+                    break;
+                case 5: if ((DateTime.Now - NetStart2).TotalSeconds > 35) { Log("guest control after trying " + NetTheirs?.Name + ": me=" + screen.SelectedAvatar?.Name); Log("guest visiting: " + lotSims() + " time " + screen.vm?.Context.Clock.Hours + ":" + screen.vm?.Context.Clock.Minutes); PendingShot = Path.Combine(OutDir, "guest_visit2.png"); NetStep++; } break;
                 case 6: if ((DateTime.Now - NetStart2).TotalSeconds > 40) { Log("guest: going home"); screen.GoHomeFromRemote(); NetStep++; } break;
-                case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest back: " + lotSims()); NetStep++; } break;
+                case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest back: " + lotSims() + " myUID=" + screen.vm?.MyUID + " persists=" + string.Join(",", screen.vm?.Context.ObjectQueries.Avatars.Select(x => x.Name + ":" + x.PersistID) ?? new string[0])); NetStep++; } break;
                 case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
                 case 20: if ((DateTime.Now - NetStart2).TotalSeconds > 15) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
             }
         }
         private static DateTime NetStart2;
+        private static int NetSubStep;
+        private static VMAvatar NetMine, NetTheirs;
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
         private static Simitone.Client.UI.Panels.UIMultiplayerDialog MultiDialog;

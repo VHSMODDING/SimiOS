@@ -73,12 +73,6 @@ namespace Simitone.Client.Utils
                 screen.Bg.Visible = false;
                 if (house <= 0 || house == home) return;
                 //the other player is there: join them live
-                if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
-                {
-                    TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house);
-                    screen.StartRemoteVisit(CityNet.PeerAddress, sim, (short)house);
-                    return;
-                }
                 ChooseCompanions(screen, sim, (short)house);
             };
         }
@@ -89,6 +83,13 @@ namespace Simitone.Client.Utils
             Action<List<VMAvatar>> go = (chosen) =>
             {
                 if (chosen == null) return;
+                //the other player is there: join them live, with the Sims chosen
+                if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
+                {
+                    TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house + " with " + string.Join(", ", chosen.Select(x => x.Name)));
+                    screen.StartRemoteVisit(CityNet.PeerAddress, sim, house, chosen);
+                    return;
+                }
                 var travellers = new List<VMAvatar> { sim };
                 travellers.AddRange(chosen);
                 VisitedHouse = house;
@@ -108,8 +109,9 @@ namespace Simitone.Client.Utils
             if (sim == null) return;
             if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
             {
-                TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house);
-                screen.StartRemoteVisit(CityNet.PeerAddress, sim, house);
+                var along = everyone ? Household(screen.vm, sim) : new List<VMAvatar>();
+                TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house + " with " + string.Join(", ", along.Select(x => x.Name)));
+                screen.StartRemoteVisit(CityNet.PeerAddress, sim, house, along);
                 return;
             }
             var travellers = new List<VMAvatar> { sim };

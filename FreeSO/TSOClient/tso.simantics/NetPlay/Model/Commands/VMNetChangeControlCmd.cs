@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Linq;
 
 namespace FSO.SimAntics.NetPlay.Model.Commands
 {
@@ -18,6 +19,15 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
 
             var target = vm.GetObjectById(TargetID);
             if (target == null || target is VMGameObject) return false;
+
+            //Simitone multiplayer: never take a Sim someone else controls, and a visitor only
+            //controls the Sims of their own household
+            //(player ids start at 65537: the local player, 70001+ visitors; lower ones are leftovers)
+            if (target.PersistID >= 65537 && target.PersistID != ActorUID) return false;
+            var current = vm.TS1State?.CurrentFamily;
+            if (caller != null && current != null && target is VMAvatar
+                && !current.FamilyGUIDs.Contains(caller.Object.OBJ.GUID) && current.FamilyGUIDs.Contains(target.Object.OBJ.GUID))
+                return false; //a visitor never takes the residents of the lot
 
             if (caller != null && caller.PersistID == ActorUID)
             {

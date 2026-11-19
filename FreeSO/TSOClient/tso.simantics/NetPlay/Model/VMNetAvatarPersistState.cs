@@ -13,7 +13,10 @@ namespace FSO.SimAntics.NetPlay.Model
         // some of these attributes must be saved in the database, so they must be re-initialized by the server.
         // a lot of them are not in the database, so this state storage is the only way you're getting them.
 
-        public static int CURRENT_VERSION = 5;
+        public static int CURRENT_VERSION = 6;
+        /// <summary>Simitone (TS1 multiplayer): the visitor's other Sims coming along (version 6).</summary>
+        public uint[] CompanionGUIDs = new uint[0];
+        public string[] CompanionNames = new string[0]; //as the visitor sees them (the lot's copy may be in another language)
         public int Version = CURRENT_VERSION;
 
         public string Name;
@@ -153,6 +156,10 @@ namespace FSO.SimAntics.NetPlay.Model
             {
                 writer.Write(ava);
             }
+
+            writer.Write(CompanionGUIDs?.Length ?? 0);
+            foreach (var guid in CompanionGUIDs ?? new uint[0]) writer.Write(guid);
+            for (int i = 0; i < (CompanionGUIDs?.Length ?? 0); i++) writer.Write((CompanionNames != null && i < CompanionNames.Length) ? CompanionNames[i] ?? "" : "");
         }
 
         public void Deserialize(BinaryReader reader)
@@ -198,6 +205,15 @@ namespace FSO.SimAntics.NetPlay.Model
                 {
                     IgnoredAvatars.Add(reader.ReadUInt32());
                 }
+            }
+
+            if (Version > 5)
+            {
+                var companions = reader.ReadInt32();
+                CompanionGUIDs = new uint[companions];
+                for (int i = 0; i < companions; i++) CompanionGUIDs[i] = reader.ReadUInt32();
+                CompanionNames = new string[companions];
+                for (int i = 0; i < companions; i++) CompanionNames[i] = reader.ReadString();
             }
         }
 

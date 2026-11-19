@@ -35,6 +35,21 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
                     if (door != null) VMFindLocationFor.FindLocationFor(visitor, door, vm.Context, VMPlaceRequestFlags.Default);
                     else visitor.SetPosition(LotTilePos.FromBigTile(3, 3, 1), Direction.NORTH, vm.Context);
                 }
+                //the other Sims coming along, controllable by the visitor
+                var companionGUIDs = AvatarState.CompanionGUIDs ?? new uint[0];
+                for (int ci = 0; ci < companionGUIDs.Length; ci++)
+                {
+                    var companionGUID = companionGUIDs[ci];
+                    if (companionGUID == AvatarState.CustomGUID || vm.Context.ObjectQueries.Avatars.Any(x => x.Object.OBJ.GUID == companionGUID)) continue;
+                    var companion = vm.Context.CreateObjectInstance(companionGUID, LotTilePos.OUT_OF_WORLD, Direction.NORTH)?.BaseObject as VMAvatar;
+                    if (companion == null) continue;
+                    if (!VMFindLocationFor.FindLocationFor(companion, visitor, vm.Context, VMPlaceRequestFlags.Default))
+                        companion.SetPosition(visitor.Position, Direction.NORTH, vm.Context);
+                    companion.AvatarState.Permissions = VMTSOAvatarPermissions.Owner;
+                    var companionName = (AvatarState.CompanionNames != null && ci < AvatarState.CompanionNames.Length) ? AvatarState.CompanionNames[ci] : null;
+                    if (!string.IsNullOrEmpty(companionName)) companion.Name = companionName;
+                }
+                if (!string.IsNullOrEmpty(AvatarState.Name)) visitor.Name = AvatarState.Name;
                 visitor.PersistID = ActorUID;
                 visitor.AvatarState.Permissions = VMTSOAvatarPermissions.Owner; //TS1 objects check the household, not TSO permissions; build mode is closed to visitors by the client
                 vm.Context.ObjectQueries.RegisterAvatarPersist(visitor, visitor.PersistID);

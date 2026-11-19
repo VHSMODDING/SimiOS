@@ -924,7 +924,8 @@ namespace FSO.SimAntics
             }
 
             GlobalState = input.GlobalState;
-            if (TS1)
+            //(a multiplayer visitor keeps the host's household: it is the lot's, and both sides must agree on it)
+            if (TS1 && !(Driver is NetPlay.Drivers.VMClientDriver))
             {
                 ((VMTS1LotState)input.PlatformState).CurrentFamily = TS1State.CurrentFamily;
             }

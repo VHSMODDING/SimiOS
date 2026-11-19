@@ -514,7 +514,6 @@ namespace Simitone.Client.UI.Panels
 
         public void ShowPieMenu(Point pt, UpdateState state)
         {
-            if (TestMode.Enabled) TestMode.Log("showpie at " + pt + " live=" + LiveMode + " active=" + ActiveEntity + " hover=" + World.GetObjectIDAtScreenPos(pt.X, pt.Y, GameFacade.GraphicsDevice));
             if (!LiveMode)
             {
                 /*

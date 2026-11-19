@@ -27,7 +27,10 @@ namespace Simitone.Client.UI.Panels
             Game = screen;
             Bg = Content.Get().CustomUI.Get("pswitch_bg.png").Get(GameFacade.GraphicsDevice);
             
-            var familyMembers = Game.vm.Context.ObjectQueries.Avatars.Where(x => Game.vm.TS1State.CurrentFamily.RuntimeSubset.Contains(x.Object.OBJ.GUID));
+            //on the other player's lot (live visit) the household there is theirs: list ours
+            var familyMembers = Game.RemoteVisit && Game.ActiveFamily != null
+                ? Game.vm.Context.ObjectQueries.Avatars.Where(x => Game.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID))
+                : Game.vm.Context.ObjectQueries.Avatars.Where(x => Game.vm.TS1State.CurrentFamily.RuntimeSubset.Contains(x.Object.OBJ.GUID));
             int i = 0;
             foreach (var fam in familyMembers)
             {

@@ -502,11 +502,13 @@ namespace Simitone.Client.UI.Screens
             NpcRegistry.Update(this);
             if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
                 vm.Context.Architecture.BuildBuyEnabled = false; //not our house
-            //visiting: the player only controls their own Sims, never the household living here
-            if (VisitTravel.Visiting && vm != null && vm.Ready && ActiveFamily != null && --ControlFixWait <= 0)
+            //visiting: the player only controls their own Sims, never the household living here.
+            //anywhere: if none of the household is controlled (e.g. back from a live visit), take one
+            if (vm != null && vm.Ready && vm.TS1 && ActiveFamily != null && !RemoteVisit && --ControlFixWait <= 0)
             {
                 var selected = SelectedAvatar;
-                if (selected == null || !ActiveFamily.FamilyGUIDs.Contains(selected.Object.OBJ.GUID))
+                if ((VisitTravel.Visiting && (selected == null || !ActiveFamily.FamilyGUIDs.Contains(selected.Object.OBJ.GUID)))
+                    || (!VisitTravel.Visiting && selected == null))
                 {
                     var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID)
                         ?? vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID));
@@ -1293,7 +1295,7 @@ namespace Simitone.Client.UI.Screens
         /// Joins the lot the other player is on, as "sim". The home lot is kept aside (as for any
         /// trip) and comes back with GoHomeFromRemote.
         /// </summary>
-        public void StartRemoteVisit(string address, VMAvatar sim, short house)
+        public void StartRemoteVisit(string address, VMAvatar sim, short house, List<VMAvatar> companions = null)
         {
             if (vm == null) return;
             if (!Downtown) SavedLot = vm.Save();
@@ -1303,6 +1305,8 @@ namespace Simitone.Client.UI.Screens
                 Name = sim.Name,
                 PersistID = VISITOR_UID,
                 CustomGUID = sim.Object.OBJ.GUID,
+                CompanionGUIDs = (companions ?? new List<VMAvatar>()).Select(x => x.Object.OBJ.GUID).ToArray(),
+                CompanionNames = (companions ?? new List<VMAvatar>()).Select(x => x.Name).ToArray(),
                 Permissions = FSO.SimAntics.Model.TSOPlatform.VMTSOAvatarPermissions.Owner,
                 DefaultSuits = new VMAvatarDefaultSuits(false)
             };
