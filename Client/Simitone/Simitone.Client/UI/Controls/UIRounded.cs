@@ -39,8 +39,9 @@ namespace Simitone.Client.UI.Controls
             var disc = Disc(r);
             //centre band, then the left and right bands between the corners
             el.DrawLocalTexture(batch, px, null, pos + new Vector2(r, 0), new Vector2(size.X - 2 * r, size.Y), color);
-            el.DrawLocalTexture(batch, px, null, pos + new Vector2(0, r), new Vector2(r, size.Y - 2 * r), color);
-            el.DrawLocalTexture(batch, px, null, pos + new Vector2(size.X - r, r), new Vector2(r, size.Y - 2 * r), color);
+            //(the side bands overlap the corners by a pixel: no seam once scaled)
+            el.DrawLocalTexture(batch, px, null, pos + new Vector2(0, r - 1), new Vector2(r, size.Y - 2 * r + 2), color);
+            el.DrawLocalTexture(batch, px, null, pos + new Vector2(size.X - r, r - 1), new Vector2(r, size.Y - 2 * r + 2), color);
             //corners: quarters of the disc
             el.DrawLocalTexture(batch, disc, new Rectangle(0, 0, r, r), pos, Vector2.One, color);
             el.DrawLocalTexture(batch, disc, new Rectangle(r, 0, r, r), pos + new Vector2(size.X - r, 0), Vector2.One, color);

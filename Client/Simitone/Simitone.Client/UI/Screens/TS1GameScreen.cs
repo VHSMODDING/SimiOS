@@ -206,13 +206,8 @@ namespace Simitone.Client.UI.Screens
             WindowContainer = new UIContainer();
             Add(WindowContainer);
 
-            NetStatus = new UILabel();
-            NetStatus.CaptionStyle = NetStatus.CaptionStyle.Clone();
-            NetStatus.CaptionStyle.Size = 18;
-            NetStatus.CaptionStyle.Color = new Color(120, 235, 170);
-            NetStatus.Alignment = TextAlignment.Center | TextAlignment.Top;
-            NetStatus.Size = new Vector2(ScreenWidth, 30);
-            NetStatus.Position = new Vector2(0, 8);
+            NetStatus = new UINetNotch();
+            NetStatus.Visible = false;
             Add(NetStatus);
 
             Notifications = new UINotifications();
@@ -253,7 +248,7 @@ namespace Simitone.Client.UI.Screens
                 UpdateChecker.CheckForUpdatesAsync();
             }
         }
-        private UILabel NetStatus;
+        private UINetNotch NetStatus;
         private UILabel PauseBanner;
         public UINotifications Notifications;
         private static string CitySynced;
@@ -274,15 +269,34 @@ namespace Simitone.Client.UI.Screens
             if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && !LotNet.Hosting && Driver is VMServerDriver sd)
                 LotNet.Host(sd);
             NetStatus.Visible = CityNet.Active;
-            if (!CityNet.Active) { if (PauseBanner != null) PauseBanner.Visible = false; return; }
+            if (!CityNet.Active)
+            {
+                if (PauseBanner != null) PauseBanner.Visible = false;
+                if (NetStatus != null) NetStatus.Visible = false;
+                UINotifications.TopOffset = 0;
+                return;
+            }
             //stay above the neighbourhood map and the lot, which are added later
             var children = GetChildren();
             if (children.Count > 0 && children[children.Count - 1] != NetStatus) { Remove(NetStatus); Add(NetStatus); }
-            var role = CityNet.Mode == CityNet.NetMode.Host ? Lang.T("Vous hébergez « ", "You are hosting “") + CityNet.SaveName + Lang.T(" »", "”") : Lang.T("Ville de ", "City of ") + CityNet.PeerName;
-            var peer = CityNet.Connected ? " · " + CityNet.PeerName + (CityNet.PeerHouse > 0 ? Lang.T(" est au terrain ", " is at lot ") + CityNet.PeerHouse : Lang.T(" est dans le quartier", " is in the neighbourhood")) : " · " + CityNet.Status;
-            if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) peer += " · " + CitySynced;
-            NetStatus.Caption = role + peer;
-            NetStatus.Size = new Vector2(ScreenWidth, 30);
+            //the tab on the right: hosting or a guest, the city, who is there and where
+            var host = CityNet.Mode == CityNet.NetMode.Host;
+            var title = host ? Lang.T("Multijoueur · vous hébergez", "Multiplayer · hosting") : Lang.T("Multijoueur · invité", "Multiplayer · guest");
+            var lines = new List<string>();
+            lines.Add(host ? "« " + CityNet.SaveName + " »" : Lang.T("Ville de ", "City of ") + CityNet.PeerName);
+            if (CityNet.Connected)
+            {
+                var where = CityNet.PeerHouse > 0
+                    ? (vm != null && vm.GetGlobalValue(10) == CityNet.PeerHouse && !Downtown ? Lang.T(" est chez vous", " is at your place") : Lang.T(" est au terrain ", " is at lot ") + CityNet.PeerHouse)
+                    : Lang.T(" est dans le quartier", " is in the neighbourhood");
+                lines.Add((host ? Lang.T("Vous accueillez ", "Hosting ") : Lang.T("Hôte : ", "Host: ")) + CityNet.PeerName);
+                lines.Add(RemoteVisit ? Lang.T("Vous êtes chez ", "You are at ") + CityNet.PeerName + Lang.T("", "'s") : CityNet.PeerName + where);
+            }
+            else lines.Add(CityNet.PendingName != null ? CityNet.PendingName + Lang.T(" demande à entrer…", " asks to come in…") : CityNet.Status);
+            if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) lines.Add(CitySynced);
+            NetStatus.Visible = true;
+            NetStatus.Set(title, lines, ScreenWidth, 12);
+            UINotifications.TopOffset = (int)NetStatus.Size.Y + 10;
             //multiplayer: normal speed, or paused when either player paused the city
             var cityTarget = CityNet.Paused ? 0 : 1;
             if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != cityTarget && vm.SpeedMultiplier != -1) ChangeSpeedTo(cityTarget);

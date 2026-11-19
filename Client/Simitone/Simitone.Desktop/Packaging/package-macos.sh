@@ -57,6 +57,8 @@ plutil -replace CFBundleDisplayName -string "SimiOS" "$app/Contents/Info.plist"
 # SimiOS's icon (Finder, Dock, Launchpad)
 cp "$repo_root/Client/Simitone/Simitone.Desktop/Packaging/SimiOS.icns" "$resources/Icon.icns"
 plutil -replace CFBundleIconFile -string "Icon.icns" "$app/Contents/Info.plist"
+# the running game's Dock icon comes from the window icon (SDL): the same picture
+cp "$repo_root/Client/Simitone/Simitone.Desktop/Packaging/Icon.bmp" "$macos/Icon.bmp"
 
 # MonoGame's macOS native libraries are not copied by the framework pack.
 package_root=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}

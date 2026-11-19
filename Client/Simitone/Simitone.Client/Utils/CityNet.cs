@@ -31,7 +31,11 @@ namespace Simitone.Client.Utils
         public enum NetMode { Off, Host, Guest }
         public static NetMode Mode { get; private set; } = NetMode.Off;
         public static bool Active => Mode != NetMode.Off;
-        public static bool Connected => Peer != null;
+        /// <summary>Playing together: the other player is there and was let in by the host.</summary>
+        public static bool Connected => Peer != null && Accepted;
+        private static bool Accepted;
+        /// <summary>Host: a player asking to join, until the host answers.</summary>
+        public static string PendingName { get; private set; }
 
         /// <summary>The player's name (asked on the first start), or the computer's.</summary>
         public static string PlayerName => PlayerProfile.Name ?? Environment.MachineName.Replace(".local", "");
@@ -232,7 +236,7 @@ namespace Simitone.Client.Utils
                     client.EndConnect(connect);
                     Attach(client);
                     Send(Msg.Hello, Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName)));
-                    Status = Lang.T("Réception de la ville…", "Receiving the city…");
+                    Status = Lang.T("En attente de l'accord de l'hôte…", "Waiting for the host to let you in…");
                     Changed();
                 }
                 catch (Exception e)
@@ -281,6 +285,8 @@ namespace Simitone.Client.Utils
             Log("peer left: " + why);
             HostWeatherMode = null;
             Paused = false;
+            Accepted = false;
+            PendingName = null;
             var wasGuest = Mode == NetMode.Guest;
             CloseLater(Peer);
             Peer = null;
@@ -309,14 +315,17 @@ namespace Simitone.Client.Utils
                         Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de SimiOS différente.", "Different SimiOS version.")));
                         return;
                     }
-                    PeerName = hello[1];
-                    Status = PeerName + Lang.T(" a rejoint la ville.", " joined the city.");
+                    //the host decides who comes in
+                    PendingName = hello[1];
+                    Status = PendingName + Lang.T(" demande à rejoindre la ville…", " asks to join the city…");
                     Log(Status);
-                    GameThread.NextUpdate((s) => SendCity());
+                    GameThread.NextUpdate((s) => AskHost(hello[1]));
                     Changed();
                     break;
-                case Msg.Welcome: //guest side
+                case Msg.Welcome: //guest side: the host let us in
                     var welcome = text.Split('|');
+                    Accepted = true;
+                    Status = Lang.T("Réception de la ville…", "Receiving the city…");
                     PeerName = welcome[0];
                     SaveName = welcome.Length > 1 ? welcome[1] : Lang.T("Ville", "City");
                     Changed();
@@ -387,6 +396,49 @@ namespace Simitone.Client.Utils
                     GameThread.NextUpdate((s) => OnFamilySynced?.Invoke(text));
                     break;
             }
+        }
+
+        /// <summary>Host: "(name) wants to join your city. Let them in?"</summary>
+        private static void AskHost(string name)
+        {
+            if (Peer == null || PendingName != name) return;
+            if (TestMode.NetTest == "host") { AnswerJoin(true); return; } //tests let the guest in
+            Simitone.Client.UI.Panels.UIMobileAlert ask = null;
+            ask = new Simitone.Client.UI.Panels.UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions()
+            {
+                Title = Lang.T("Un joueur veut vous rejoindre", "A player wants to join"),
+                Message = Lang.T("« " + name + " » veut rejoindre votre ville « " + SaveName + " ». L'accepter ?",
+                                 "“" + name + "” wants to join your city “" + SaveName + "”. Let them in?"),
+                Buttons = FSO.Client.UI.Controls.UIAlertButton.YesNo(
+                    (b) => { ask.Close(); AnswerJoin(true); },
+                    (b) => { ask.Close(); AnswerJoin(false); })
+            });
+            FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(ask, true);
+        }
+
+        private static void AnswerJoin(bool yes)
+        {
+            var name = PendingName;
+            PendingName = null;
+            if (Peer == null || name == null) { Changed(); return; }
+            if (!yes)
+            {
+                Log("refused " + name);
+                try { Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("L'hôte a refusé votre demande.", "The host turned you down."))); } catch (Exception) { }
+                var peer = Peer;
+                Peer = null;
+                PeerStream = null;
+                CloseLater(peer);
+                Status = Lang.T("En attente d'un joueur…", "Waiting for a player…");
+                Changed();
+                return;
+            }
+            PeerName = name;
+            Accepted = true;
+            Status = PeerName + Lang.T(" a rejoint la ville.", " joined the city.");
+            Log(Status);
+            SendCity();
+            Changed();
         }
 
         /// <summary>Host: sends the save being played to the guest.</summary>
@@ -519,6 +571,8 @@ namespace Simitone.Client.Utils
         {
             HostWeatherMode = null;
             Paused = false;
+            Accepted = false;
+            PendingName = null;
             if (Peer != null) { try { Send(Msg.Bye, new byte[0]); } catch { } }
             try { BeaconTimer?.Dispose(); } catch { }
             try { ClockTimer?.Dispose(); } catch { }

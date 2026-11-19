@@ -211,7 +211,7 @@ namespace Simitone.Client.UI.Panels
                 RightArea.Add(img);
             }
             var current = SaveManager.IsCurrent(save);
-            Text(RightArea, Short(save.Name, 34) + (current ? Lang.T("  (en cours)", "  (current)") : ""), 30, current ? new Color(120, 235, 170) : Color.White, x + 30, TOP + areaH - 200);
+            Text(RightArea, Short(save.Name, 34) + (current ? Lang.T("  (en cours)", "  (current)") : ""), 30, current ? Simitone.Client.UI.Model.UIStyle.Current.Accent : Color.White, x + 30, TOP + areaH - 200);
             var kind = save.Multiplayer == "guest" ? Lang.T("ville d'un ami", "a friend's city") + " · " : save.Multiplayer == "host" ? Lang.T("vous hébergez", "you host") + " · " : "";
             Text(RightArea, kind + SaveManager.CityName(save.City) + " · " + save.LastPlayed.ToString(Lang.French ? "dd/MM/yyyy HH:mm" : "MM/dd/yyyy HH:mm"), 20, new Color(200, 200, 200), x + 30, TOP + areaH - 155);
             var by = TOP + areaH - 115;
@@ -222,6 +222,8 @@ namespace Simitone.Client.UI.Panels
 
         private void Load(SaveManager.SaveInfo save)
         {
+            //a solo game (or a friend's city played offline) is never hosted
+            if (CityNet.Active) CityNet.Stop();
             SaveManager.Load(save);
             OnPlay?.Invoke();
         }
@@ -236,6 +238,7 @@ namespace Simitone.Client.UI.Panels
         private void Create()
         {
             if (Carousel.Selected.Locked) return;
+            if (!Multiplayer && CityNet.Active) CityNet.Stop();
             var save = SaveManager.Create(Carousel.Selected.ID, Multiplayer);
             if (Multiplayer) CityNet.StartHost(save.Name);
             OnPlay?.Invoke();
@@ -310,7 +313,7 @@ namespace Simitone.Client.UI.Panels
             var name = new UILabel();
             name.CaptionStyle = name.CaptionStyle.Clone();
             name.CaptionStyle.Size = 22;
-            name.CaptionStyle.Color = current ? new Color(120, 235, 170) : Color.White;
+            name.CaptionStyle.Color = current ? Simitone.Client.UI.Model.UIStyle.Current.Accent : Color.White;
             name.Caption = save.Name.Length > 26 ? save.Name.Substring(0, 25) + "…" : save.Name;
             name.Position = new Vector2(144, 14);
             Add(name);
@@ -332,9 +335,9 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            var color = Selected ? new Color(120, 235, 170) * 0.35f : (Hover ? Color.White * 0.12f : Color.White * 0.05f);
+            var color = Selected ? Simitone.Client.UI.Model.UIStyle.Current.Accent * 0.35f : (Hover ? Color.White * 0.12f : Color.White * 0.05f);
             UIRounded.Draw(this, batch, Vector2.Zero, Size, 16, color);
-            if (Selected) UIRounded.Draw(this, batch, new Vector2(0, 10), new Vector2(6, Size.Y - 20), 3, new Color(120, 235, 170));
+            if (Selected) UIRounded.Draw(this, batch, new Vector2(0, 10), new Vector2(6, Size.Y - 20), 3, Simitone.Client.UI.Model.UIStyle.Current.Accent);
             base.Draw(batch);
         }
     }

@@ -40,7 +40,7 @@ namespace Simitone.Client.UI.Panels
             }
         }
 
-        public UIMobileAlert(UIAlertOptions options) : base()
+        public UIMobileAlert(UIAlertOptions options) : base(true)
         {
             this.m_Options = options;
 
@@ -285,7 +285,7 @@ namespace Simitone.Client.UI.Panels
                 state.InputManager.SetFocus(TextBox);
                 TextBoxFocused = true;
             }
-            var off = ((Closing) ? 1 : -1) * (1 - InterpolatedAnimation) * Width;
+            var off = Popup ? 0 : ((Closing) ? 1 : -1) * (1 - InterpolatedAnimation) * Width; //(a popup's buttons stay put)
             var newIX = TargetIX + off;
             if (Icon.X != newIX)
             {

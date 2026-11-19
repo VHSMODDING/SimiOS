@@ -126,7 +126,7 @@ namespace Simitone.Client.UI.Panels
 
         private void Title(int x, int y, string text)
         {
-            Text(x, y, text, 26, new Color(120, 235, 170));
+            Text(x, y, text, 26, Simitone.Client.UI.Model.UIStyle.Current.Accent);
         }
 
         private void Toggle(int x, int y, Func<bool> get, Action<bool> set)

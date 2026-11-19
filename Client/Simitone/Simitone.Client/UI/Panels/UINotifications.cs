@@ -20,6 +20,8 @@ namespace Simitone.Client.UI.Panels
     public class UINotifications : UIContainer
     {
         public const int WIDTH = 380, GAP = 10, MAX = 5;
+        /// <summary>Room left at the top (the multiplayer tab).</summary>
+        public static int TopOffset;
         private const float LIFE = 15f, FADE = 1f;
         private List<UINotification> Items = new List<UINotification>();
 
@@ -43,7 +45,7 @@ namespace Simitone.Client.UI.Panels
         private void Layout()
         {
             var screen = UIScreen.Current;
-            float y = 70;
+            float y = 70 + TopOffset;
             foreach (var note in Items.ToList())
             {
                 //never over the bottom bar: the oldest ones go
@@ -90,7 +92,7 @@ namespace Simitone.Client.UI.Panels
             var titleLabel = new UILabel();
             titleLabel.CaptionStyle = titleLabel.CaptionStyle.Clone();
             titleLabel.CaptionStyle.Size = 15;
-            titleLabel.CaptionStyle.Color = new Color(120, 235, 170);
+            titleLabel.CaptionStyle.Color = Simitone.Client.UI.Model.UIStyle.Current.Accent;
             titleLabel.Caption = string.IsNullOrWhiteSpace(title) ? "SimiOS" : title;
             titleLabel.Position = new Vector2(14, 8);
             Add(titleLabel);
@@ -131,7 +133,7 @@ namespace Simitone.Client.UI.Panels
         {
             if (!Visible) return;
             DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(UINotifications.WIDTH, Height), new Color(10, 20, 25) * (0.88f * Opacity));
-            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(4, Height), new Color(120, 235, 170) * Opacity);
+            DrawLocalTexture(batch, Px, null, Vector2.Zero, new Vector2(4, Height), Simitone.Client.UI.Model.UIStyle.Current.Accent * Opacity);
             base.Draw(batch);
         }
     }

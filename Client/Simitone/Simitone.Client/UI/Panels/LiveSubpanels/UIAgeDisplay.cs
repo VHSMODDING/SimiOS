@@ -100,7 +100,7 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
                 var barPos = pos + new Vector2(5, ICON / 2f - 4);
                 var fill = s < Stage ? 1f : (s == Stage ? Progress : 0f);
                 DrawLocalTexture(batch, Px, null, barPos, new Vector2(BAR_W - 10, 8), new Color(0, 0, 0) * (0.5f * Opacity));
-                var color = (s == Stage && Progress > 0.85f) ? new Color(235, 180, 90) : new Color(120, 235, 170);
+                var color = (s == Stage && Progress > 0.85f) ? new Color(235, 180, 90) : Simitone.Client.UI.Model.UIStyle.Current.Accent;
                 DrawLocalTexture(batch, Px, null, barPos, new Vector2((BAR_W - 10) * fill, 8), color * Opacity);
                 pos.X += BAR_W;
             }

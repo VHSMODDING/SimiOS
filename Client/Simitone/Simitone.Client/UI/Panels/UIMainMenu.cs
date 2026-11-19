@@ -86,6 +86,7 @@ namespace Simitone.Client.UI.Panels
             ContinueButton.OnButtonClick += (btn) =>
             {
                 if (CurrentSave != null && CurrentSave.Multiplayer == "host") CityNet.StartHost(CurrentSave.Name);
+                else if (CityNet.Active) CityNet.Stop(); //a solo game is never hosted
                 OnPlay?.Invoke();
             };
             Home.Add(ContinueButton);
@@ -113,7 +114,7 @@ namespace Simitone.Client.UI.Panels
             Greeting.CaptionStyle.Shadow = true;
             RefreshGreeting();
             //first start: who is playing (kept for good)
-            if (!PlayerProfile.HasName && !TestMode.Enabled) GameThread.NextUpdate((st) => AskName());
+            if (!PlayerProfile.HasName && (!TestMode.Enabled || Environment.GetEnvironmentVariable("SIMITONE_TEST_ASKNAME") == "1")) GameThread.NextUpdate((st) => AskName());
 
             Layout();
         }

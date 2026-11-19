@@ -36,11 +36,30 @@ namespace Simitone.Client.UI.Controls
 
         protected bool Closing;
 
+        /// <summary>
+        /// SimiOS: a centred window with rounded corners over a dimmed screen (questions and
+        /// messages), instead of a band across the whole screen.
+        /// </summary>
+        public readonly bool Popup;
+        public const int POPUP_WIDTH = 1000;
+        private int ScrWidth;
+
         private float _i;
         public float InterpolatedAnimation
         {
             set
             {
+                if (Popup)
+                {
+                    //a quick pop: grows from 90% and fades in
+                    Position = new Vector2((ScrWidth - Width) / 2, (ScrHeight - Height) / 2);
+                    BackStripe.Visible = FrontStripe.Visible = TitleBg.Visible = false;
+                    TitleLabel.Y = 22;
+                    TitleLabel.CaptionStyle.Color = UIStyle.Current.Accent * value;
+                    _i = value;
+                    if (value == 0f && Closing) UIScreen.RemoveDialog(this);
+                    return;
+                }
                 Position = new Vector2(0, (ScrHeight - Height) / 2);
                 BackStripe.X = (Closing)?0:(Width * (1 - value));
                 BackStripe.BodySize = new Point((int)(value * Width), ScrHeight);
@@ -64,9 +83,13 @@ namespace Simitone.Client.UI.Controls
             }
         }
 
-        public UIMobileDialog() : base()
+        public UIMobileDialog() : this(false) { }
+
+        public UIMobileDialog(bool popup) : base()
         {
-            Width = GameFacade.Screens.CurrentUIScreen.ScreenWidth;
+            Popup = popup;
+            ScrWidth = GameFacade.Screens.CurrentUIScreen.ScreenWidth;
+            Width = popup ? Math.Min(POPUP_WIDTH, ScrWidth - 40) : ScrWidth;
             ScrHeight = GameFacade.Screens.CurrentUIScreen.ScreenHeight;
 
             BackStripe = new UIDiagonalStripe(new Point(), UIDiagonalStripeSide.LEFT, new Color(0, 70, 140) * 0.33f);
@@ -86,15 +109,30 @@ namespace Simitone.Client.UI.Controls
             TitleLabel.Alignment = TextAlignment.Top | TextAlignment.Left;
             Add(TitleLabel);
 
+            if (popup) TitleLabel.X = 40;
             InterpolatedAnimation = 0f;
-            GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "InterpolatedAnimation", 1f} }, TweenQuad.EaseOut);
+            GameFacade.Screens.Tween.To(this, popup ? 0.2f : 0.5f, new Dictionary<string, float>() { { "InterpolatedAnimation", 1f} }, TweenQuad.EaseOut);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (Popup && Visible)
+            {
+                //the screen behind dims, then the window
+                var px = FSO.Common.Utils.TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
+                DrawLocalTexture(batch, px, null, -Position, new Vector2(ScrWidth, ScrHeight), Color.Black * (0.45f * _i));
+                UIRounded.Draw(this, batch, Vector2.Zero, new Vector2(Width, Height), 28, new Color(8, 22, 32) * (0.96f * _i));
+                UIRounded.Draw(this, batch, new Vector2(28, 86), new Vector2(Width - 56, 2), 1, UIStyle.Current.Accent * (0.5f * _i));
+            }
+            base.Draw(batch);
         }
 
         public override void GameResized()
         {
             base.GameResized();
             TitleBg.SetSize(Width, 70);
-            Width = GameFacade.Screens.CurrentUIScreen.ScreenWidth;
+            ScrWidth = GameFacade.Screens.CurrentUIScreen.ScreenWidth;
+            Width = Popup ? Math.Min(POPUP_WIDTH, ScrWidth - 40) : ScrWidth;
             ScrHeight = GameFacade.Screens.CurrentUIScreen.ScreenHeight;
             InterpolatedAnimation = InterpolatedAnimation;
         }
@@ -104,6 +142,11 @@ namespace Simitone.Client.UI.Controls
             if (!Closing)
             {
                 Closing = true;
+                if (Popup)
+                {
+                    GameFacade.Screens.Tween.To(this, 0.15f, new Dictionary<string, float>() { { "InterpolatedAnimation", 0f } }, TweenQuad.EaseIn);
+                    return;
+                }
                 BackStripe.DiagSide = UIDiagonalStripeSide.RIGHT;
                 FrontStripe.DiagSide = UIDiagonalStripeSide.LEFT;
                 GameFacade.Screens.Tween.To(this, 0.3f, new Dictionary<string, float>() { { "InterpolatedAnimation", 0f } }, TweenQuad.EaseIn);

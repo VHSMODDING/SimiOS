@@ -260,7 +260,7 @@ namespace Simitone.Client.UI.Panels
             PeerLabel = new UILabel();
             PeerLabel.CaptionStyle = PeerLabel.CaptionStyle.Clone();
             PeerLabel.CaptionStyle.Size = 12;
-            PeerLabel.CaptionStyle.Color = new Color(120, 235, 170);
+            PeerLabel.CaptionStyle.Color = Simitone.Client.UI.Model.UIStyle.Current.Accent;
             PeerLabel.CaptionStyle.Shadow = true;
             PeerLabel.Alignment = TextAlignment.Center | TextAlignment.Bottom;
             PeerLabel.Size = new Vector2(160, 20);

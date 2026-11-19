@@ -20,20 +20,20 @@ namespace Simitone.Client.UI.Model
         public Color TitleBg = Color.Black * 0.85f;
 
         public Color BtnNormal = Color.White;
-        public Color BtnActive = new Color(0, 255, 128, 255);
+        public Color BtnActive = new Color(0, 225, 235, 255); //SimiOS: blue-green rather than green
         public Color BtnDisable = new Color(128, 128, 128, 255);
 
         public Color ActiveSelection = Color.Yellow;
 
         public Color Text = Color.White;
-        public Color SecondaryText = new Color(0, 255, 128, 255);
+        public Color SecondaryText = new Color(0, 225, 235, 255);
 
         public Color DialogBg = Color.Black * 0.8f;
         public Color DialogText = Color.White;
         public Color DialogTitle = Color.Black;
 
         public Color BtnTxt = new Color(0, 31, 63);
-        public Color GreenBtnTxt = new Color(0, 63, 16);
+        public Color GreenBtnTxt = new Color(0, 48, 64);
         public Color BtnTxtShadow = Color.White * 0.5f;
 
         public Color PosMoney = new Color(0, 255, 128, 255);
@@ -44,5 +44,8 @@ namespace Simitone.Client.UI.Model
         public Color SkillNeeded = new Color(255, 191, 0, 255);
 
         public Color TransColor = new Color(0, 41, 69, 255);
+
+        /// <summary>SimiOS's accent (titles, current game, notifications): blue-green.</summary>
+        public Color Accent = new Color(110, 220, 235);
     }
 }
