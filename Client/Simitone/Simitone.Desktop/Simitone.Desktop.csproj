@@ -17,6 +17,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- the window (and running Dock) icon MonoGame sets as the window opens: SimiOS's -->
+    <EmbeddedResource Include="Packaging\Icon.bmp" LogicalName="Icon.bmp" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Remove="Packaging/MonoGameHiDpiPatcher/**/*.cs" />
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.4" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />

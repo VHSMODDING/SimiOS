@@ -285,7 +285,14 @@ namespace Simitone.Client.UI.Panels
                 state.InputManager.SetFocus(TextBox);
                 TextBoxFocused = true;
             }
-            var off = Popup ? 0 : ((Closing) ? 1 : -1) * (1 - InterpolatedAnimation) * Width; //(a popup's buttons stay put)
+            if (Popup)
+            {
+                //a popup shows its buttons and icon straight away (nothing slides in)
+                Icon.Visible = Icon.Texture != null;
+                foreach (var btn in Buttons) btn.Visible = true;
+                return;
+            }
+            var off = ((Closing) ? 1 : -1) * (1 - InterpolatedAnimation) * Width;
             var newIX = TargetIX + off;
             if (Icon.X != newIX)
             {
