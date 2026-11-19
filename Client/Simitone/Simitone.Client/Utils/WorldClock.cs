@@ -57,18 +57,21 @@ namespace Simitone.Client.Utils
         private static readonly string[] DAYS = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
         private static readonly string[] DAYS_EN = { "Sun.", "Mon.", "Tue.", "Wed.", "Thu.", "Fri.", "Sat." };
 
-        /// <summary>The day of the week of the in-game date (the calendar's), e.g. "Lun.".</summary>
-        public static string Weekday(VMClock clock)
+        /// <summary>The day of the week of the in-game date (the calendar's).</summary>
+        public static DayOfWeek DayOfWeek(VMClock clock)
         {
             try
             {
                 var month = ((clock.Month - 1) % 12 + 12) % 12 + 1;
                 var year = Math.Clamp(clock.Year, 1, 9999);
                 var day = Math.Clamp(clock.DayOfMonth, 1, DateTime.DaysInMonth(year, month));
-                return (Lang.French ? DAYS : DAYS_EN)[(int)new DateTime(year, month, day).DayOfWeek];
+                return new DateTime(year, month, day).DayOfWeek;
             }
-            catch (Exception) { return ""; }
+            catch (Exception) { return System.DayOfWeek.Monday; }
         }
+
+        /// <summary>The day of the week for the clock, e.g. "Lun.".</summary>
+        public static string Weekday(VMClock clock) => (Lang.French ? DAYS : DAYS_EN)[(int)DayOfWeek(clock)];
 
         /// <summary>The in-game date and time for the clock display, e.g. "Lun. 21 juin 18:12".</summary>
         public static string Display(VMClock clock)

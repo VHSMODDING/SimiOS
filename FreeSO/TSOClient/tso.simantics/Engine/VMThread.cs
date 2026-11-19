@@ -565,6 +565,13 @@ namespace FSO.SimAntics.Engine
             return VMPrimitiveExitCode.CONTINUE;
         }
 
+        /// <summary>
+        /// SimiOS: lets the game skip an object's private routine (4096-8191), as if it had
+        /// returned true or false (null: runs as usual). Decided from the game's own state (the
+        /// in-game date) so every machine of a shared city decides the same. Checked in VMRoutine.Execute.
+        /// </summary>
+        public static Func<VMEntity, GameObject, ushort, bool?> RoutineOverride;
+
         private void ExecuteInstruction(VMStackFrame frame)
         {
             var instruction = frame.GetCurrentInstruction();

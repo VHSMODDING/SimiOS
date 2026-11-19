@@ -26,6 +26,13 @@ namespace FSO.SimAntics
             instruction = frame.GetCurrentInstruction();
             var opcode = instruction.Opcode;
 
+            if (opcode >= 4096 && opcode < 8192 && VMThread.RoutineOverride != null)
+            {
+                //SimiOS: some private routines can be skipped (weekends: no carpool)
+                var skip = VMThread.RoutineOverride(frame.Caller, frame.CodeOwner, opcode);
+                if (skip != null) return skip.Value ? VMPrimitiveExitCode.GOTO_TRUE : VMPrimitiveExitCode.GOTO_FALSE;
+            }
+
             if (opcode >= 256)
             {
                 frame.Thread.ExecuteSubRoutine(frame, opcode, (VMSubRoutineOperand)instruction.Operand);

@@ -986,6 +986,10 @@ namespace Simitone.Client.Utils
                             + " file=" + ageSim.Object.Resource.Name + " type=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(0)
                             + " names=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(11) + " g12=" + Simitone.Client.Utils.AgeChange.BodyStrings(ageSim)?.GetString(12));
                     break;
+                case "objects": //every object on the lot (base tiles), with its GUID
+                    foreach (var ent in vm.Entities.Where(x => x.MultitileGroup.BaseObject == x))
+                        Log("obj " + ent.ToString() + " guid=" + ent.Object.OBJ.GUID.ToString("X8") + " at " + ent.Position);
+                    break;
                 case "uidump": //every avatar head button on the screen and its parents
                     {
                         void Walk(FSO.Client.UI.Framework.UIElement el, string path)
@@ -997,6 +1001,10 @@ namespace Simitone.Client.Utils
                         }
                         Walk(FSO.Client.UI.Framework.UIScreen.Current, "");
                     }
+                    break;
+                case "day": //day <day of the month>
+                    vm.Context.Clock.DayOfMonth = int.Parse(arg);
+                    Log("day " + Simitone.Client.Utils.WorldClock.Display(vm.Context.Clock));
                     break;
                 case "clock": //clock <hour>: the lot's time
                     vm.Context.Clock.Hours = int.Parse(arg);

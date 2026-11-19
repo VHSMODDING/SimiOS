@@ -252,6 +252,7 @@ namespace Simitone.Client.UI.Screens
                 //the game starts with the original neighbourhood: switch to the save being played
                 SaveManager.EnsureCurrentLoaded();
                 Vehicles.Register(); //the vehicles sold in buy mode
+                Weekend.Register(); //no school bus or carpool on weekends
                 var testCity = Environment.GetEnvironmentVariable("SIMITONE_TEST_NEWCITY");
                 if (testCity != null && !TestNewCityDone) { TestNewCityDone = true; SaveManager.Create(testCity); }
                 if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.ShowMenu))
