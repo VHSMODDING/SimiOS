@@ -34,12 +34,15 @@ namespace Simitone.Client.Utils
         public static byte CurrentLanguage => GlobalSettings.Default.LanguageCode;
 
         /// <summary>macOS's own folder picker (no window of ours needed). Null if cancelled.</summary>
-        public static string ChooseFolder(string prompt)
+        public static string ChooseFolder(string prompt, string startIn = null)
         {
             if (!OperatingSystem.IsMacOS()) return null;
             try
             {
-                var script = "POSIX path of (choose folder with prompt \"" + prompt.Replace("\"", "'") + "\")";
+                //opens on "startIn" (an installation found on this Mac), so one click confirms it
+                var start = (!string.IsNullOrEmpty(startIn) && Directory.Exists(startIn))
+                    ? " default location (POSIX file \"" + startIn.TrimEnd('/').Replace("\"", "") + "\")" : "";
+                var script = "POSIX path of (choose folder with prompt \"" + prompt.Replace("\"", "'") + "\"" + start + ")";
                 var info = new ProcessStartInfo("/usr/bin/osascript")
                 {
                     RedirectStandardOutput = true,

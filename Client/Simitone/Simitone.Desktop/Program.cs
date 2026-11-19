@@ -175,7 +175,10 @@ namespace Simitone.Windows
             var setupWindow = OperatingSystem.IsMacOS(); //Windows: see Simitone.Windows
             if (setupWindow && !pathProvidedViaCommandLine)
             {
-                if (path == null || !GameSetupDialog.IsGameFolder(path))
+                //first start: the player says where The Sims 1 is (the picker opens on an installation
+                //found on this Mac, if any)
+                var firstStart = !GlobalSettings.Default.TS1InstallationConfigured;
+                if (firstStart || path == null || !GameSetupDialog.IsGameFolder(path))
                 {
                     try
                     {
@@ -186,12 +189,15 @@ namespace Simitone.Windows
                     }
                     catch (Exception) { path = null; }
                 }
-                while (path == null || !GameSetupDialog.IsGameFolder(path))
+                var suggested = path;
+                var ask = firstStart;
+                while (ask || path == null || !GameSetupDialog.IsGameFolder(path))
                 {
+                    ask = false;
                     var french = Simitone.Client.Utils.SystemLanguage.French;
                     path = Simitone.Client.Utils.GameSetup.ChooseFolder(french
-                        ? "SimiOS : choisissez le dossier principal des Sims 1 (Complete ou Legacy Collection)"
-                        : "SimiOS: choose the main The Sims 1 folder (Complete or Legacy Collection)");
+                        ? "Bienvenue dans SimiOS ! Où sont installés Les Sims 1 ? Choisissez le dossier principal du jeu (Complete ou Legacy Collection)."
+                        : "Welcome to SimiOS! Where is The Sims 1 installed? Choose the game's main folder (Complete or Legacy Collection).", suggested);
                     if (path == null) return; //cancelled: quit
                 }
                 if (!path.EndsWith("/")) path += "/";
