@@ -463,7 +463,7 @@ namespace Simitone.Client.UI.Panels.Desktop
 
         private void UpdateMoneyDisplay()
         {
-            MoneyLabel.Caption = "§" + LastMoney.ToString("##,#0");
+            MoneyLabel.Caption = "§" + LastMoney.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat);
             MoneyLabel.Visible = Game.vm.GetGlobalValue(32) == 0;
         }
 

@@ -51,6 +51,9 @@ namespace Simitone.Client.Utils
 
         public static bool IsCurrent(SaveInfo save) => Normalize(save.Path) == CurrentPath;
 
+        /// <summary>The city of the save being played ("ud1".."ud4", "sunrisecrater").</summary>
+        public static string CurrentCity => ReadInfo(CurrentPath, Normalize(CurrentPath) == OriginalPath).City;
+
         public static List<SaveInfo> List()
         {
             var result = new List<SaveInfo>();

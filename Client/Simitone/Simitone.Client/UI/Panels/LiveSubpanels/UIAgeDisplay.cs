@@ -81,7 +81,8 @@ namespace Simitone.Client.UI.Panels.LiveSubpanels
             var lived = Math.Max(0, today - (store.Peek(id, age) ?? today));
             Progress = Math.Min(1f, lived / (float)length);
             Title.Caption = Lang.T("Âge · ", "Age · ") + (Lang.French ? STAGES : STAGES_EN)[Stage];
-            Days.Caption = settings.AgingEnabled ? Lang.T("jour ", "day ") + (lived + 1) + " / " + length : Lang.T("vieillissement désactivé", "aging off");
+            //just the bar, which moves on every day (no day count)
+            Days.Caption = settings.AgingEnabled ? "" : Lang.T("vieillissement désactivé", "aging off");
         }
 
         public override void Draw(UISpriteBatch batch)

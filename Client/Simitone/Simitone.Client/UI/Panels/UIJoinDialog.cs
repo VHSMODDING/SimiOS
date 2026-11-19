@@ -147,7 +147,13 @@ namespace Simitone.Client.UI.Panels
         {
             try
             {
-                File.WriteAllLines(Path.Combine(folder, "SimitoneSave.txt"), new[] { "name=" + name, "city=simville", "multiplayer=guest" });
+                //keep the host's city (its map), from the host's own save info that came with the save
+                var city = "ud1";
+                var info = Path.Combine(folder, "SimitoneSave.txt");
+                if (File.Exists(info))
+                    foreach (var line in File.ReadAllLines(info))
+                        if (line.StartsWith("city=") && line.Length > 5) city = line.Substring(5).Trim();
+                File.WriteAllLines(info, new[] { "name=" + name, "city=" + city, "multiplayer=guest" });
             }
             catch (Exception) { }
             var full = Path.GetFullPath(folder).TrimEnd('/');

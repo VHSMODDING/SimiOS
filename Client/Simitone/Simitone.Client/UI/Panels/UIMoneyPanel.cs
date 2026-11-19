@@ -60,7 +60,7 @@ namespace Simitone.Client.UI.Panels
 
         private void UpdateMoneyDisplay()
         {
-            MoneyLabel.Caption = "§" + LastMoney.ToString("##,#0");
+            MoneyLabel.Caption = "§" + LastMoney.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat);
         }
 
         private int GetMoney()

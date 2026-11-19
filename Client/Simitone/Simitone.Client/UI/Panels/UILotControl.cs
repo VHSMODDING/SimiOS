@@ -574,7 +574,7 @@ namespace Simitone.Client.UI.Panels
                                 //for sale
                                 var retailPrice = obj.MultitileGroup.Price; //wrong... should get this from catalog
                                 var salePrice = obj.MultitileGroup.SalePrice;
-                                ShowErrorTooltip(state, 22, true, "$" + retailPrice.ToString("##,#0"), "$" + salePrice.ToString("##,#0"));
+                                ShowErrorTooltip(state, 22, true, "$" + retailPrice.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat), "$" + salePrice.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat));
                             }
                             else if ((flags & VMGameObjectDisableFlags.LotCategoryWrong) > 0)
                                 ShowErrorTooltip(state, 21, true); //category wrong
@@ -705,7 +705,7 @@ namespace Simitone.Client.UI.Panels
 
                                     var retailPrice = (int?)(item?.Price) ?? obj.MultitileGroup.Price;
                                     var salePrice = obj.MultitileGroup.SalePrice;
-                                    ShowErrorTooltip(state, 22, false, "$" + retailPrice.ToString("##,#0"), "$" + salePrice.ToString("##,#0"));
+                                    ShowErrorTooltip(state, 22, false, "$" + retailPrice.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat), "$" + salePrice.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat));
                                     TipIsError = false;
                                 }
                             }

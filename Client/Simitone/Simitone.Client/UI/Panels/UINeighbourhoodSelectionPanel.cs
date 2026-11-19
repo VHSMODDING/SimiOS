@@ -161,7 +161,32 @@ namespace Simitone.Client.UI.Panels
             shad.Position = new Vector2(-24);
             Add(shad);
 
-            var bg = new UIImage(((ITextureRef)Provider.Get(config.Graphic)).Get(GameFacade.GraphicsDevice));
+            //Sunrise Crater: its 3D map, with the houses placed on it
+            var crater = (mode == 1 || mode == 4) && SaveManager.CurrentCity == "sunrisecrater";
+            Dictionary<int, Vector2> craterPositions = null;
+            Texture2D craterMap = null;
+            if (crater)
+            {
+                var houses = new List<int>();
+                var lotList = Content.Get().Neighborhood.LotLocations.Get<STR>(mode);
+                for (int i = 0; lotList != null && i < lotList.Length; i++)
+                {
+                    var t = lotList.GetString(i, STRLangCode.EnglishUS);
+                    if (string.IsNullOrWhiteSpace(t)) t = lotList.GetString(i);
+                    var parts = t.Split(',');
+                    if (parts.Length >= 3 && int.TryParse(parts[0].Trim(), out var h) && h != 99) houses.Add(h);
+                }
+                craterMap = SunriseCraterMap.Get(GameFacade.GraphicsDevice, houses, out craterPositions);
+                crater = craterMap != null;
+            }
+
+            UIImage bg;
+            if (crater)
+            {
+                bg = new UIImage(craterMap);
+                bg.SetSize(800, 600);
+            }
+            else bg = new UIImage(((ITextureRef)Provider.Get(config.Graphic)).Get(GameFacade.GraphicsDevice));
             Add(bg);
             bg.ListenForMouse((evt, state) =>
             {
@@ -186,8 +211,9 @@ namespace Simitone.Client.UI.Panels
                 if (loc.Length < 3 || !int.TryParse(loc[0].TrimStart(), out var num)
                     || !int.TryParse(loc[1].TrimStart(), out var x) || !int.TryParse(loc[2].TrimStart(), out var y)) continue;
                 if (num == 99) continue;
-                var button = new UINeighborhoodHouseButton(num, SelectHouse, config.Scale);
-                button.Position = new Vector2(x, y);
+                if (crater && !craterPositions.ContainsKey(num)) continue; //no room left on the map
+                var button = new UINeighborhoodHouseButton(num, SelectHouse, crater ? 2.6f : config.Scale);
+                button.Position = crater ? craterPositions[num] : new Vector2(x, y);
                 HousePositions[num] = button.Position;
                 buttons.Add(button);
             }
@@ -195,7 +221,7 @@ namespace Simitone.Client.UI.Panels
             var ordered = buttons.OrderBy(x => x.Y);
             foreach (var btn in ordered) Add(btn);
 
-            foreach (var layer in config.FullImageAnimations)
+            foreach (var layer in crater ? new NeighborhoodImageAnim[0] : config.FullImageAnimations)
             {
                 var lelem = new UINeighborhoodAnimationLayer(layer, config.Pulsate, config.FrameDuration);
                 lelem.Position = layer.Position;

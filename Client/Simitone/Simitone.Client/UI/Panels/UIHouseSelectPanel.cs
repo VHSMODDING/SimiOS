@@ -33,6 +33,7 @@ namespace Simitone.Client.UI.Panels
         public UIHouseFamilyList FamilyDisplay;
 
         public UIBigButton EnterLot;
+        public UIBigButton Back;
         public UIBigButton More;
 
         public event Action<int> OnSelected;
@@ -55,6 +56,7 @@ namespace Simitone.Client.UI.Panels
                     SecondaryText,
                     EnterLot,
                     More,
+                    Back,
                 };
 
                 foreach (var btn in nonOptionButtons)
@@ -159,7 +161,7 @@ namespace Simitone.Client.UI.Panels
 
                 LotDescription.Caption = GameFacade.Strings.GetString("134", "0", new string[] {
                     Content.Get().Neighborhood.MainResource.Get<FAMs>(family.ChunkID)?.GetString(0) ?? "?",
-                    "§" + (family.ValueInArch + family.Budget).ToString("##,#0"), //should include lot value eventually
+                    "§" + (family.ValueInArch + family.Budget).ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat), //should include lot value eventually
                     family.FamilyFriends.ToString()
                     });
 
@@ -215,7 +217,7 @@ namespace Simitone.Client.UI.Panels
                                 if (moveIn.Budget >= price)
                                 {
                                     str = GameFacade.Strings.GetString("134", "31", new string[] { "", "",
-                                    "§" + price.ToString("##,#0"),
+                                    "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                     requiredMC.ToString()
                                     });
                                 }
@@ -223,10 +225,10 @@ namespace Simitone.Client.UI.Panels
                                 {
                                     //missing simoleons
                                     str = GameFacade.Strings.GetString("134", "38", new string[] { "", "",
-                                        "§" + price.ToString("##,#0"),
+                                        "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                         requiredMC.ToString(),
                                         moveIn.ChunkParent.Get<FAMs>(moveIn.ChunkID)?.GetString(0) ?? "",
-                                        "§" +moveIn.Budget.ToString("##,#0")
+                                        "§" +moveIn.Budget.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat)
                                     }).Substring(4);
                                     buttonValid = false;
                                 }
@@ -237,7 +239,7 @@ namespace Simitone.Client.UI.Panels
                                 {
                                     //missing magicoins
                                     str = GameFacade.Strings.GetString("134", "36", new string[] { "", "",
-                                        "§" + price.ToString("##,#0"),
+                                        "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                         requiredMC.ToString(),
                                         moveIn.ChunkParent.Get<FAMs>(moveIn.ChunkID)?.GetString(0) ?? "",
                                         magicoins.ToString()
@@ -247,7 +249,7 @@ namespace Simitone.Client.UI.Panels
                                 {
                                     //missing both
                                     str = GameFacade.Strings.GetString("134", "37", new string[] { "", "",
-                                        "§" + price.ToString("##,#0"),
+                                        "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                         requiredMC.ToString(),
                                         moveIn.ChunkParent.Get<FAMs>(moveIn.ChunkID)?.GetString(0) ?? "",
                                         magicoins.ToString()
@@ -261,7 +263,7 @@ namespace Simitone.Client.UI.Panels
                         {
                             //suggest move in
                             str = GameFacade.Strings.GetString("134", "29", new string[] { "", "",
-                                "§" + price.ToString("##,#0"),
+                                "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                 requiredMC.ToString()
                             }).Substring(4);
                         }
@@ -273,16 +275,16 @@ namespace Simitone.Client.UI.Panels
                             if (moveIn.Budget >= price)
                             {
                                 str = GameFacade.Strings.GetString("134", "5", new string[] { "", "",
-                                    "§" + price.ToString("##,#0"),
-                                    "§" +(moveIn.Budget - price).ToString("##,#0")
+                                    "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
+                                    "§" +(moveIn.Budget - price).ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat)
                                 }).Substring(4);
                             }
                             else
                             {
                                 str = GameFacade.Strings.GetString("134", "4", new string[] { "", "",
-                                    "§" + price.ToString("##,#0"),
+                                    "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat),
                                     moveIn.ChunkParent.Get<FAMs>(moveIn.ChunkID)?.GetString(0) ?? "",
-                                    "§" +moveIn.Budget.ToString("##,#0")
+                                    "§" +moveIn.Budget.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat)
                                 }).Substring(4);
                                 buttonValid = false;
                             }
@@ -290,7 +292,7 @@ namespace Simitone.Client.UI.Panels
                         else
                         {
                             //suggest move in
-                            str = GameFacade.Strings.GetString("134", "1", new string[] { "", "", "§" + price.ToString("##,#0") }).Substring(4);
+                            str = GameFacade.Strings.GetString("134", "1", new string[] { "", "", "§" + price.ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat) }).Substring(4);
                         }
                     }
                         
@@ -299,16 +301,24 @@ namespace Simitone.Client.UI.Panels
                 }
             }
 
+            //back to the neighbourhood (closes the panel and zooms out)
+            Back = new UIBigButton(false);
+            Back.Caption = Utils.Lang.T("Retour", "Back");
+            Back.Width = 208;
+            Back.Position = new Vector2(30, screen.ScreenHeight - (extra + 125));
+            Back.OnButtonClick += (b) => Close();
+            Add(Back);
+
             EnterLot = new UIBigButton(false);
-            EnterLot.Caption = (moveIn == null)?"Enter Lot":"Move In";
-            EnterLot.Width = (moveIn == null)? (screen.ScreenWidth / 2 - 293) : (screen.ScreenWidth/2-60);
+            EnterLot.Caption = (moveIn == null) ? Utils.Lang.T("Entrer", "Enter Lot") : Utils.Lang.T("Emménager", "Move In");
+            EnterLot.Width = Math.Max(200, (moveIn == null)? (screen.ScreenWidth / 2 - 293 - 230) : (screen.ScreenWidth/2-60 - 230));
             EnterLot.Disabled = !buttonValid;
-            EnterLot.Position = new Vector2(30, screen.ScreenHeight - (extra + 125));
+            EnterLot.Position = new Vector2(30 + 230, screen.ScreenHeight - (extra + 125));
             EnterLot.OnButtonClick += (b) => { OnSelected?.Invoke(houseID); Kill(); };
             Add(EnterLot);
 
             More = new UIBigButton(true);
-            More.Caption = "More";
+            More.Caption = Utils.Lang.T("Plus", "More");
             More.Width = 208;
             More.Position = new Vector2(screen.ScreenWidth / 2 - 238, screen.ScreenHeight - (extra + 125));
             More.OnButtonClick += (btn) => { ShowMore(true); };
@@ -323,10 +333,10 @@ namespace Simitone.Client.UI.Panels
             };
             var optionNames = new string[]
             {
-                (family==null)?"Bulldoze":"Evict",
-                "Rezone",
-                "Export",
-                "Back"
+                (family==null) ? Utils.Lang.T("Raser", "Bulldoze") : Utils.Lang.T("Expulser", "Evict"),
+                Utils.Lang.T("Changer de zone", "Rezone"),
+                Utils.Lang.T("Exporter", "Export"),
+                Utils.Lang.T("Retour", "Back")
             };
 
             var bY = extra+140;
@@ -358,7 +368,7 @@ namespace Simitone.Client.UI.Panels
                 Title = GameFacade.Strings.GetString("131", "2"),
                 Message = GameFacade.Strings.GetString("131", "3", new string[] {
                     familyName.ToString(),
-                    "§" + (family.ValueInArch + family.Budget).ToString("##,#0") }
+                    "§" + (family.ValueInArch + family.Budget).ToString("##,#0", Simitone.Client.Utils.Lang.NumberFormat) }
                 ),
                 Buttons = UIAlertButton.YesNo(
                     (b) => { evictDialog.Close(); ((TS1GameScreen)UIScreen.Current).EvictLot(family, (short)HouseID); },
@@ -393,8 +403,17 @@ namespace Simitone.Client.UI.Panels
             */
         }
 
+        /// <summary>Back to the neighbourhood: close the panel and zoom out.</summary>
+        public void Close()
+        {
+            var neigh = (UIScreen.Current as TS1GameScreen)?.TS1NeighPanel;
+            if (neigh != null && neigh.LastHS == this) neigh.ResetZoom();
+            else Kill();
+        }
+
         public void Kill()
         {
+            if (Back != null) Back.Opacity = 0.99f;
             EnterLot.Opacity = 0.99f; //force an unpressable state
             More.Opacity = 0.99f;
             var screen = GameFacade.Screens.CurrentUIScreen;
