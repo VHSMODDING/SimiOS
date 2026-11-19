@@ -469,6 +469,12 @@ namespace Simitone.Client.UI.Panels
             // Update search placeholder visibility
             if (CatalogSearchField != null && CatalogSearchField.Visible)
             {
+                //desktop: on the right, above the end of the bar (the categories are on the left)
+                if (Game.Desktop)
+                {
+                    CatalogSearchField.X = Math.Max(263, CurWidth - CatalogSearchField.Size.X - 90);
+                    SearchPlaceholder.X = CatalogSearchField.X + 34;
+                }
                 //searches every item for the mode, from the front page or any category
                 SearchPlaceholder.Caption = Simitone.Client.Utils.Lang.T("Rechercher un objet\u2026", "Search all items\u2026");
                 CatalogSearchField.Mode = UITextEditMode.Editor;

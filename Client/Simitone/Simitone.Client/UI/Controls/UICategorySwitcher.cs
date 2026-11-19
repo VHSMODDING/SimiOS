@@ -29,7 +29,7 @@ namespace Simitone.Client.UI.Controls
         /// highlighted), instead of a column that opens from the main button.
         /// </summary>
         public bool Horizontal;
-        private const int ROW_STEP = 78, ROW_Y = -130; //(above the search box)
+        private const int ROW_STEP = 78, ROW_Y = -78, ROW_RADIUS = 18; //(the row sits on the bar)
 
         private float _ce;
         public float CategoryExpand
@@ -156,13 +156,44 @@ namespace Simitone.Client.UI.Controls
             }
         }
 
+        private static Texture2D CornerLeft, CornerRight;
+
+        /// <summary>Quarter discs (top-left and top-right), smoothed at the edge.</summary>
+        private static void EnsureCorners(GraphicsDevice gd)
+        {
+            if (CornerLeft != null && !CornerLeft.IsDisposed) return;
+            var r = ROW_RADIUS;
+            var left = new Color[r * r];
+            var right = new Color[r * r];
+            for (int y = 0; y < r; y++)
+                for (int x = 0; x < r; x++)
+                {
+                    //distance from the disc's centre (bottom-right corner of the top-left quarter)
+                    var dx = r - (x + 0.5f); var dy = r - (y + 0.5f);
+                    var a = MathHelper.Clamp(r - (float)Math.Sqrt(dx * dx + dy * dy) + 0.5f, 0, 1);
+                    left[y * r + x] = Color.White * a;
+                    right[y * r + (r - 1 - x)] = Color.White * a;
+                }
+            CornerLeft = new Texture2D(gd, r, r);
+            CornerLeft.SetData(left);
+            CornerRight = new Texture2D(gd, r, r);
+            CornerRight.SetData(right);
+        }
+
         public override void Draw(UISpriteBatch batch)
         {
             if (Horizontal && CatSwitchButtons.Count > 0 && MainButton.Opacity > 0.05f && MainButton.Visible)
             {
-                //a dark strip behind the row
-                var px = TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
-                DrawLocalTexture(batch, px, null, new Vector2(0, ROW_Y - 8), new Vector2(CatSwitchButtons.Count * ROW_STEP + 12, 82), new Color(0, 20, 30) * (0.6f * MainButton.Opacity));
+                //a tab in the bar's colour, rounded at the top, standing on the bar
+                var gd = GameFacade.GraphicsDevice;
+                var px = TextureGenerator.GetPxWhite(gd);
+                EnsureCorners(gd);
+                var color = UIStyle.Current.Bg * MainButton.Opacity;
+                float w = CatSwitchButtons.Count * ROW_STEP + 12, top = ROW_Y - 8, h = -top, r = ROW_RADIUS;
+                DrawLocalTexture(batch, px, null, new Vector2(0, top + r), new Vector2(w, h - r), color);
+                DrawLocalTexture(batch, px, null, new Vector2(r, top), new Vector2(w - 2 * r, r), color);
+                DrawLocalTexture(batch, CornerLeft, null, new Vector2(0, top), Vector2.One, color);
+                DrawLocalTexture(batch, CornerRight, null, new Vector2(w - r, top), Vector2.One, color);
             }
             base.Draw(batch);
         }

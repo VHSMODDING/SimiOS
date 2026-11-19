@@ -142,8 +142,8 @@ namespace Simitone.Client.UI.Panels
             foreach (var child in GetChildren().ToList()) Remove(child);
             if (members.Count == 0) return;
             //bottom to top, closer together when the household is big
-            var step = Math.Min(112f, MaxHeight / members.Count);
-            var scale = Math.Min(1f, step / 112f);
+            var step = Math.Min(92f, MaxHeight / members.Count);
+            var scale = Math.Min(0.8f, 0.8f * step / 92f); //a little smaller than the switch menu's
             for (int i = 0; i < members.Count; i++)
             {
                 var sim = members[i];
