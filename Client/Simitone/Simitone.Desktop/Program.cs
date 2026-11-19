@@ -169,18 +169,12 @@ namespace Simitone.Windows
             }
             #endregion
 
-            // macOS: the installation/language window only appears when it is needed
-            // (first start, installation moved or deleted) or when asked for from the in-game
-            // settings. Otherwise the game starts straight into its own start menu.
-            var installReady = path != null && GameSetupDialog.IsGameFolder(path) && GlobalSettings.Default.TS1InstallationConfigured;
+            // macOS: no launcher window. The Sims installation is found on its own (or picked once
+            // with macOS's folder picker if none is found) and the language follows the computer's;
+            // both can be changed in the game (first start window, settings), which restarts it.
             var setupWindow = OperatingSystem.IsMacOS(); //Windows: see Simitone.Windows
-            if (setupWindow && !pathProvidedViaCommandLine && installReady && !GlobalSettings.Default.ShowLauncher)
-            {
-                pathProvidedViaCommandLine = true;
-            }
             if (setupWindow && !pathProvidedViaCommandLine)
             {
-                //suggest an installation found on this computer
                 if (path == null || !GameSetupDialog.IsGameFolder(path))
                 {
                     try
@@ -190,26 +184,21 @@ namespace Simitone.Windows
                             .OrderBy(x => GameSetupDialog.MissingPacks(x).Count)
                             .FirstOrDefault(GameSetupDialog.IsGameFolder);
                     }
-                    catch (Exception) { }
+                    catch (Exception) { path = null; }
                 }
+                while (path == null || !GameSetupDialog.IsGameFolder(path))
+                {
+                    var french = Simitone.Client.Utils.SystemLanguage.French;
+                    path = Simitone.Client.Utils.GameSetup.ChooseFolder(french
+                        ? "SimiOS : choisissez le dossier principal des Sims 1 (Complete ou Legacy Collection)"
+                        : "SimiOS: choose the main The Sims 1 folder (Complete or Legacy Collection)");
+                    if (path == null) return; //cancelled: quit
+                }
+                if (!path.EndsWith("/")) path += "/";
                 GlobalSettings.Default.ShowLauncher = false;
-                var savedDir = Directory.GetCurrentDirectory();
-                GameSetupSelection selection = null;
                 //first start: the game language is the computer's
                 if (GlobalSettings.Default.LanguageCode == 0) GlobalSettings.Default.LanguageCode = Simitone.Client.Utils.SystemLanguage.GameLanguageCode();
-                using (var app = new Application(Eto.Platform.Detect))
-                using (var launcher = new GameSetupDialog(path, GlobalSettings.Default.LanguageCode))
-                {
-                    selection = launcher.ShowModal();
-                    launcher.Visible = false;
-                    app.RunIteration();
-                }
-                Directory.SetCurrentDirectory(savedDir);
-                if (selection == null) return;
-
-                path = selection.Path;
                 pathProvidedViaCommandLine = true;
-                GlobalSettings.Default.LanguageCode = selection.LanguageCode;
                 SaveInstallationConfig(path, false);
             }
 

@@ -125,29 +125,12 @@ namespace Simitone.Client.UI.Panels
             Greeting.Caption = name == null ? "" : Lang.T("Bonjour " + name + ", jouons avec la vie !", "Hello " + name + ", let's play with life!");
         }
 
-        /// <summary>The player's name, asked once (it cannot be changed afterwards).</summary>
+        /// <summary>First start: the player's name (kept for good), the language and the installation.</summary>
         private void AskName()
         {
-            UIMobileAlert ask = null;
-            ask = new UIMobileAlert(new UIAlertOptions()
-            {
-                Title = Lang.T("Bienvenue dans SimiOS", "Welcome to SimiOS"),
-                Message = Lang.T("Comment vous appelez-vous ? Ce nom sera affiché aux autres joueurs et ne pourra plus être changé.",
-                                 "What is your name? Other players will see it, and it cannot be changed later."),
-                TextEntry = true,
-                MaxChars = PlayerProfile.MAX_LENGTH,
-                Buttons = new UIAlertButton[]
-                {
-                    new UIAlertButton(UIAlertButtonType.OK, (b) =>
-                    {
-                        if (!PlayerProfile.SetOnce(ask.ResponseText)) return; //a name is needed
-                        ask.Close();
-                        RefreshGreeting();
-                        Layout();
-                    })
-                }
-            });
-            UIScreen.GlobalShowDialog(ask, true);
+            var setup = new UISetupDialog(true);
+            setup.OnDone += () => { RefreshGreeting(); Layout(); };
+            UIScreen.GlobalShowDialog(setup, true);
         }
 
         private static string Short(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";

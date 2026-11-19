@@ -164,23 +164,10 @@ namespace Simitone.Client.UI.Panels
             refresh();
         }
 
+        /// <summary>The language and The Sims folder, changed here (the game restarts if needed).</summary>
         private void ConfirmRelaunch()
         {
-            UIMobileAlert confirm = null;
-            confirm = new UIMobileAlert(new UIAlertOptions()
-            {
-                Title = Lang.T("Installation et langue", "Installation and language"),
-                Message = Lang.T("SimiOS va redémarrer pour vous laisser choisir l'installation des Sims et la langue. Pensez à sauvegarder votre partie.", "SimiOS will restart to let you choose the Sims installation and the language. Remember to save your game."),
-                Buttons = UIAlertButton.YesNo((b) =>
-                {
-                    confirm.Close();
-                    Settings.ShowLauncher = true;
-                    Settings.Save();
-                    Relaunch();
-                },
-                (b) => confirm.Close())
-            });
-            UIScreen.GlobalShowDialog(confirm, true);
+            UIScreen.GlobalShowDialog(new UISetupDialog(false), true);
         }
 
         /// <summary>
