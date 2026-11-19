@@ -37,7 +37,7 @@ namespace Simitone.Client.UI.Panels
         private UICityCarousel Carousel;
         private Dictionary<string, Texture2D> Pictures = new Dictionary<string, Texture2D>();
         private UIMenuCard ListCard, RightCard;
-        private UIBigButton CreateButton;
+        private UIMenuBubbleButton CreateButton;
 
         private const int LIST_W = 620, RIGHT_W = 760, GAP = 40, ROW_H = 106, TOP = 150;
         private int X0, Rows, W, H;
@@ -92,10 +92,10 @@ namespace Simitone.Client.UI.Panels
             return label;
         }
 
-        private UIBigButton Button(UIContainer into, string caption, bool green, int width, float x, float y, Action click)
+        private UIMenuBubbleButton Button(UIContainer into, string caption, bool green, int width, float x, float y, Action click)
         {
-            var button = new UIBigButton(green) { Caption = caption, Width = width };
-            button.CaptionStyle.Size = 28;
+            var button = new UIMenuBubbleButton(green) { Caption = caption, Width = width };
+            button.CaptionStyle.Size = 25;
             button.Position = new Vector2(x, y);
             button.OnButtonClick += (b) => click();
             into.Add(button);

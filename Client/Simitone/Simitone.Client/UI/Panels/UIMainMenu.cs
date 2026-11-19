@@ -1,7 +1,11 @@
 using FSO.Client;
 using FSO.Client.UI.Controls;
 using FSO.Client.UI.Framework;
+using FSO.Client.UI.Model;
+using FSO.Common.Rendering.Framework.IO;
+using FSO.Common.Rendering.Framework.Model;
 using FSO.Common.Utils;
+using FSO.Content;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Simitone.Client.UI.Controls;
@@ -24,12 +28,14 @@ namespace Simitone.Client.UI.Panels
 
         private UIContainer Home;
         private UIGamesPage Games;
-        private UIBigButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
+        private UIMenuBubbleButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
         private UILabel ContinueLabel, Greeting, CurrentName;
         private UISimitoneLogo Logo;
+        private UIMenuMosaicBackground MenuBackground;
+        private UIMenuCard HomeCard;
         private SaveManager.SaveInfo CurrentSave;
 
-        private const int BUTTON_W = 380, BUTTON_STEP = 118;
+        private const int BUTTON_W = 380, BUTTON_STEP = 100, BUTTON_H = 76, CARD_PAD = 32;
 
         public static UIMainMenu Current;
         public void NextCity() => Games?.NextCity();
@@ -66,16 +72,22 @@ namespace Simitone.Client.UI.Panels
             Current = this;
             //The Sims 1's loading music, as when the game opened
             MenuMusic.Play();
+            //This artwork belongs to the start menu only. It is removed with this panel when a
+            //neighbourhood or a lot is entered.
+            MenuBackground = new UIMenuMosaicBackground();
+            Add(MenuBackground);
             Logo = new UISimitoneLogo();
             Add(Logo);
             Home = new UIContainer();
             Add(Home);
+            HomeCard = new UIMenuCard();
+            Home.Add(HomeCard);
 
             CurrentSave = SaveManager.List().FirstOrDefault(SaveManager.IsCurrent);
             CurrentName = Text(Home, CurrentSave == null ? "" : Short(CurrentSave.Name, 34) + " · " + SaveManager.CityName(CurrentSave.City), 18, new Color(220, 240, 235));
             CurrentName.Alignment = TextAlignment.Center | TextAlignment.Top;
 
-            ContinueButton = new UIBigButton(true) { Caption = Lang.T("Continuer", "Continue"), Width = BUTTON_W };
+            ContinueButton = new UIMenuBubbleButton(true) { Caption = Lang.T("Continuer", "Continue"), Width = BUTTON_W };
             ContinueButton.OnButtonClick += (btn) =>
             {
                 if (CurrentSave != null && CurrentSave.Multiplayer == "host") CityNet.StartHost(CurrentSave.Name);
@@ -85,19 +97,19 @@ namespace Simitone.Client.UI.Panels
             Home.Add(ContinueButton);
             ContinueButton.Visible = CurrentSave != null;
 
-            PlayButton = new UIBigButton(false) { Caption = Lang.T("Solo", "Solo"), Width = BUTTON_W };
+            PlayButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Solo", "Solo"), Width = BUTTON_W };
             PlayButton.OnButtonClick += (btn) => ShowSaves(false);
             Home.Add(PlayButton);
 
-            MultiButton = new UIBigButton(false) { Caption = Lang.T("Multijoueur", "Multiplayer"), Width = BUTTON_W };
+            MultiButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Multijoueur", "Multiplayer"), Width = BUTTON_W };
             MultiButton.OnButtonClick += (btn) => ShowSaves(true);
             Home.Add(MultiButton);
 
-            SettingsButton = new UIBigButton(false) { Caption = Lang.T("Réglages", "Settings"), Width = BUTTON_W };
+            SettingsButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Réglages", "Settings"), Width = BUTTON_W };
             SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true);
             Home.Add(SettingsButton);
 
-            QuitButton = new UIBigButton(false) { Caption = Lang.T("Quitter", "Quit"), Width = BUTTON_W };
+            QuitButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Quitter", "Quit"), Width = BUTTON_W };
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Home.Add(QuitButton);
 
@@ -154,6 +166,8 @@ namespace Simitone.Client.UI.Panels
             ScaleX = ScaleY = scale;
             var w = (int)(screen.ScreenWidth / scale);
             var h = (int)(screen.ScreenHeight / scale);
+            MenuBackground.Position = new Vector2(w / 2, h / 2);
+            MenuBackground.Size = new Vector2(w, h);
             Greeting.Size = new Vector2(w, 34);
             Greeting.Visible = Games == null && Greeting.Caption != "";
 
@@ -162,6 +176,8 @@ namespace Simitone.Client.UI.Panels
                 //the games page: a small logo in the corner
                 Logo.LogoScale = 0.4f;
                 Logo.Position = new Vector2(w - 230, 60);
+                MenuBackground.ShadeCenter = Logo.Position - MenuBackground.Position;
+                MenuBackground.ShadeSize = new Vector2(620, 200);
                 Games.Layout(w, h);
                 return;
             }
@@ -174,9 +190,13 @@ namespace Simitone.Client.UI.Panels
             Logo.Position = new Vector2(w / 2, top + logoH / 2);
             Logo.LogoScale = 0.8f;
             Greeting.Position = new Vector2(0, top + logoH - 6);
+            MenuBackground.ShadeCenter = Logo.Position + new Vector2(0, 45) - MenuBackground.Position;
+            MenuBackground.ShadeSize = new Vector2(1200, 440);
 
             var bx = (w - BUTTON_W) / 2;
             var by = top + logoH + 90;
+            HomeCard.Position = new Vector2(bx - CARD_PAD, by - CARD_PAD);
+            HomeCard.Size = new Vector2(BUTTON_W + CARD_PAD * 2, (count - 1) * BUTTON_STEP + BUTTON_H + (ContinueButton.Visible ? 30 : 0) + CARD_PAD * 2);
             foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
             {
                 if (!button.Visible) continue;
@@ -185,7 +205,7 @@ namespace Simitone.Client.UI.Panels
                 if (button == ContinueButton)
                 {
                     //the game it continues
-                    CurrentName.Position = new Vector2(bx - 100, by - 18);
+                    CurrentName.Position = new Vector2(bx - 100, by - 14);
                     CurrentName.Size = new Vector2(BUTTON_W + 200, 24);
                     by += 30;
                 }
@@ -195,7 +215,7 @@ namespace Simitone.Client.UI.Panels
 
     }
 
-    /// <summary>A dark card with rounded corners (menus).</summary>
+    /// <summary>A dark, softly outlined card used by the menu overlays.</summary>
     public class UIMenuCard : UIElement
     {
         public Vector2 Size;
@@ -209,7 +229,106 @@ namespace Simitone.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            UIRounded.Draw(this, batch, Vector2.Zero, Size, 26, new Color(10, 28, 60) * 0.5f);
+            UIRounded.DrawPanel(this, batch, Vector2.Zero, Size, 28,
+                new Color(16, 38, 76) * 0.80f, new Color(8, 22, 48) * 0.86f, Color.White * 0.12f, 0.05f, 0.40f);
+        }
+    }
+
+    /// <summary>Start-menu-only artwork, scaled to cover the window without affecting game screens.</summary>
+    public class UIMenuMosaicBackground : UIElement
+    {
+        private readonly Texture2D Background;
+        public Vector2 Size;
+        public Vector2 ShadeCenter, ShadeSize; //relative to the centre of the window
+
+        public UIMenuMosaicBackground()
+        {
+            Background = Content.Get().CustomUI.Get("menu_mosaic.png").Get(GameFacade.GraphicsDevice);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible || Size.X <= 0 || Size.Y <= 0) return;
+            var scale = Math.Max(Size.X / Background.Width, Size.Y / Background.Height);
+            var drawn = new Vector2(Background.Width, Background.Height) * scale;
+            DrawLocalTexture(batch, Background, null, drawn / -2, new Vector2(scale));
+            //A navy veil, darker towards the edges, keeps the logo and the glass controls readable.
+            UIRounded.Draw(this, batch, Size / -2, Size, 0, new Color(8, 20, 44) * 0.30f);
+            //a soft shade behind the logo and the greeting
+            if (ShadeSize.X > 0) UIRounded.DrawGlow(this, batch, ShadeCenter, ShadeSize, Color.Black * 0.55f);
+        }
+    }
+
+    /// <summary>A translucent rounded menu control with a brighter hover state.</summary>
+    public class UIMenuBubbleButton : UIElement
+    {
+        private const int HEIGHT = 76;
+        private int _Width;
+        private bool Hovered, Pressed;
+        private readonly bool Primary;
+        private UIMouseEventRef MouseListener;
+
+        public string Caption;
+        public bool Disabled;
+        public event Action<UIElement> OnButtonClick;
+        public TextStyle CaptionStyle;
+
+        public int Width
+        {
+            get => _Width;
+            set
+            {
+                _Width = value;
+                if (MouseListener != null)
+                {
+                    MouseListener.Region.Width = _Width;
+                    MouseListener.Region.Height = HEIGHT;
+                }
+            }
+        }
+
+        public UIMenuBubbleButton(bool primary)
+        {
+            Primary = primary;
+            CaptionStyle = TextStyle.DefaultButton.Clone();
+            CaptionStyle.Size = 31;
+            CaptionStyle.Color = Color.White;
+            CaptionStyle.DisabledColor = Color.White * 0.38f;
+            MouseListener = ListenForMouse(new Rectangle(0, 0, 1, HEIGHT), OnMouse);
+        }
+
+        private void OnMouse(UIMouseEventType type, UpdateState state)
+        {
+            if (Disabled) return;
+            if (type == UIMouseEventType.MouseOver) Hovered = true;
+            else if (type == UIMouseEventType.MouseOut) { Hovered = false; Pressed = false; }
+            else if (type == UIMouseEventType.MouseDown) Pressed = true;
+            else if (type == UIMouseEventType.MouseUp)
+            {
+                if (Pressed && Hovered) OnButtonClick?.Invoke(this);
+                Pressed = false;
+            }
+        }
+
+        public override Rectangle GetBounds() => new Rectangle(0, 0, _Width, HEIGHT);
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            var accent = Simitone.Client.UI.Model.UIStyle.Current.Accent;
+            var baseColor = Primary ? new Color(48, 122, 106) : new Color(18, 43, 78);
+            if (Disabled) baseColor *= 0.45f;
+            var outer = Hovered && !Disabled ? Color.White * 0.38f : Color.White * 0.16f;
+            var face = Hovered && !Disabled ? Color.Lerp(baseColor, accent, Primary ? 0.32f : 0.18f) : baseColor;
+            if (Pressed) face *= 0.74f;
+
+            var top = Color.Lerp(face, Color.White, 0.10f) * 0.94f;
+            var bottom = Color.Lerp(face, Color.Black, 0.18f) * 0.94f;
+            var border = Primary ? accent * (Hovered && !Disabled ? 0.95f : 0.60f) : outer;
+            UIRounded.DrawPanel(this, batch, Vector2.Zero, new Vector2(_Width, HEIGHT), HEIGHT / 2 - 8, top, bottom, border, Hovered ? 0.14f : 0.09f, Disabled ? 0.15f : 0.35f);
+
+            var state = Disabled ? UIElementState.Disabled : UIElementState.Normal;
+            DrawLocalString(batch, Caption, Vector2.Zero, CaptionStyle, new Rectangle(0, 0, _Width, HEIGHT), TextAlignment.Center | TextAlignment.Middle, Rectangle.Empty, state);
         }
     }
 }

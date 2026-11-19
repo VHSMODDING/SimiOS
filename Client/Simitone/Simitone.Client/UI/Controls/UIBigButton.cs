@@ -24,6 +24,8 @@ namespace Simitone.Client.UI.Controls
         public void SetGreen(bool green)
         {
             CaptionStyle.Color = (green)?UIStyle.Current.GreenBtnTxt:UIStyle.Current.BtnTxt;
+            //hovered or pressed: the same colour (the default white vanished on the white button)
+            CaptionStyle.HighlightedColor = CaptionStyle.SelectedColor = CaptionStyle.Color;
             Texture = Content.Get().CustomUI.Get(green ? "greenbutton.png" : "button.png").Get(GameFacade.GraphicsDevice);
         }
     }
