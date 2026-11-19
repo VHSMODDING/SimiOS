@@ -131,15 +131,34 @@ namespace Simitone.Client.UI.Panels
             GameResized();
         }
 
+        /// <summary>
+        /// SimiOS: the map covers the whole window, keeping its proportions (no stretching): the
+        /// part that does not fit is reached by dragging the map. The view never leaves the map.
+        /// </summary>
         public void UpdatePosition()
         {
             base.GameResized();
-            var scale = GlobalSettings.Default.GraphicsHeight / 600.0f;
+            float w = GlobalSettings.Default.GraphicsWidth, h = GlobalSettings.Default.GraphicsHeight;
+            var scale = Math.Max(w / 800f, h / 600f);
             ScaleX = ScaleY = scale * Zoom;
-
-            X = (GlobalSettings.Default.GraphicsWidth) / 2 - _cp.X * ScaleX;
-            Y = (GlobalSettings.Default.GraphicsHeight) / 2 - _cp.Y * ScaleY;
+            var cp = ClampCenter(_cp);
+            X = w / 2 - cp.X * ScaleX;
+            Y = h / 2 - cp.Y * ScaleY;
         }
+
+        private Vector2 ClampCenter(Vector2 cp)
+        {
+            float halfW = GlobalSettings.Default.GraphicsWidth / (2 * ScaleX), halfH = GlobalSettings.Default.GraphicsHeight / (2 * ScaleY);
+            cp.X = (halfW >= 400) ? 400 : MathHelper.Clamp(cp.X, halfW, 800 - halfW);
+            cp.Y = (halfH >= 300) ? 300 : MathHelper.Clamp(cp.Y, halfH, 600 - halfH);
+            return cp;
+        }
+
+        //dragging the map around
+        private bool Dragging;
+        private Vector2 DragStart, DragOrigin;
+        /// <summary>The last press moved the map: its release is not a click on a house.</summary>
+        public static bool DragMoved;
 
         public override void GameResized()
         {
@@ -209,7 +228,14 @@ namespace Simitone.Client.UI.Panels
             Background = bg;
             bg.ListenForMouse((evt, state) =>
             {
-                if (evt == UIMouseEventType.MouseDown) ResetZoom();
+                if (evt == UIMouseEventType.MouseDown)
+                {
+                    Dragging = true;
+                    DragMoved = false;
+                    DragStart = new Vector2(state.MouseState.X, state.MouseState.Y);
+                    DragOrigin = ClampCenter(_cp);
+                }
+                else if (evt == UIMouseEventType.MouseUp && !DragMoved) ResetZoom();
             });
 
             HousePositions = new Dictionary<int, Vector2>();
@@ -359,6 +385,20 @@ namespace Simitone.Client.UI.Panels
         public override void Update(UpdateState state)
         {
             base.Update(state);
+            if (Dragging)
+            {
+                if (state.MouseState.LeftButton != Microsoft.Xna.Framework.Input.ButtonState.Pressed) Dragging = false;
+                else
+                {
+                    var delta = new Vector2(state.MouseState.X, state.MouseState.Y) - DragStart;
+                    if (delta.Length() > 8) DragMoved = true;
+                    if (DragMoved)
+                    {
+                        _cp = ClampCenter(DragOrigin - delta / ScaleX);
+                        UpdatePosition();
+                    }
+                }
+            }
             if (PeerLabel != null)
             {
                 Vector2 pos;
@@ -481,7 +521,10 @@ namespace Simitone.Client.UI.Panels
                 {
                     switch (evt)
                     {
+                        case UIMouseEventType.MouseDown:
+                            UINeighborhoodSelectionPanel.DragMoved = false; break;
                         case UIMouseEventType.MouseUp:
+                            if (UINeighborhoodSelectionPanel.DragMoved) break;
                             HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.NeighborhoodClick);
                             UIHouseHover.Hide();
                             selectionCallback(houseNumber); break;

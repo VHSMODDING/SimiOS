@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Simitone.Client.UI.Controls;
 using Simitone.Client.UI.Model;
+using Simitone.Client.UI.Screens;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,6 +58,8 @@ namespace Simitone.Client.UI.Panels
 
         private UIDiagonalStripe Diag;
         private Texture2D TransImage;
+        private UIMenuMosaicBackground Mosaic;
+        private UISimitoneLogo Logo;
         private Action TransAction;
 
         public UITransDialog(string transType, Action transAction)
@@ -67,6 +70,11 @@ namespace Simitone.Client.UI.Panels
 
             Diag = new UIDiagonalStripe(new Point(0,0), UIDiagonalStripeSide.RIGHT, UIStyle.Current.TransColor);
             Add(Diag);
+            //SimiOS: the start menu's mosaic and the logo, fading in over the sweep
+            Mosaic = new UIMenuMosaicBackground();
+            Add(Mosaic);
+            Logo = new UISimitoneLogo() { LogoScale = 0.9f };
+            Add(Logo);
             UIScreen.GlobalShowDialog(this, true);
             GameFacade.Screens.Tween.To(this, 0.2f, new Dictionary<string, float>() { { "TransPct", 1f } });
 
@@ -81,10 +89,15 @@ namespace Simitone.Client.UI.Panels
         public int DrawsSince = 0;
         public override void Draw(UISpriteBatch batch)
         {
+            var screen = UIScreen.Current;
+            var fade = MathHelper.Clamp(1 - Math.Abs(1 - TransPct), 0, 1);
+            Mosaic.Size = new Vector2(screen.ScreenWidth, screen.ScreenHeight);
+            Mosaic.Position = Mosaic.Size / 2;
+            Mosaic.Alpha = fade;
+            Logo.Position = Mosaic.Size / 2;
+            Logo.LogoScale = Math.Min(0.9f, screen.ScreenHeight / 1050f * 0.9f);
+            Logo.Alpha = fade;
             base.Draw(batch);
-            DrawLocalTexture(batch, TransImage, null, 
-                new Vector2(UIScreen.Current.ScreenWidth - TransImage.Width, UIScreen.Current.ScreenHeight - TransImage.Height) / 2,
-                Vector2.One, Color.White * (1-Math.Abs(1-TransPct)));
 
             if (FiredTransition && TransPct == 1)
             {

@@ -78,7 +78,7 @@ namespace Simitone.Client.UI.Panels.CAS
             Add(NameStripe);
 
             SecondNameTitle = new UILabel();
-            SecondNameTitle.Caption = "Last Name";
+            SecondNameTitle.Caption = Simitone.Client.Utils.Lang.T("Nom de famille", "Last Name");
             SecondNameTitle.CaptionStyle = SecondNameTitle.CaptionStyle.Clone();
             SecondNameTitle.CaptionStyle.Color = UIStyle.Current.SecondaryText;
             SecondNameTitle.CaptionStyle.Size = 15;

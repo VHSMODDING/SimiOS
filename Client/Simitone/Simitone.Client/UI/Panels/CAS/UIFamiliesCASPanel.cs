@@ -55,7 +55,7 @@ namespace Simitone.Client.UI.Panels.CAS
 
             Title = new UILabel();
             Title.NewStyle(UIStyle.Current.Text, 37);
-            Title.Caption = "Select a Family";
+            Title.Caption = Simitone.Client.Utils.Lang.T("Choisissez une famille", "Select a Family");
             Title.Size = new Vector2(sw, 60);
             Title.Alignment = TextAlignment.Middle | TextAlignment.Center;
             Title.Y = -85;

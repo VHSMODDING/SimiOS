@@ -32,7 +32,7 @@ namespace Simitone.Client.UI.Screens
             " " //Done = 8,
         };
 
-        public UISimitoneBg Bg;
+        public UIMenuMosaicBackground Bg;
         public UIDiagonalStripe ProgressDiag;
         public UIDiagonalStripe TextDiag;
         public UILoadProgress LoadProgress;
@@ -69,8 +69,10 @@ namespace Simitone.Client.UI.Screens
         {
             Content.InitBasic(GlobalSettings.Default.StartupPath, GameFacade.GraphicsDevice);
 
-            Bg = new UISimitoneBg();
+            //the start menu's mosaic (SimiOS)
+            Bg = new UIMenuMosaicBackground();
             Bg.Position = (new Vector2(ScreenWidth, ScreenHeight)) / 2;
+            Bg.Size = new Vector2(ScreenWidth, ScreenHeight);
             Add(Bg);
 
             ProgressDiag = new UIDiagonalStripe(new Point(0, 150), UIDiagonalStripeSide.RIGHT, Color.Black * 0.75f);
@@ -113,7 +115,7 @@ namespace Simitone.Client.UI.Screens
                 TextDiag.DiagSide = UIDiagonalStripeSide.RIGHT;
                 GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "InterpolatedAnimation", 0f } }, TweenQuad.EaseOut);
                 GameFacade.Screens.Tween.To(Logo, 0.5f, new Dictionary<string, float>() { { "Y", -200f } }, TweenQuad.EaseIn);
-                GameFacade.Screens.Tween.To(Bg, 0.5f, new Dictionary<string, float>() { { "Opacity", 0f } }, TweenQuad.EaseOut);
+                GameFacade.Screens.Tween.To(Bg, 0.5f, new Dictionary<string, float>() { { "Alpha", 0f } }, TweenQuad.EaseOut);
 
                 GameThread.SetTimeout(() =>
                 {
@@ -131,6 +133,7 @@ namespace Simitone.Client.UI.Screens
             base.GameResized();
             GameFacade.Screens.Tween.Stop(LogoTween, true);
             Bg.Position = (new Vector2(ScreenWidth, ScreenHeight)) / 2;
+            Bg.Size = new Vector2(ScreenWidth, ScreenHeight);
             ProgressDiag.Position = new Vector2(0, ScreenHeight / 2 - 75);
             TextDiag.Position = new Vector2(0, ScreenHeight * 0.75f - 37);
             LoadProgress.Position = (new Vector2(ScreenWidth, ScreenHeight) - new Vector2(1012, 128)) / 2;
@@ -189,9 +192,22 @@ namespace Simitone.Client.UI.Screens
         /// "SimiOS" in the game's (vector) font, white with a grey shadow and speed lines, the
         /// way the original logo image looks; the same size as that image (946x160).
         /// </summary>
+        /// <summary>The stacked logo (the menu) instead of the wide one.</summary>
+        public bool Stacked;
+        public float Alpha = 1f;
+
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
+            var image = Simitone.Client.Utils.SimiOSLogo.Get(Stacked);
+            if (image != null)
+            {
+                //"The SimiOS": 300 high (stacked 330) at LogoScale 1
+                var height = (Stacked ? 330f : 300f) * LogoScale;
+                var k = height / image.Height;
+                DrawLocalTexture(batch, image, null, new Vector2(image.Width, image.Height) * k / -2, new Vector2(k), Color.White * Alpha);
+                return;
+            }
             if (Style == null)
             {
                 Style = TextStyle.DefaultTitle.Clone();

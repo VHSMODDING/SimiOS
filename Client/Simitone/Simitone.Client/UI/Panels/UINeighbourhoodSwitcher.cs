@@ -57,21 +57,48 @@ namespace Simitone.Client.UI.Panels
             SetMode(mode, MoveInMode);
         }
 
+        //SimiOS: every button in a dock hanging from the top of the screen
+        private const float BTN_SCALE = 0.6f, STEP = 72, GROUP_GAP = 26, PAD = 22, BTN_Y = 50;
+        private Microsoft.Xna.Framework.Vector2 DockPos, DockSize;
+        private float SeparatorX;
+
         private void LayBtns()
         {
-            int i = 0;
-            foreach (var btn in LeftBtns)
+            var all = LeftBtns.Concat(RightBtns).ToList();
+            var gap = (LeftBtns.Count > 0 && RightBtns.Count > 0) ? GROUP_GAP : 0;
+            var width = all.Count * STEP + gap + PAD * 2 - (STEP - 96 * BTN_SCALE);
+            var x = (UIScreen.Current.ScreenWidth - width) / 2 + PAD + 48 * BTN_SCALE;
+            DockPos = new Microsoft.Xna.Framework.Vector2((UIScreen.Current.ScreenWidth - width) / 2, -40);
+            DockSize = new Microsoft.Xna.Framework.Vector2(width, 40 + BTN_Y + 48 * BTN_SCALE + 16);
+            foreach (var btn in all)
             {
-                btn.Position = new Microsoft.Xna.Framework.Vector2(17+48, 14+110*i + 48);
-                i++;
+                btn.BaseScale = btn.ScaleX = btn.ScaleY = BTN_SCALE;
+                btn.Position = new Microsoft.Xna.Framework.Vector2(x, BTN_Y);
+                x += STEP;
+                if (btn == LeftBtns.LastOrDefault() && gap > 0)
+                {
+                    SeparatorX = x - STEP / 2 + gap / 2 - 1;
+                    x += gap;
+                }
             }
+            if (gap == 0) SeparatorX = -1;
+        }
 
-            i = 0;
-            foreach (var btn in RightBtns)
-            {
-                btn.Position = new Microsoft.Xna.Framework.Vector2(UIScreen.Current.ScreenWidth - (17+96) + 48, 14 + 110 * i + 48);
-                i++;
-            }
+        public override void GameResized()
+        {
+            base.GameResized();
+            LayBtns();
+        }
+
+        public override void Draw(FSO.Client.UI.Framework.UISpriteBatch batch)
+        {
+            if (!Visible) return;
+            UIRounded.DrawPanel(this, batch, DockPos, DockSize, 34,
+                new Microsoft.Xna.Framework.Color(22, 52, 96) * 0.82f, new Microsoft.Xna.Framework.Color(10, 28, 58) * 0.88f,
+                Microsoft.Xna.Framework.Color.White * 0.14f, 0.05f, 0.40f);
+            if (SeparatorX > 0)
+                UIRounded.Draw(this, batch, new Microsoft.Xna.Framework.Vector2(SeparatorX, BTN_Y - 26), new Microsoft.Xna.Framework.Vector2(2, 52), 1, Microsoft.Xna.Framework.Color.White * 0.22f);
+            base.Draw(batch);
         }
 
         private UIElasticButton AddBtn(List<UIElasticButton> targ, string imgname, ButtonClickDelegate onClick)

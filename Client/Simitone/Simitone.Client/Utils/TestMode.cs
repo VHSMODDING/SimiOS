@@ -258,9 +258,33 @@ namespace Simitone.Client.Utils
         private static int MenuFrames;
         private static Simitone.Client.UI.Panels.UISettingsDialog MenuDialog;
 
+        /// <summary>SIMITONE_TEST_CAS=1 (with the menu test): from the neighbourhood into Create-a-Sim, with screenshots.</summary>
+        public static readonly bool CasTest = Environment.GetEnvironmentVariable("SIMITONE_TEST_CAS") == "1";
+        private static int CasFrames;
+
+        public static void UpdateCAS(Simitone.Client.UI.Screens.TS1CASScreen cas)
+        {
+            if (!CasTest) return;
+            CasFrames++;
+            if (CasFrames == 240) PendingShot = Path.Combine(OutDir, "cas_families.png");
+            if (CasFrames == 250) cas.SetMode(Simitone.Client.UI.Screens.UICASMode.FamilyEdit);
+            if (CasFrames == 340) PendingShot = Path.Combine(OutDir, "cas_family.png");
+            if (CasFrames == 350) cas.ModifySim(false, -1);
+            if (CasFrames == 470) PendingShot = Path.Combine(OutDir, "cas_sim.png");
+            if (CasFrames == 480) { cas.HeadPosition += 3; cas.BodyPosition += 5; cas.CASPanel.FirstNameTextBox.CurrentText = "Test"; }
+            if (CasFrames == 560) PendingShot = Path.Combine(OutDir, "cas_sim2.png");
+            if (CasFrames == 570) { cas.AcceptMember(); cas.SetMode(Simitone.Client.UI.Screens.UICASMode.FamilyEdit); }
+            if (CasFrames == 600) { cas.ModifySim(false, -1); }
+            if (CasFrames == 620) { cas.HeadPosition += 7; cas.CASPanel.FirstNameTextBox.CurrentText = "Deux"; cas.AcceptMember(); cas.SetMode(Simitone.Client.UI.Screens.UICASMode.FamilyEdit); }
+            if (CasFrames == 720) PendingShot = Path.Combine(OutDir, "cas_family2.png");
+            if (CasFrames == 760) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+        }
+
         private static void UpdateMenuTest(TS1GameScreen screen)
         {
             MenuFrames++;
+            if (CasTest && MenuFrames == 862) { GameController.EnterCAS(); return; }
+            if (CasTest && MenuFrames > 862) return;
             if (MenuFrames == 300) PendingShot = Path.Combine(OutDir, "menu.png");
             if (MenuFrames == 310) Simitone.Client.UI.Panels.UIMainMenu.Current?.NextCity();
             if (MenuFrames == 360) PendingShot = Path.Combine(OutDir, "menu2.png");
@@ -272,6 +296,7 @@ namespace Simitone.Client.Utils
             if (MenuFrames == 590) { Simitone.Client.UI.Panels.UIGamesPage.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.ShowSaves(true); }
             if (MenuFrames == 670) PendingShot = Path.Combine(OutDir, "multi.png");
             if (MenuFrames == 680) { Simitone.Client.UI.Panels.UIGamesPage.Current?.Close(); Simitone.Client.UI.Panels.UIMainMenu.Current?.Play(); }
+            if (MenuFrames == 684) PendingShot = Path.Combine(OutDir, "trans.png");
             if (MenuFrames == 860) PendingShot = Path.Combine(OutDir, "neighbourhood.png");
             if (MenuFrames == 862 && screen.TS1NeighPanel != null && screen.TS1NeighPanel.HousePositions.TryGetValue(5, out var h5))
             {

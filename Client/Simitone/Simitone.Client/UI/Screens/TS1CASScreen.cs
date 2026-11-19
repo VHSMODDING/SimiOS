@@ -60,7 +60,8 @@ namespace Simitone.Client.UI.Screens
             set
             {
                 CameraInterp(value);
-                CASPanel.Position = new Vector2((Cam == null)?10:((ScreenWidth - 500) / 2), 10 - (282 * (1-value)));
+                CASPanel.Position = new Vector2(ScreenWidth - 560 + 640 * Math.Max(0, 1 - value), (ScreenHeight - 282) / 2 - 40);
+                if (Preview != null) Preview.Fade = (float)Math.Max(0, 1 - Math.Abs(value - Math.Round(value)) * 2);
                 FamilyPanel.ShowI = 1-Math.Abs(value);
                 FamiliesPanel.TitleI = 1 - Math.Abs(value+1);
 
@@ -94,6 +95,14 @@ namespace Simitone.Client.UI.Screens
         public List<VMAvatar> RepresentFamily = new List<VMAvatar>();
 
         public UISimCASPanel CASPanel;
+        //SimiOS: the stage (no more house) and the Sim being made, big, in the middle
+        public UICASBackground Stage;
+        public UICASPreview Preview;
+        public VMAvatar PreviewSim;
+        private UICASArrows HeadArrows, BodyArrows;
+        private string PreviewKey;
+        private UICASMode PreviewMode = (UICASMode)(-2);
+        private int PreviewFamilyCount = -1;
         public UIFamilyCASPanel FamilyPanel;
         public UIFamiliesCASPanel FamiliesPanel;
         public UITwoStateButton BackButton;
@@ -175,7 +184,7 @@ namespace Simitone.Client.UI.Screens
 
         private string MissingFallback(string x, IEnumerable<string> texnames)
         {
-            return "x";
+            return null; //no texture for this skin: the outfit is left out (it showed as a grey checkerboard)
         }
 
         private void PopulateSimType(string simtype)
@@ -195,7 +204,7 @@ namespace Simitone.Client.UI.Screens
                 texnames.FirstOrDefault(y => y.StartsWith(ExtractID(x, CurrentSkin)))
                 ?? texnames.FirstOrDefault(y => y.StartsWith(ExtractID(x, ""))) ?? MissingFallback(x, texnames)
                 )).ToList();
-            ActiveHandgroupTex = ActiveBodyTex.Select(x => (RemoveExt(texnames.FirstOrDefault(y => RemoveExt(y) == "huao"+FindHG(x))) ?? "huao"+ CurrentSkin).Substring(4)).ToList();
+            ActiveHandgroupTex = ActiveBodyTex.Select(x => x == null ? CurrentSkin : (RemoveExt(texnames.FirstOrDefault(y => RemoveExt(y) == "huao"+FindHG(x))) ?? "huao"+ CurrentSkin).Substring(4)).ToList();
 
             for (int i=0; i<ActiveHeads.Count; i++)
             {
@@ -437,6 +446,15 @@ namespace Simitone.Client.UI.Screens
             var ui = Content.Get().CustomUI;
             var gd = GameFacade.GraphicsDevice;
 
+            Stage = new UICASBackground();
+            Add(Stage);
+            Preview = new UICASPreview(new Vector2(600, 800));
+            Add(Preview);
+            HeadArrows = new UICASArrows(Lang.T("Tête", "Head"), (d) => StepPart(true, d));
+            Add(HeadArrows);
+            BodyArrows = new UICASArrows(Lang.T("Tenue", "Outfit"), (d) => StepPart(false, d));
+            Add(BodyArrows);
+
             CASPanel = new UISimCASPanel();
             CASPanel.OnCollectionChange += CASPanel_OnCollectionChange;
             CASPanel.Position = new Vector2(0, -400);
@@ -462,6 +480,62 @@ namespace Simitone.Client.UI.Screens
 
             BackButton.OnButtonClick += GoBack;
             AcceptButton.OnButtonClick += Accept;
+            LayoutStage();
+        }
+
+        /// <summary>The Sim (or the family) on the left, the editor on the right.</summary>
+        private void LayoutStage()
+        {
+            float w = ScreenWidth, h = ScreenHeight;
+            var single = Mode == UICASMode.SimEdit;
+            var size = single ? new Vector2(Math.Min(w * 0.5f, 760), h * 0.86f) : new Vector2(w * 0.9f, h * 0.62f);
+            if (Preview.Size != size) Preview.SetSize(size);
+            Preview.Position = single ? new Vector2(Math.Max(20, (w - 560 - size.X) / 2), h * 0.05f) : new Vector2((w - size.X) / 2, h * 0.17f);
+            Stage.StageCenter = Preview.Position + new Vector2(size.X / 2, size.Y * 0.885f);
+            Stage.ShowStage = Mode != UICASMode.FamilySelect;
+            Stage.StageWidth = single ? size.X * 0.8f : size.X * 0.7f;
+            HeadArrows.Visible = BodyArrows.Visible = single;
+            HeadArrows.Layout(Preview.Position.X, size.X, Preview.Position.Y + size.Y * 0.16f);
+            BodyArrows.Layout(Preview.Position.X, size.X, Preview.Position.Y + size.Y * 0.55f);
+        }
+
+        /// <summary>The previous or next head or outfit.</summary>
+        private void StepPart(bool head, int dir)
+        {
+            FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.Click);
+            if (head) HeadPosition = (float)Math.Round(HeadPosition) + dir;
+            else BodyPosition = (float)Math.Round(BodyPosition) + dir;
+        }
+
+        /// <summary>The Sim shown: the chosen head and outfit, the family in a row, or nobody.</summary>
+        private void UpdatePreview()
+        {
+            if (PreviewSim == null) return;
+            if (Mode != PreviewMode || (Mode == UICASMode.FamilyEdit && RepresentFamily.Count != PreviewFamilyCount))
+            {
+                PreviewMode = Mode;
+                PreviewFamilyCount = RepresentFamily.Count;
+                Preview.Single = Mode == UICASMode.SimEdit;
+                if (Mode == UICASMode.SimEdit) Preview.SetAvatars(new[] { PreviewSim });
+                else if (Mode == UICASMode.FamilyEdit) Preview.SetAvatars(RepresentFamily);
+                else Preview.SetAvatars(new VMAvatar[0]);
+                LayoutStage();
+            }
+            if (Mode != UICASMode.SimEdit || ActiveHeads == null || ActiveHeads.Count == 0 || ActiveBodies.Count == 0) return;
+            var h = (int)Math.Round(HeadPosition + 8);
+            var b = (int)Math.Round(BodyPosition + 8);
+            var key = CurrentCode + CurrentSkin + h + "/" + b;
+            if (key == PreviewKey) return;
+            var child = CurrentCode[1] == 'c';
+            if (PreviewKey == null || (PreviewKey[1] == 'c') != child)
+            {
+                PreviewSim.Avatar.Skeleton = Content.Get().AvatarSkeletons.Get(child ? "child.skel" : "adult.skel").Clone();
+                PreviewSim.Avatar.BaseSkeleton = PreviewSim.Avatar.Skeleton.Clone();
+                PreviewSim.Avatar.ReloadSkeleton();
+            }
+            PreviewKey = key;
+            SetHead(PreviewSim, h);
+            SetBody(PreviewSim, b);
         }
 
         private int EditIndex = -1;
@@ -728,8 +802,8 @@ namespace Simitone.Client.UI.Screens
             //AcceptButton.ForceState = disableAccept ? 0 : -1;
             //AcceptButton.Opacity = disableAccept ? 0.5f : 1;
 
-            if (Mode == UICASMode.SimEdit)
-                UpdateCarousel(state);
+            UpdatePreview();
+            TestMode.UpdateCAS(this);
 
             for (int i=0; i<18; i++)
             {
@@ -776,8 +850,8 @@ namespace Simitone.Client.UI.Screens
             {
                 ConfirmDialog = new UIMobileAlert(new UIAlertOptions()
                 {
-                    Title = "Delete Family",
-                    Message = $"Are you sure you want to delete the {familyName} family? This cannot be undone.",
+                    Title = Lang.T("Supprimer la famille", "Delete Family"),
+                    Message = Lang.T($"Voulez-vous vraiment supprimer la famille {familyName} ? C'est définitif.", $"Are you sure you want to delete the {familyName} family? This cannot be undone."),
                     Buttons = UIAlertButton.YesNo(
                         (ybtn) => { 
                             ConfirmDialog.Close(); 
@@ -964,6 +1038,7 @@ namespace Simitone.Client.UI.Screens
             BackButton.Position = new Vector2(25, ScreenHeight - 140);
             AcceptButton.Position = new Vector2(ScreenWidth - 140, ScreenHeight - 140);
             FamilySimInterp = FamilySimInterp;
+            LayoutStage();
         }
 
         public override void PreDraw(UISpriteBatch batch)
@@ -1066,6 +1141,10 @@ namespace Simitone.Client.UI.Screens
             {
                 BodyAvatars[i] = (VMAvatar)vm.Context.CreateObjectInstance(0x7FD96B54, LotTilePos.OUT_OF_WORLD, Direction.NORTH, true).BaseObject;
             }
+
+            PreviewSim = (VMAvatar)vm.Context.CreateObjectInstance(0x7FD96B54, LotTilePos.OUT_OF_WORLD, Direction.NORTH, true).BaseObject;
+            PreviewKey = null;
+            PreviewMode = (UICASMode)(-2);
 
             PopulateSimType("ma");
         }

@@ -27,6 +27,9 @@ namespace Simitone.Client.UI.Controls
             }
         }
 
+        /// <summary>Resting size (the hover and press animations scale from it).</summary>
+        public float BaseScale = 1f;
+
         private int LastState;
         private int DownTime = 5;
         public override void Update(UpdateState state)
@@ -39,27 +42,27 @@ namespace Simitone.Client.UI.Controls
                     if (LastState == 1)
                     {
                         //elsatically snap back to normal scale (pressed)
-                        ScaleX = ScaleY = 0.75f;
-                        GameFacade.Screens.Tween.To(this, 0.75f, new Dictionary<string, float>() { { "ScaleX", 1.0f }, { "ScaleY", 1.0f } }, TweenElastic.EaseOut);
+                        ScaleX = ScaleY = 0.75f * BaseScale;
+                        GameFacade.Screens.Tween.To(this, 0.75f, new Dictionary<string, float>() { { "ScaleX", 1.0f * BaseScale }, { "ScaleY", 1.0f * BaseScale } }, TweenElastic.EaseOut);
                     }
                     else
                     {
                         //hover (get slightly bigger)
-                        GameFacade.Screens.Tween.To(this, 0.3f, new Dictionary<string, float>() { { "ScaleX", 1.1f }, { "ScaleY", 1.1f } }, TweenQuad.EaseOut);
+                        GameFacade.Screens.Tween.To(this, 0.3f, new Dictionary<string, float>() { { "ScaleX", 1.1f * BaseScale }, { "ScaleY", 1.1f * BaseScale } }, TweenQuad.EaseOut);
                     }
                 }
                 else if (CurrentFrame == 0)
                 {
                         //return to normal size
-                        GameFacade.Screens.Tween.To(this, 0.3f, new Dictionary<string, float>() { { "ScaleX", 1.0f }, { "ScaleY", 1.0f } }, TweenQuad.EaseOut);
+                        GameFacade.Screens.Tween.To(this, 0.3f, new Dictionary<string, float>() { { "ScaleX", 1.0f * BaseScale }, { "ScaleY", 1.0f * BaseScale } }, TweenQuad.EaseOut);
                 } else if (CurrentFrame == 1)
                 {
                     //down (get smaller)
                     DownTime = 0;
-                    GameFacade.Screens.Tween.To(this, 0.2f, new Dictionary<string, float>() { { "ScaleX", 0.8f }, { "ScaleY", 0.8f } }, TweenQuad.EaseOut);
+                    GameFacade.Screens.Tween.To(this, 0.2f, new Dictionary<string, float>() { { "ScaleX", 0.8f * BaseScale }, { "ScaleY", 0.8f * BaseScale } }, TweenQuad.EaseOut);
                 } else
                 {
-                    ScaleX = ScaleY = 1; //disabled
+                    ScaleX = ScaleY = BaseScale; //disabled
                 }
                 LastState = CurrentFrame;
             }

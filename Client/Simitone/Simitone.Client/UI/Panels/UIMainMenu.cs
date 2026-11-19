@@ -76,7 +76,7 @@ namespace Simitone.Client.UI.Panels
             //neighbourhood or a lot is entered.
             MenuBackground = new UIMenuMosaicBackground();
             Add(MenuBackground);
-            Logo = new UISimitoneLogo();
+            Logo = new UISimitoneLogo() { Stacked = true };
             Add(Logo);
             Home = new UIContainer();
             Add(Home);
@@ -97,7 +97,7 @@ namespace Simitone.Client.UI.Panels
             Home.Add(ContinueButton);
             ContinueButton.Visible = CurrentSave != null;
 
-            PlayButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Solo", "Solo"), Width = BUTTON_W };
+            PlayButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Jouer", "Play"), Width = BUTTON_W };
             PlayButton.OnButtonClick += (btn) => ShowSaves(false);
             Home.Add(PlayButton);
 
@@ -174,8 +174,8 @@ namespace Simitone.Client.UI.Panels
             if (Games != null)
             {
                 //the games page: a small logo in the corner
-                Logo.LogoScale = 0.4f;
-                Logo.Position = new Vector2(w - 230, 60);
+                Logo.LogoScale = 0.36f;
+                Logo.Position = new Vector2(w - 150, 78);
                 MenuBackground.ShadeCenter = Logo.Position - MenuBackground.Position;
                 MenuBackground.ShadeSize = new Vector2(620, 200);
                 Games.Layout(w, h);
@@ -183,18 +183,18 @@ namespace Simitone.Client.UI.Panels
             }
 
             //the logo, then the buttons centred under it
-            const int logoH = 170;
+            const int logoH = 290;
             var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton }.Count(x => x.Visible);
-            var contentH = logoH + 90 + count * BUTTON_STEP + (ContinueButton.Visible ? 30 : 0);
+            var contentH = logoH + 70 + count * BUTTON_STEP + (ContinueButton.Visible ? 30 : 0);
             var top = Math.Max(10, (h - contentH) / 2);
-            Logo.Position = new Vector2(w / 2, top + logoH / 2);
-            Logo.LogoScale = 0.8f;
-            Greeting.Position = new Vector2(0, top + logoH - 6);
-            MenuBackground.ShadeCenter = Logo.Position + new Vector2(0, 45) - MenuBackground.Position;
-            MenuBackground.ShadeSize = new Vector2(1200, 440);
+            Logo.Position = new Vector2(w / 2, top + logoH / 2 - 10);
+            Logo.LogoScale = 0.82f;
+            Greeting.Position = new Vector2(0, top + logoH - 12);
+            MenuBackground.ShadeCenter = Logo.Position + new Vector2(0, 40) - MenuBackground.Position;
+            MenuBackground.ShadeSize = new Vector2(1100, 520);
 
             var bx = (w - BUTTON_W) / 2;
-            var by = top + logoH + 90;
+            var by = top + logoH + 70;
             HomeCard.Position = new Vector2(bx - CARD_PAD, by - CARD_PAD);
             HomeCard.Size = new Vector2(BUTTON_W + CARD_PAD * 2, (count - 1) * BUTTON_STEP + BUTTON_H + (ContinueButton.Visible ? 30 : 0) + CARD_PAD * 2);
             foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
@@ -240,6 +240,7 @@ namespace Simitone.Client.UI.Panels
         private readonly Texture2D Background;
         public Vector2 Size;
         public Vector2 ShadeCenter, ShadeSize; //relative to the centre of the window
+        public float Alpha { get; set; } = 1f;
 
         public UIMenuMosaicBackground()
         {
@@ -251,11 +252,11 @@ namespace Simitone.Client.UI.Panels
             if (!Visible || Size.X <= 0 || Size.Y <= 0) return;
             var scale = Math.Max(Size.X / Background.Width, Size.Y / Background.Height);
             var drawn = new Vector2(Background.Width, Background.Height) * scale;
-            DrawLocalTexture(batch, Background, null, drawn / -2, new Vector2(scale));
-            //A navy veil, darker towards the edges, keeps the logo and the glass controls readable.
-            UIRounded.Draw(this, batch, Size / -2, Size, 0, new Color(8, 20, 44) * 0.30f);
+            DrawLocalTexture(batch, Background, null, drawn / -2, new Vector2(scale), Color.White * Alpha);
+            //A navy veil keeps the logo and the glass controls readable.
+            UIRounded.Draw(this, batch, Size / -2, Size, 0, new Color(8, 20, 44) * (0.30f * Alpha));
             //a soft shade behind the logo and the greeting
-            if (ShadeSize.X > 0) UIRounded.DrawGlow(this, batch, ShadeCenter, ShadeSize, Color.Black * 0.55f);
+            if (ShadeSize.X > 0) UIRounded.DrawGlow(this, batch, ShadeCenter, ShadeSize, Color.Black * (0.55f * Alpha));
         }
     }
 

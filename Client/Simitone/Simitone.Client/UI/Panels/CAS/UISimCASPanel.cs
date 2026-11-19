@@ -80,7 +80,7 @@ namespace Simitone.Client.UI.Panels.CAS
             Add(BioTabButton);
 
             FirstNameTitle = new UILabel();
-            FirstNameTitle.Caption = "First Name";
+            FirstNameTitle.Caption = Simitone.Client.Utils.Lang.T("Prénom", "First Name");
             FirstNameTitle.Position = new Vector2(96, 6);
             InitLabel(FirstNameTitle, 15);
             FirstNameTitle.CaptionStyle.Color = UIStyle.Current.SecondaryText;
@@ -97,21 +97,21 @@ namespace Simitone.Client.UI.Panels.CAS
             // SIM TAB
 
             SimGenderTitle = new UILabel();
-            SimGenderTitle.Caption = "Gender";
+            SimGenderTitle.Caption = Simitone.Client.Utils.Lang.T("Sexe", "Gender");
             SimGenderTitle.Size = Vector2.One;
             SimGenderTitle.Position = new Vector2(113 + 32, 95);
             SimGenderTitle.Alignment = TextAlignment.Middle | TextAlignment.Center;
             InitLabel(SimGenderTitle, 15);
 
             SimAgeTitle = new UILabel();
-            SimAgeTitle.Caption = "Age";
+            SimAgeTitle.Caption = Simitone.Client.Utils.Lang.T("Âge", "Age");
             SimAgeTitle.Size = Vector2.One;
             SimAgeTitle.Position = new Vector2(212 + 32, 95);
             SimAgeTitle.Alignment = TextAlignment.Middle | TextAlignment.Center;
             InitLabel(SimAgeTitle, 15);
 
             SimSkinTitle = new UILabel();
-            SimSkinTitle.Caption = "Skin Color";
+            SimSkinTitle.Caption = Simitone.Client.Utils.Lang.T("Peau", "Skin Color");
             SimSkinTitle.Size = Vector2.One;
             SimSkinTitle.Position = new Vector2(302 + 45, 95);
             SimSkinTitle.Alignment = TextAlignment.Middle | TextAlignment.Center;
@@ -159,35 +159,35 @@ namespace Simitone.Client.UI.Panels.CAS
             PerNeatTitle.Position = new Vector2(99, 85);
             PerNeatTitle.Size = new Vector2(110, 1);
             PerNeatTitle.Alignment = TextAlignment.Right;
-            PerNeatTitle.Caption = "Neat:";
+            PerNeatTitle.Caption = Simitone.Client.Utils.Lang.T("Ordonné :", "Neat:");
             InitLabel(PerNeatTitle, 15);
 
             PerOutgoingTitle = new UILabel();
             PerOutgoingTitle.Position = new Vector2(99, 122);
             PerOutgoingTitle.Size = new Vector2(110, 1);
             PerOutgoingTitle.Alignment = TextAlignment.Right;
-            PerOutgoingTitle.Caption = "Outgoing:";
+            PerOutgoingTitle.Caption = Simitone.Client.Utils.Lang.T("Extraverti :", "Outgoing:");
             InitLabel(PerOutgoingTitle, 15);
 
             PerActiveTitle = new UILabel();
             PerActiveTitle.Position = new Vector2(99, 160);
             PerActiveTitle.Size = new Vector2(110, 1);
             PerActiveTitle.Alignment = TextAlignment.Right;
-            PerActiveTitle.Caption = "Active:";
+            PerActiveTitle.Caption = Simitone.Client.Utils.Lang.T("Actif :", "Active:");
             InitLabel(PerActiveTitle, 15);
 
             PerPlayfulTitle = new UILabel();
             PerPlayfulTitle.Position = new Vector2(99, 200);
             PerPlayfulTitle.Size = new Vector2(110, 1);
             PerPlayfulTitle.Alignment = TextAlignment.Right;
-            PerPlayfulTitle.Caption = "Playful:";
+            PerPlayfulTitle.Caption = Simitone.Client.Utils.Lang.T("Enjoué :", "Playful:");
             InitLabel(PerPlayfulTitle, 15);
 
             PerNiceTitle = new UILabel();
             PerNiceTitle.Position = new Vector2(99, 238);
             PerNiceTitle.Size = new Vector2(110, 1);
             PerNiceTitle.Alignment = TextAlignment.Right;
-            PerNiceTitle.Caption = "Nice:";
+            PerNiceTitle.Caption = Simitone.Client.Utils.Lang.T("Gentil :", "Nice:");
             InitLabel(PerNiceTitle, 15);
 
             PersonalityTex = ui.Get("skill.png").Get(gd);
@@ -202,7 +202,7 @@ namespace Simitone.Client.UI.Panels.CAS
             //BIO TAB
             BioTitle = new UILabel();
             BioTitle.Position = new Vector2(99, 85);
-            BioTitle.Caption = "Bio:";
+            BioTitle.Caption = Simitone.Client.Utils.Lang.T("Biographie :", "Bio:");
             InitLabel(BioTitle, 15);
 
             BioBG = new UIImage(ui.Get("cas_bio_bg.png").Get(gd)).With9Slice(15, 15, 15, 15);
@@ -283,14 +283,19 @@ namespace Simitone.Client.UI.Panels.CAS
         public override void Draw(UISpriteBatch batch)
         {
             //draw backgrounds
-            var px = TextureGenerator.GetPxWhite(GameFacade.GraphicsDevice);
-            DrawLocalTexture(batch, px, null, new Vector2(90, 0), new Vector2(410, 70), UIStyle.Current.Bg);
-            DrawLocalTexture(batch, px, null, new Vector2(90, 75), new Vector2(410, 196), UIStyle.Current.Bg);
+            //SimiOS: glass cards, like the menus
+            Color top = new Color(18, 44, 86) * 0.86f, bottom = new Color(9, 24, 52) * 0.90f, border = Color.White * 0.13f;
+            UIRounded.DrawPanel(this, batch, new Vector2(90, 0), new Vector2(410, 70), 20, top, bottom, border, 0.05f, 0.35f);
+            UIRounded.DrawPanel(this, batch, new Vector2(90, 75), new Vector2(410, 196), 20, top, bottom, border, 0.05f, 0.35f);
 
             //tab bgs
-            DrawLocalTexture(batch, px, null, SimTabButton.Position, new Vector2(85, 85), UIStyle.Current.Bg);
-            DrawLocalTexture(batch, px, null, PersonalityTabButton.Position, new Vector2(85, 85), UIStyle.Current.Bg);
-            DrawLocalTexture(batch, px, null, BioTabButton.Position, new Vector2(85, 85), UIStyle.Current.Bg);
+            foreach (var tab in new[] { SimTabButton, PersonalityTabButton, BioTabButton })
+            {
+                var on = tab.Selected;
+                UIRounded.DrawPanel(this, batch, tab.Position, new Vector2(85, 85), 20,
+                    on ? new Color(40, 120, 130) * 0.92f : top, on ? new Color(22, 80, 100) * 0.94f : bottom,
+                    on ? UIStyle.Current.Accent * 0.8f : border, 0.06f, 0.35f);
+            }
             base.Draw(batch);
 
             if (ActiveTab == 1)
