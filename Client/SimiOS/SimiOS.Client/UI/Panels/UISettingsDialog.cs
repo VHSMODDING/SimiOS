@@ -81,6 +81,19 @@ namespace SimiOS.Client.UI.Panels
                 restartNote.Visible = (Settings.GlobalGraphicsMode == (int)FSO.LotView.Model.GlobalGraphicsMode.Full3D) != started3D;
             };
             Add(mode3d);
+            //full screen or a window, at once (Windows and Mac)
+            var screenMode = new UIBigButton(false) { Width = COL_W };
+            screenMode.Position = new Vector2(col2, 552);
+            Action refreshScreen = () => screenMode.Caption = Settings.Windowed ? Lang.T("Fenêtre", "Window") : Lang.T("Plein écran", "Full screen");
+            screenMode.OnButtonClick += (b) =>
+            {
+                Settings.Windowed = !Settings.Windowed;
+                var gdm = FSO.Client.GameFacade.GraphicsDeviceManager;
+                if (gdm != null && gdm.IsFullScreen == Settings.Windowed) gdm.ToggleFullScreen();
+                refreshScreen();
+            };
+            refreshScreen();
+            Add(screenMode);
             //the interface's colour: random each launch (with the menu's wall), or one colour
             Title(col3, 400, Lang.T("Couleur de l'interface", "Interface colour"));
             var theme = new UIBigButton(false) { Width = COL_W };
@@ -97,7 +110,7 @@ namespace SimiOS.Client.UI.Panels
             refreshTheme();
             Add(theme);
 
-            restartNote = Text(col2, 570, Lang.T("Au prochain lancement du jeu", "From the next launch"), 18, new Color(200, 238, 245));
+            restartNote = Text(col2, 650, Lang.T("Au prochain lancement du jeu", "From the next launch"), 18, new Color(200, 238, 245));
             restartNote.Visible = false;
             refresh3d();
 

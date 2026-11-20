@@ -110,7 +110,8 @@ namespace FSO.Files.Formats.IFF.Chunks
         /// (150, 151, 158, 160) are data too: some translations are empty or name the wrong
         /// animation (French pet bath, tent, NPC socials...).
         /// </summary>
-        private bool IsAnimationTable => (ChunkID >= 129 && ChunkID <= 132) || ChunkID == 150 || ChunkID == 151 || ChunkID == 158 || ChunkID == 160;
+        /// (TTAs, the pie menu names, share the numbers but are text: always translated.)
+        private bool IsAnimationTable => !(this is TTAs) && ((ChunkID >= 129 && ChunkID <= 132) || ChunkID == 150 || ChunkID == 151 || ChunkID == 158 || ChunkID == 160);
 
         public string GetString(int index)
         {

@@ -53,11 +53,11 @@ namespace SimiOS.Client.UI.Controls
             switch (UpdateService.State)
             {
                 case UpdateService.UpdateState.Checking: Status.Caption = Lang.T("Recherche de mises à jour…", "Looking for updates…"); break;
-                case UpdateService.UpdateState.Available: Status.Caption = Lang.T("Mise à jour " + latest + " disponible", "Update " + latest + " available"); break;
+                case UpdateService.UpdateState.Available: Status.Caption = Lang.T("Mise à jour disponible · " + latest + " (cliquer pour installer)", "Update available · " + latest + " (click to install)"); break;
                 case UpdateService.UpdateState.Downloading: Status.Caption = Lang.T("Téléchargement… ", "Downloading… ") + (int)(UpdateService.Progress * 100) + " %"; break;
                 case UpdateService.UpdateState.Installing: Status.Caption = Lang.T("Installation…", "Installing…"); break;
                 case UpdateService.UpdateState.Failed: Status.Caption = Hovered ? Lang.T("Pas de réponse du serveur : cliquer pour réessayer", "No answer from the server: click to try again") : ""; break;
-                default: Status.Caption = Hovered ? Lang.T("SimiOS " + SimiOSVersion.Current + " est à jour", "SimiOS " + SimiOSVersion.Current + " is up to date") : ""; break;
+                default: Status.Caption = Lang.T("Version à jour · " + SimiOSVersion.Current, "Up to date · " + SimiOSVersion.Current); break;
             }
         }
 
