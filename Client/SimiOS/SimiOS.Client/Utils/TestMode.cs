@@ -1207,6 +1207,7 @@ namespace SimiOS.Client.Utils
                     if (arg == "spawn") screen.Traffic?.SpawnNow();
                     if (arg == "spawn+") screen.Traffic?.SpawnNow(1);
                     if (arg == "block") Log("traffic " + screen.Traffic?.PlaceTestBlocker());
+                    if (arg.StartsWith("car ")) Log("traffic " + screen.Traffic?.SpawnCar(arg.Substring(4)));
                     Log("traffic " + (screen.Traffic?.DebugInfo() ?? "none"));
                     break;
                 case "center":

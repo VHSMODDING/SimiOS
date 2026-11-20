@@ -1,6 +1,7 @@
 using FSO.Client;
 using FSO.Client.UI.Controls;
 using FSO.Client.UI.Framework;
+using FSO.Client.Utils;
 using FSO.Common.Rendering.Framework.Model;
 using FSO.Common.Utils;
 using FSO.Content;
@@ -8,6 +9,7 @@ using FSO.SimAntics;
 using FSO.SimAntics.Model;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SimiOS.Client.UI.Controls;
 using SimiOS.Client.UI.Model;
 using SimiOS.Client.UI.Screens;
 using SimiOS.Client.Utils;
@@ -23,11 +25,10 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
     public class UIAgeDisplay : UIContainer
     {
         public const int WIDTH = 220, PILLS = 10;
-        private const float PILL_SCALE = 1.7f;
         private static readonly string[] STAGES_EN = { "Child", "Adult", "Elder" };
         private static readonly string[] STAGES = { "Enfant", "Adulte", "Âgé" };
         private TS1GameScreen Game;
-        private Texture2D Child, Adult, Elder, Px, Pill;
+        private Texture2D Child, Adult, Elder, Px;
         private UILabel Title, Days;
         private int Stage = -1;
         private float Progress;
@@ -43,7 +44,6 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             Adult = ui.Get("cas_adult.png").Get(gd);
             Elder = ui.Get("age_elder.png").Get(gd);
             Px = TextureGenerator.GetPxWhite(gd);
-            Pill = ui.Get("skill.png").Get(gd); //the skills' bar segments
 
             Title = new UILabel();
             Title.CaptionStyle = Title.CaptionStyle.Clone();
@@ -64,14 +64,18 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             Add(Days);
             //hovering the age shows how old the Sim is, in days
             ListenForMouse(new Rectangle(0, 30, WIDTH, 46), (type, state) => { });
+            UIUtils.GiveTooltip(this);
         }
+
+        //(the tooltip shows while the mouse is over the icons and the bar)
+        public override Rectangle GetBounds() => new Rectangle(0, 30, WIDTH, 46);
 
         public override void Update(UpdateState state)
         {
             base.Update(state);
             var vm = Game.vm;
             var sim = Game.SelectedAvatar;
-            if (vm == null || sim == null || sim.IsPet) { Stage = -1; Title.Caption = Days.Caption = ""; return; }
+            if (vm == null || sim == null || sim.IsPet) { Stage = -1; Title.Caption = Days.Caption = ""; Tooltip = null; return; }
             var today = AgingController.Today(vm.Context.Clock);
             if (today == LastDay && sim == LastSim) return; //changes once a day, or with the Sim
             LastDay = today;
@@ -108,20 +112,18 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             DrawIcon(batch, now, new Vector2(0, top), icon, 1f);
             if (next != null) DrawIcon(batch, next, new Vector2(WIDTH - icon, top), icon, 0.55f);
 
-            //the days lived at this age, in the skills' bar segments, between the icons
-            var left = icon + 6;
-            var right = next != null ? WIDTH - icon - 6 : WIDTH;
-            var step = 8 * PILL_SCALE;
-            var count = Math.Max(1, (int)((right - left) / step));
-            var x = left + ((right - left) - step * count) / 2;
-            var filled = (int)Math.Round(Progress * count);
-            for (int i = 0; i < count; i++)
+            //the days lived at this age: a progress bar between the icons, filling day after day
+            var left = icon + 8;
+            var right = next != null ? WIDTH - icon - 8 : WIDTH;
+            const float barH = 14;
+            var y = top + icon / 2 - barH / 2;
+            var width = right - left;
+            UIRounded.Draw(this, batch, new Vector2(left, y), new Vector2(width, barH), (int)(barH / 2), Color.Black * (0.35f * Opacity));
+            if (Progress > 0)
             {
-                Color color;
-                if (i < filled) color = Progress > 0.85f ? UIStyle.Current.SkillNeeded : UIStyle.Current.SkillActive;
-                else color = UIStyle.Current.SkillInactive;
-                //(centred on the icons' middle line)
-                DrawLocalTexture(batch, Pill, null, new Vector2(x + i * step, top + icon / 2 - Pill.Height * PILL_SCALE / 2), new Vector2(PILL_SCALE), color * Opacity);
+                var fill = Math.Max(barH, width * Progress); //(at least a round dot once a day has passed)
+                var color = Progress > 0.85f ? UIStyle.Current.SkillNeeded : UIStyle.Current.SkillActive;
+                UIRounded.Draw(this, batch, new Vector2(left, y), new Vector2(fill, barH), (int)(barH / 2), color * Opacity);
             }
         }
 

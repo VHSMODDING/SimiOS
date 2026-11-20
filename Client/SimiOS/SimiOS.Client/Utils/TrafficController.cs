@@ -254,9 +254,9 @@ namespace SimiOS.Client.Utils
         }
 
         /// <summary>Sends a car onto the road, unless its lane entrance is occupied.</summary>
-        private bool Spawn(int forceDir = 0)
+        private bool Spawn(int forceDir = 0, uint forceCar = 0)
         {
-            var guid = Cars[Rand.Next(Cars.Count)];
+            var guid = forceCar != 0 ? forceCar : Cars[Rand.Next(Cars.Count)];
             var dir = forceDir != 0 ? forceDir : (Rand.Next(2) == 0) ? 1 : -1;
             var lane = (dir > 0) ? MyRoad.LaneA : MyRoad.LaneB;
             var entry = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f;
@@ -339,6 +339,19 @@ namespace SimiOS.Client.Utils
         {
             Active.Remove(car);
             try { car.Group.Delete(VM.Context); } catch (Exception) { }
+        }
+
+        /// <summary>Test mode: sends the first car whose file name contains this text, and says which one it was.</summary>
+        public string SpawnCar(string file)
+        {
+            if (MyRoad == null) return "no road";
+            var entry = Content.Get().WorldObjects.Entries.Values.FirstOrDefault(x => Cars.Contains((uint)x.ID) && x.FileName != null
+                && x.FileName.ToLowerInvariant().Contains(file.ToLowerInvariant()));
+            if (entry == null) return "no car " + file + " among " + Cars.Count;
+            if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
+            FindObstacles();
+            Spawn(1, (uint)entry.ID);
+            return "spawned " + ((uint)entry.ID).ToString("X8") + " " + entry.Name;
         }
 
         public void SpawnNow(int dir = 0) { if (MyRoad != null && Cars.Count > 0) { if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects()); FindObstacles(); Spawn(dir); } }
