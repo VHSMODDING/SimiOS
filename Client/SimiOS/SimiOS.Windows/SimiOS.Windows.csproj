@@ -59,6 +59,18 @@
     <Copy SourceFiles="@(MGDesktopGL)" DestinationFolder="$(OutputPath)Monogame\WindowsGL" SkipUnchangedFiles="true" />
   </Target>
 
+  <!-- the same for a publish (the installer, the self-contained build): MonogameLinker loads MonoGame from these folders -->
+  <Target Name="PublishMonoGameDLLs" AfterTargets="Publish">
+    <ItemGroup>
+      <PubMGWindowsDX Include="$(NuGetGlobalPackages)\monogame.framework.windowsdx\3.8.4\lib\**\MonoGame.Framework.dll" />
+      <PubMGDesktopGL Include="$(NuGetGlobalPackages)\monogame.framework.desktopgl\3.8.4\lib\**\MonoGame.Framework.dll" />
+    </ItemGroup>
+    <MakeDir Directories="$(PublishDir)Monogame\Windows;$(PublishDir)Monogame\WindowsGL" />
+    <Copy SourceFiles="@(PubMGWindowsDX)" DestinationFolder="$(PublishDir)Monogame\Windows" />
+    <Copy SourceFiles="@(PubMGDesktopGL)" DestinationFolder="$(PublishDir)Monogame\WindowsGL" />
+    <Delete Files="$(PublishDir)MonoGame.Framework.dll" ContinueOnError="true" />
+  </Target>
+
   <!-- Exclude server executables and duplicate content from publish to avoid NETSDK1152 errors -->
   <Target Name="RemoveConflictingPublishFiles" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>

@@ -52,6 +52,10 @@ namespace SimiOS.Windows
                 //(the user's choice). Run from elsewhere (a development build run with dotnet), Application Support.
                 var support = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library/Application Support/");
                 var bundleData = AppBundleDataDir();
+                //downloaded and still marked as from the internet, macOS runs the app from a read-only copy
+                //(App Translocation): lift the mark from the real app and start that one instead
+                if (bundleData != null && AppContext.BaseDirectory.Contains("/AppTranslocation/") && RelaunchUntranslocated()) return;
+                if (bundleData != null && !CanWrite(bundleData)) bundleData = null; //(a read-only place: Application Support)
                 if (bundleData != null)
                 {
                     userDir = bundleData;
@@ -465,6 +469,63 @@ namespace SimiOS.Windows
         /// One-time copy of the old ~/Documents/SimiOS folder. Best effort: macOS may refuse
         /// to let the app read Documents, in which case the user starts with fresh settings.
         /// </summary>
+        /// <summary>The data folder can be created and written to.</summary>
+        private static bool CanWrite(string dir)
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var probe = Path.Combine(dir, ".write-test");
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+        private static extern IntPtr CFURLCreateFromFileSystemRepresentation(IntPtr allocator, byte[] buffer, long length, bool isDirectory);
+        [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+        private static extern bool CFURLGetFileSystemRepresentation(IntPtr url, bool resolveAgainstBase, byte[] buffer, long maxLength);
+        [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+        private static extern void CFRelease(IntPtr obj);
+        [DllImport("/System/Library/Frameworks/Security.framework/Security")]
+        private static extern IntPtr SecTranslocateCreateOriginalPathForURL(IntPtr translocatedPath, out IntPtr error);
+
+        /// <summary>
+        /// Run from App Translocation's read-only copy: finds where the app really is (Downloads...), removes the
+        /// quarantine mark from it (the player already chose to open it) and starts it from there. False if that failed.
+        /// </summary>
+        private static bool RelaunchUntranslocated()
+        {
+            try
+            {
+                var bundle = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../..")).TrimEnd('/');
+                var bytes = System.Text.Encoding.UTF8.GetBytes(bundle);
+                var url = CFURLCreateFromFileSystemRepresentation(IntPtr.Zero, bytes, bytes.Length, true);
+                if (url == IntPtr.Zero) return false;
+                var orig = SecTranslocateCreateOriginalPathForURL(url, out var error);
+                CFRelease(url);
+                if (error != IntPtr.Zero) CFRelease(error);
+                if (orig == IntPtr.Zero) return false;
+                var buf = new byte[4096];
+                var ok = CFURLGetFileSystemRepresentation(orig, true, buf, buf.Length);
+                CFRelease(orig);
+                if (!ok) return false;
+                var original = System.Text.Encoding.UTF8.GetString(buf, 0, Array.IndexOf(buf, (byte)0)).TrimEnd('/');
+                if (!original.EndsWith(".app") || original == bundle || !Directory.Exists(original)) return false;
+                Console.WriteLine("App Translocation: starting " + original + " instead");
+                System.Diagnostics.Process.Start("/usr/bin/xattr", new[] { "-dr", "com.apple.quarantine", original })?.WaitForExit(20000);
+                System.Diagnostics.Process.Start("/usr/bin/open", new[] { "-n", original });
+                return true;
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("App Translocation: " + e.Message);
+                return false;
+            }
+        }
+
         /// <summary>SimiOS.app/Contents/Data when running from a macOS app bundle, else null.</summary>
         private static string AppBundleDataDir()
         {

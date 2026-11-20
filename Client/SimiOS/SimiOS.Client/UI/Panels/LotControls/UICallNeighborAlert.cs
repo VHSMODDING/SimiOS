@@ -1,4 +1,5 @@
 ﻿using FSO.Client.UI.Framework;
+using FSO.Client.UI.Controls;
 using FSO.Content;
 using FSO.LotView.Model;
 using FSO.SimAntics;
@@ -26,12 +27,12 @@ namespace SimiOS.Client.UI.Panels.LotControls
         
         public event Action<int> OnResult;
 
-        public UICallNeighborAlert(short callerNID, VM vm)
+        public UICallNeighborAlert(short callerNID, VM vm) : base(true) //(a popup, over the lot)
         {
-            Caption = "Call Neighbour";
-            SetHeight(490);
+            Caption = SimiOS.Client.Utils.Lang.T("Appeler quelqu'un", "Call someone");
+            SetHeight(540);
             NPanel = new UICallNeighborPanel(callerNID, vm);
-            NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
+            NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - UICallNeighborPanel.WIDTH) / 2, 150);
             NPanel.OnResult += (res) => { OnResult?.Invoke(res); Close(); };
             Add(NPanel);
         }
@@ -47,6 +48,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
         public int SelectedFamily = -1;
         public short SelectedNeighbour = -1;
         public VM VM;
+        public const int WIDTH = 910, LIST_W = 290, BUTTON_X = 650, BUTTON_W = 260;
 
         public event Action<int> OnResult;
 
@@ -56,14 +58,16 @@ namespace SimiOS.Client.UI.Panels.LotControls
             var nb = Content.Get().Neighborhood;
             var neigh = nb.GetNeighborByID(callerNID);
             var rels = neigh.Relationships.Keys;
-            //var rels = nb.Neighbors.NeighbourByID.Keys;
+            //(the caller's own household lives here: calling them only gets "that Sim does not have a phone")
+            var ownFamily = neigh.PersonData?.ElementAt((int)VMPersonDataVariable.TS1FamilyNumber) ?? 0;
 
             foreach (var to in rels)
             {
                 var tn = nb.GetNeighborByID((short)to);
+                if (tn == null) continue;
                 var family = tn.PersonData?.ElementAt((int)VMPersonDataVariable.TS1FamilyNumber) ?? 0;
                 var gender = tn.PersonData?.ElementAt((int)VMPersonDataVariable.Gender) ?? 0; //can't call pets
-                if (family != 0 && gender < 2)
+                if (family != 0 && family != ownFamily && gender < 2)
                 {
                     List<short> famList = null;
                     if (!NeighborsByFamilyID.TryGetValue(family, out famList))
@@ -76,34 +80,65 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 }
             }
 
+            //a title over each list
+            Func<string, float, UILabel> heading = (text, x) =>
+            {
+                var l = new UILabel { Caption = text, Position = new Microsoft.Xna.Framework.Vector2(x, -42) };
+                l.CaptionStyle = l.CaptionStyle.Clone();
+                l.CaptionStyle.Size = 20;
+                l.CaptionStyle.Color = UIStyle.Current.Text;
+                Add(l);
+                return l;
+            };
+            var head1 = heading(SimiOS.Client.Utils.Lang.T("1. La famille", "1. The family"), 4);
+            var head2 = heading(SimiOS.Client.Utils.Lang.T("2. La personne", "2. The person"), LIST_W + 34);
+
             FamilyList = new UITouchStringList();
-            FamilyList.Size = new Microsoft.Xna.Framework.Vector2(320, 350);
+            FamilyList.Size = new Microsoft.Xna.Framework.Vector2(LIST_W, 350);
             FamilyList.BackingList = NeighborsByFamilyID.Select(x => nb.GetFamilyString((ushort)x.Key).GetString(0)).ToList();
             FamilyList.Refresh();
             FamilyList.OnSelectionChange += FamilyList_OnSelectionChange;
             Add(FamilyList);
 
             NeighbourList = new UITouchStringList();
-            NeighbourList.Size = new Microsoft.Xna.Framework.Vector2(320, 350);
-            NeighbourList.Position = new Microsoft.Xna.Framework.Vector2(370, 0);
+            NeighbourList.Size = new Microsoft.Xna.Framework.Vector2(LIST_W, 350);
+            NeighbourList.Position = new Microsoft.Xna.Framework.Vector2(LIST_W + 30, 0);
             NeighbourList.OnSelectionChange += NeighbourList_OnSelectionChange;
             Add(NeighbourList);
 
             var cancelButton = new UIBigButton(false);
-            cancelButton.Caption = "Cancel";
-            cancelButton.Position = new Microsoft.Xna.Framework.Vector2(370 + 385, 135);
+            cancelButton.Caption = SimiOS.Client.Utils.Lang.T("Annuler", "Cancel");
+            cancelButton.Position = new Microsoft.Xna.Framework.Vector2(BUTTON_X, 160);
             cancelButton.OnButtonClick += (btn) => { OnResult?.Invoke(-1); };
-            cancelButton.Width = 275;
+            cancelButton.Width = BUTTON_W;
             Add(cancelButton);
 
             CallButton = new UIBigButton(true);
-            CallButton.Caption = "Call";
-            CallButton.Position = new Microsoft.Xna.Framework.Vector2(370 + 385, 255);
+            CallButton.Caption = SimiOS.Client.Utils.Lang.T("Appeler", "Call");
+            CallButton.Position = new Microsoft.Xna.Framework.Vector2(BUTTON_X, 270);
             CallButton.OnButtonClick += (btn) => { OnResult?.Invoke(SelectedNeighbour); };
-            CallButton.Width = 275;
+            CallButton.Width = BUTTON_W;
             Add(CallButton);
 
-            NeighbourList_OnSelectionChange((NeighborsByFamilyID.Count==0)?-2:-1);
+            NeighbourList_OnSelectionChange(-1);
+            if (NeighborsByFamilyID.Count == 0)
+            {
+                //nobody to call yet: say why, in place of the lists
+                FamilyList.Visible = NeighbourList.Visible = head1.Visible = head2.Visible = false;
+                var none = new UILabel
+                {
+                    Caption = SimiOS.Client.Utils.Lang.T("Ce Sim ne connaît encore personne en dehors de chez lui.\nFaites connaissance avec des voisins (en leur parlant quand ils passent)\npour pouvoir les appeler ensuite.",
+                        "This Sim doesn't know anyone outside the house yet.\nGet to know some neighbours (talk to them when they drop by)\nto be able to call them."),
+                    Position = new Microsoft.Xna.Framework.Vector2(0, 0),
+                    Size = new Microsoft.Xna.Framework.Vector2(LIST_W * 2 + 30, 350),
+                    Alignment = TextAlignment.Center | TextAlignment.Middle,
+                    Wrapped = true
+                };
+                none.CaptionStyle = none.CaptionStyle.Clone();
+                none.CaptionStyle.Size = 19;
+                none.CaptionStyle.Color = UIStyle.Current.Text;
+                Add(none);
+            }
 
             OnResult += (res) => { CallButton.Disabled = true; cancelButton.Disabled = true; };
         }
@@ -123,7 +158,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 var guid = Content.Get().Neighborhood.GetNeighborByID(SelectedNeighbour).GUID;
                 var temp = VM.Context.CreateObjectInstance(guid, LotTilePos.OUT_OF_WORLD, Direction.NORTH, true);
                 Icon = new UIAvatarSelectButton(UIIconCache.GetObject(temp.BaseObject));
-                Icon.Position = new Microsoft.Xna.Framework.Vector2(892, 60);
+                Icon.Position = new Microsoft.Xna.Framework.Vector2(BUTTON_X + BUTTON_W / 2, 70); //(the person's head, over the buttons)
                 Add(Icon);
                 temp.Delete(VM.Context);
             }
@@ -141,8 +176,9 @@ namespace SimiOS.Client.UI.Panels.LotControls
                     people.Select(x => {
                         var guid = nb.GetNeighborByID(x).GUID;
                         var gobj = Content.Get().WorldObjects.Get(guid);
-                        if (gobj == null) return "Unknown";
-                        return gobj.Resource.Get<FSO.Files.Formats.IFF.Chunks.CTSS>(gobj.OBJ.CatalogStringsID)?.GetString(0) ?? "Unknown";
+                        var unknown = SimiOS.Client.Utils.Lang.T("Inconnu", "Unknown");
+                        if (gobj == null) return unknown;
+                        return gobj.Resource.Get<FSO.Files.Formats.IFF.Chunks.CTSS>(gobj.OBJ.CatalogStringsID)?.GetString(0) ?? unknown;
                         }
                     ).ToList();
             }

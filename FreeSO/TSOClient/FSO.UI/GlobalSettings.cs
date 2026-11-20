@@ -80,6 +80,7 @@ namespace FSO.Client
             { "LanguageCode", "1"},
             { "SurroundingLotMode", "2" },
             { "AgingEnabled", "true" },
+            { "HelpQuestionAsked", "false" },
             { "AdultLifespanDays", "60" },
             { "ChildhoodDays", "20" },
             { "ElderDays", "30" },
@@ -175,6 +176,8 @@ namespace FSO.Client
         public int SurroundingLotMode { get; set; }
         /// <summary>SimiOS: Sims of the played family grow up, grow old and die of old age.</summary>
         public bool AgingEnabled { get; set; }
+        /// <summary>SimiOS: TS1's "activate the help system?" question was asked once already (at the first game).</summary>
+        public bool HelpQuestionAsked { get; set; }
         /// <summary>SimiOS: folder of the save being played (empty: the original UserData).</summary>
         public string CurrentSave { get; set; }
         /// <summary>SimiOS: in-game days a Sim stays a child before growing up.</summary>

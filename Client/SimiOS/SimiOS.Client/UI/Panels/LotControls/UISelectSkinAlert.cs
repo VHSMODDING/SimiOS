@@ -40,10 +40,10 @@ namespace SimiOS.Client.UI.Panels.LotControls
 
         public event Action<short> OnResult;
 
-        public UISelectSkinAlert(VMAvatar target, string type, VM vm)
+        public UISelectSkinAlert(VMAvatar target, string type, VM vm) : base(true) //(a popup, over the lot)
         {
             var pet = type == "cat" || type == "dog";
-            Caption = pet ? "Adopt a Pet" : "Please Select Outfit";
+            Caption = pet ? SimiOS.Client.Utils.Lang.T("Adopter un animal", "Adopt a Pet") : SimiOS.Client.Utils.Lang.T("Choisir une tenue", "Choose an Outfit");
             SetHeight(600);
             NPanel = new UISelectSkinPanel(target, type, vm);
             NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
@@ -55,7 +55,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
         /// Head choice (growing up, growing old): the Sims on the carousel wear "body" (or the
         /// template's own body) with each of the candidate heads.
         /// </summary>
-        public UISelectSkinAlert(string caption, VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption)
+        public UISelectSkinAlert(string caption, VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption) : base(true)
         {
             Caption = caption;
             SetHeight(110 + UISelectSkinPanel.HEAD_SCENE_H + 140);
@@ -248,7 +248,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 var relPos = BodyPosition + i - 9;
                 relPos = (float)DirectionUtils.PosMod(relPos, 18);
                 //only the model in the middle shows: the others shrink away as they leave it
-                var fromMiddle = Math.Abs(relPos - 9);
+                var fromMiddle = Math.Min(relPos, 18 - relPos); //(the one facing the camera is at 0 on the ring)
                 if (relPos > 9) relPos += 6;
                 var angle = (relPos / 24) * (Math.PI * 2);
                 

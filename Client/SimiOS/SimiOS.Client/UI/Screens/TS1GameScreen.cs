@@ -1082,6 +1082,15 @@ namespace SimiOS.Client.UI.Screens
                 if (CityNet.Connected) LotNet.Host(Driver as VMServerDriver);
                 LoadSurrounding(short.Parse(lotName.Substring(lotName.Length - 6, 2)));
                 var gameSettings = GlobalSettings.Default;
+                //TS1's "activate the help system?" question: only at the very first game (not on shared lots, where
+                //both players' VMs must read the same values)
+                FSO.SimAntics.Engine.Utils.VMMemory.HelpQuestionAsked = gameSettings.HelpQuestionAsked && !CityNet.Connected && !RemoteVisit;
+                FSO.SimAntics.Engine.Utils.VMMemory.OnHelpQuestion = () =>
+                {
+                    if (GlobalSettings.Default.HelpQuestionAsked) return;
+                    GlobalSettings.Default.HelpQuestionAsked = true;
+                    GlobalSettings.Default.Save();
+                };
                 Traffic = new TrafficController(vm)
                 {
                     Enabled = gameSettings.TrafficEnabled,

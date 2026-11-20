@@ -13,6 +13,16 @@ namespace FSO.SimAntics.Engine.Utils
     public class VMMemory
     {
         /// <summary>
+        /// SimiOS: TS1's help system ("Help System" object) asks whether to activate the help on the first lot loads
+        /// of each neighbourhood, and again until refused. SimiOS asks once, at the player's very first game: when this
+        /// is set (by the game, solo lots only so both players of a shared lot read the same values), the help system
+        /// reads that it already asked and was told not to ask again.
+        /// </summary>
+        public const uint HELP_SYSTEM_GUID = 0x8963D7C1;
+        public static bool HelpQuestionAsked;
+        public static Action OnHelpQuestion;
+
+        /// <summary>
         /// Get a variable
         /// </summary>
         /// <param name="context"></param>
@@ -145,6 +155,11 @@ namespace FSO.SimAntics.Engine.Utils
                     return (short)context.StackObject.EntryPoints[data].ActionFunction;
 
                 case VMVariableScope.MyTypeAttr: //36
+                    if (context.VM.TS1 && HelpQuestionAsked && (context.Caller.MasterDefinition ?? context.Caller.Object.OBJ).GUID == HELP_SYSTEM_GUID)
+                    {
+                        if (data == 13) return 5; //(already asked the most times...)
+                        if (data == 14) return 1; //(...and told not to ask again)
+                    }
                     if (context.VM.TS1) return Content.Content.Get().Neighborhood.GetTATT((context.Caller.MasterDefinition ?? context.Caller.Object.OBJ).TypeAttrGUID, data);
                     return 0;
                 
@@ -586,6 +601,8 @@ namespace FSO.SimAntics.Engine.Utils
                     return false; //you can't set this!
 
                 case VMVariableScope.MyTypeAttr: //36
+                    //the help system counts its "activate the help system?" question here, just before asking it
+                    if (context.VM.TS1 && data == 13 && (context.Caller.MasterDefinition ?? context.Caller.Object.OBJ).GUID == HELP_SYSTEM_GUID) OnHelpQuestion?.Invoke();
                     if (context.VM.TS1) Content.Content.Get().Neighborhood.SetTATT((context.Caller.MasterDefinition ?? context.Caller.Object.OBJ).TypeAttrGUID, data, value);
                     return true;
 
