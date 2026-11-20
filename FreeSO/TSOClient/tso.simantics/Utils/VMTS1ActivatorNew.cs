@@ -112,7 +112,7 @@ namespace FSO.SimAntics.Utils
             VMRoutine routine;
             if (frame.RoutineID >= 8192) routine = (VMRoutine)res.SemiGlobal.GetRoutine(frame.RoutineID);
             else if (frame.RoutineID >= 4096) routine = (VMRoutine)res.GetRoutine(frame.RoutineID);
-            else routine = (VMRoutine)VM.Context.Globals.Resource.GetRoutine(frame.RoutineID);
+            else routine = (VMRoutine)(res.GlobalOverride ?? VM.Context.Globals).Resource.GetRoutine(frame.RoutineID);
 
             return routine;
         }

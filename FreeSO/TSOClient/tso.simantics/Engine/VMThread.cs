@@ -371,7 +371,7 @@ namespace FSO.SimAntics.Engine
                 if (e is ThreadAbortException) throw e;
                 if (Stack.Count == 0) return;
                 var context = Stack[Stack.Count - 1];
-                //Simitone: the interaction's object was deleted while it ran (a trolley leaving with
+                //SimiOS: the interaction's object was deleted while it ran (a trolley leaving with
                 //only some of the household, for example): TS1 drops that interaction quietly
                 if (!IsCheck && context.Callee != null && context.Callee.Dead && context.Caller != null && !context.Caller.Dead)
                 {
@@ -381,6 +381,11 @@ namespace FSO.SimAntics.Engine
                 bool Delete = ((Entity is VMGameObject) && (DialogCooldown > 30 * 20 - 10));
                 if (DialogCooldown == 0)
                 {
+                    Console.Error.WriteLine("SimAntics exception in " + Entity + ": " + e //full trace for the log (the dialog shows one line)
+                        + "\n  frame code owner " + context.CodeOwner?.OBJ?.ChunkLabel + ", routine " + context.Routine?.Rti?.Name + " tso=" + context.Routine?.TSOCode
+                        + ", owner globals override=" + (context.CodeOwner?.Resource?.GlobalOverride != null) + ", owner resource tso=" + context.CodeOwner?.Resource?.TSOCode
+                        + ((context.GetCurrentInstruction().Operand is FSO.SimAntics.Engine.Primitives.VMExpressionOperand xo) ? ", expr " + xo.LhsOwner + ":" + xo.LhsData + " op " + xo.Operator + " " + xo.RhsOwner + ":" + xo.RhsData : "")
+                        + ", stack object " + context.StackObject + ", stack id " + context.StackObjectID);
 
                     var simExcept = new VMSimanticsException(e.Message + StackTraceSimplify(e.StackTrace.Split('\n').FirstOrDefault(x => x.Contains(".cs")) ?? ""), context);
                     string exceptionStr = "A SimAntics Exception has occurred, and has been suppressed: \r\n\r\n" + simExcept.ToString() + "\r\n\r\nThe object will be reset. Please report this!";
@@ -584,7 +589,7 @@ namespace FSO.SimAntics.Engine
             }
 
 
-            var primitive = VMContext.Primitives[opcode];
+            var primitive = ((frame.Routine?.TSOCode ?? false) ? VMContext.TSOPrimitives : VMContext.Primitives)[opcode];
             if (primitive == null)
             {
                 HandleResult(frame, instruction, VMPrimitiveExitCode.GOTO_TRUE);

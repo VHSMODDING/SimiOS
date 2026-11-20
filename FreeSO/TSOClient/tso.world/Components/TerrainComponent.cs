@@ -60,6 +60,7 @@ namespace FSO.LotView.Components
 
         private bool GridAsTexture;
         private Texture2D GridTex;
+        private Surroundings3D Surroundings;
 
         public TerrainComponent(Rectangle size, Blueprint blueprint) {
             this.Size = size;
@@ -485,6 +486,8 @@ namespace FSO.LotView.Components
             else translation *= world.PreciseZoom;
             var worldmat = Matrix.Identity * Matrix.CreateTranslation(0, translation - altOff, 0);
             Effect.World = worldmat;
+            //SimiOS: in 3D, the lawn and street around the lot (it floated in the void)
+            if (_3d) (Surroundings ??= new Surroundings3D()).Draw(device, world, Bp, worldmat, LightGreen);
             if (_3d) Effect.CamPos = world.Camera.Position + (world.Cameras.ModelTranslation ?? new Vector3());
             else
             {

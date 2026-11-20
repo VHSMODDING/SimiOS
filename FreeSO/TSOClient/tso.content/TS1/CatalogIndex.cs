@@ -15,7 +15,7 @@ namespace FSO.Content.TS1
     /// A record is what one file gave: its objects, their catalog entries and catalog names. It's reused while the file
     /// it came from (the loose .iff, or the .far holding it) has the same size and modified time. The index is dropped
     /// and rebuilt if it is damaged, from another version, for another install, or built with another language (the
-    /// catalog names depend on it). Delete the file, or set SIMITONE_NO_CATALOG_INDEX, to go back to a full scan.
+    /// catalog names depend on it). Delete the file, or set SIMIOS_NO_CATALOG_INDEX, to go back to a full scan.
     /// </summary>
     public class CatalogIndex
     {
@@ -48,7 +48,7 @@ namespace FSO.Content.TS1
             Language = language;
         }
 
-        public static bool Disabled => Environment.GetEnvironmentVariable("SIMITONE_NO_CATALOG_INDEX") != null;
+        public static bool Disabled => Environment.GetEnvironmentVariable("SIMIOS_NO_CATALOG_INDEX") != null;
 
         /// <summary>One index per install, so switching installs doesn't throw the other's away.</summary>
         public static string PathFor(string install)

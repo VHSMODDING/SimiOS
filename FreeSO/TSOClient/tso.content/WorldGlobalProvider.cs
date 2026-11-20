@@ -174,7 +174,19 @@ namespace FSO.Content
 
                 GameGlobalResource resource = null;
 
-                if (TS1Provider != null)
+                if (filename.StartsWith(TS1.TSOImport.Prefix))
+                {
+                    //SimiOS: a TSO global or semiglobal, for objects imported from The Sims Online
+                    var name = filename.Substring(TS1.TSOImport.Prefix.Length);
+                    var iff = TS1.TSOImport.GetIff(TS1.TSOImport.GlobalsArchive, name + ".iff");
+                    if (iff == null) return null;
+                    iff.InitHash();
+                    resource = new GameGlobalResource(iff, TS1.TSOImport.GetOtf(TS1.TSOImport.GlobalsArchive, name + ".otf"));
+                    resource.TSOCode = true;
+                    resource.Recache(); //assemble again, now on TSO's primitives
+                    if (name != "global") resource.GlobalOverride = Get(TS1.TSOImport.Prefix + "global");
+                }
+                else if (TS1Provider != null)
                 {
                     var data = TS1Provider.GetEntry(
                         TS1Provider.GetAllEntries().FirstOrDefault(x => x.Key.ToLowerInvariant() == (filename + ".iff").ToLowerInvariant()));

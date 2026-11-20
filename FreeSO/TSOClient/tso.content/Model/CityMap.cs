@@ -161,7 +161,8 @@ namespace FSO.Content.Model
 
         TS1DarkGrass = 5,
         TS1AutumnGrass = 6,
-        TS1Cloud = 7
+        TS1Cloud = 7,
+        TS1Desert = 8
     }
 
     public class TextureValueMap<T>

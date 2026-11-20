@@ -18,6 +18,33 @@ namespace FSO.SimAntics.Primitives
     {
         public override VMPrimitiveExitCode Execute(VMStackFrame context, VMPrimitiveOperand args)
         {
+            if (!context.VM.TS1) return ExecuteTSO(context, args);
+            //SimiOS: an object imported from TSO, in a TS1 game. There is no TSO server or object ownership:
+            //the household owns what is on its lot, and calls that need TSO's online state just answer "no".
+            var call = ((VMGenericTSOCallOperand)args).Call;
+            switch (call)
+            {
+                case VMGenericTSOCallMode.DoIOwnThisObject:
+                    context.Thread.TempRegisters[0] = (short)((context.Caller is VMAvatar) ? 1 : 0);
+                    return VMPrimitiveExitCode.GOTO_TRUE;
+                case VMGenericTSOCallMode.IsStackObjectARoommate:
+                    return (context.StackObject is VMAvatar) ? VMPrimitiveExitCode.GOTO_TRUE : VMPrimitiveExitCode.GOTO_FALSE;
+                case VMGenericTSOCallMode.StackObjectOwnerID:
+                    context.Thread.TempRegisters[0] = 0;
+                    return VMPrimitiveExitCode.GOTO_TRUE;
+            }
+            try
+            {
+                return ExecuteTSO(context, args);
+            }
+            catch (System.Exception e) when (e is System.NullReferenceException || e is System.InvalidCastException)
+            {
+                return VMPrimitiveExitCode.GOTO_FALSE;
+            }
+        }
+
+        private VMPrimitiveExitCode ExecuteTSO(VMStackFrame context, VMPrimitiveOperand args)
+        {
             var operand = (VMGenericTSOCallOperand)args;
 
             switch (operand.Call)

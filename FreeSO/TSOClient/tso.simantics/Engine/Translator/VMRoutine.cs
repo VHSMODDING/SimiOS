@@ -20,6 +20,8 @@ namespace FSO.SimAntics
 
         public BHAV Chunk;
         public uint RuntimeVer;
+        /// <summary>SimiOS: written for TSO, so its primitives come from VMContext.TSOPrimitives.</summary>
+        public bool TSOCode;
 
         public virtual VMPrimitiveExitCode Execute(VMStackFrame frame, out VMInstruction instruction)
         {
@@ -40,7 +42,7 @@ namespace FSO.SimAntics
             }
 
 
-            var primitive = VMContext.Primitives[opcode];
+            var primitive = (TSOCode ? VMContext.TSOPrimitives : VMContext.Primitives)[opcode];
             if (primitive == null)
             {
                 return VMPrimitiveExitCode.GOTO_TRUE;

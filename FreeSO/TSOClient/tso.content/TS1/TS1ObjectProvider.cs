@@ -291,6 +291,21 @@ namespace FSO.Content.TS1
                     iff.RuntimeInfo.UseCase = IffUseCase.Object;
                 }
 
+                if (TSOImport.IsImported(reference.FileName) && iff != null)
+                {
+                    //SimiOS: an object from The Sims Online keeps its sprites and tuning beside its code,
+                    //and runs on TSO's globals
+                    var baseName = Path.GetFileNameWithoutExtension(reference.FileName.Split('\n').Last());
+                    var spf = TSOImport.GetIff(TSOImport.ObjectsArchive, baseName + ".spf");
+                    var otf = TSOImport.GetOtf(TSOImport.ObjectsArchive, baseName + ".otf");
+                    var res = new GameObjectResource(iff, spf, otf, reference.FileName, ContentManager)
+                    {
+                        GlobalOverride = ContentManager.WorldObjectGlobals.Get(TSOImport.Prefix + "global"),
+                        TSOCode = true
+                    };
+                    res.Recache(); //assemble again, now on TSO's primitives
+                    return res;
+                }
                 return new GameObjectResource(iff, null, null, reference.FileName, ContentManager);
             };
         }

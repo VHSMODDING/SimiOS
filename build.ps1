@@ -1,5 +1,5 @@
-# Simitone Build Script for Windows
-# This script automates the build process for Simitone
+# SimiOS Build Script for Windows
+# This script automates the build process for SimiOS
 
 param(
     [Parameter(Mandatory=$false)]
@@ -25,7 +25,7 @@ param(
     [switch]$Run
 )
 
-Write-Host "=== Simitone Build Script ===" -ForegroundColor Cyan
+Write-Host "=== SimiOS Build Script ===" -ForegroundColor Cyan
 Write-Host "Configuration: $Configuration" -ForegroundColor Yellow
 Write-Host ""
 
@@ -71,26 +71,26 @@ if ($CleanAll) {
 }
 elseif ($Clean) {
     Write-Host ""
-    Write-Host "Cleaning Simitone build artifacts..." -ForegroundColor Cyan
+    Write-Host "Cleaning SimiOS build artifacts..." -ForegroundColor Cyan
     
-    if (Test-Path "Client\Simitone\Simitone.Windows\bin") {
-        Remove-Item -Path "Client\Simitone\Simitone.Windows\bin" -Recurse -Force
-        Write-Host "  Removed Simitone.Windows\bin" -ForegroundColor Gray
+    if (Test-Path "Client\SimiOS\SimiOS.Windows\bin") {
+        Remove-Item -Path "Client\SimiOS\SimiOS.Windows\bin" -Recurse -Force
+        Write-Host "  Removed SimiOS.Windows\bin" -ForegroundColor Gray
     }
     
-    if (Test-Path "Client\Simitone\Simitone.Windows\obj") {
-        Remove-Item -Path "Client\Simitone\Simitone.Windows\obj" -Recurse -Force
-        Write-Host "  Removed Simitone.Windows\obj" -ForegroundColor Gray
+    if (Test-Path "Client\SimiOS\SimiOS.Windows\obj") {
+        Remove-Item -Path "Client\SimiOS\SimiOS.Windows\obj" -Recurse -Force
+        Write-Host "  Removed SimiOS.Windows\obj" -ForegroundColor Gray
     }
     
-    if (Test-Path "Client\Simitone\Simitone.Client\bin") {
-        Remove-Item -Path "Client\Simitone\Simitone.Client\bin" -Recurse -Force
-        Write-Host "  Removed Simitone.Client\bin" -ForegroundColor Gray
+    if (Test-Path "Client\SimiOS\SimiOS.Client\bin") {
+        Remove-Item -Path "Client\SimiOS\SimiOS.Client\bin" -Recurse -Force
+        Write-Host "  Removed SimiOS.Client\bin" -ForegroundColor Gray
     }
     
-    if (Test-Path "Client\Simitone\Simitone.Client\obj") {
-        Remove-Item -Path "Client\Simitone\Simitone.Client\obj" -Recurse -Force
-        Write-Host "  Removed Simitone.Client\obj" -ForegroundColor Gray
+    if (Test-Path "Client\SimiOS\SimiOS.Client\obj") {
+        Remove-Item -Path "Client\SimiOS\SimiOS.Client\obj" -Recurse -Force
+        Write-Host "  Removed SimiOS.Client\obj" -ForegroundColor Gray
     }
     
     Write-Host "Clean complete!" -ForegroundColor Green
@@ -126,10 +126,10 @@ if (-not $SkipRestore) {
     Write-Host ""
     Write-Host "Restoring dependencies..." -ForegroundColor Cyan
     
-    Write-Host "  Restoring Simitone..." -ForegroundColor Gray
-    dotnet restore Client\Simitone\Simitone.sln
+    Write-Host "  Restoring SimiOS..." -ForegroundColor Gray
+    dotnet restore Client\SimiOS\SimiOS.sln
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "ERROR: Failed to restore Simitone dependencies" -ForegroundColor Red
+        Write-Host "ERROR: Failed to restore SimiOS dependencies" -ForegroundColor Red
         exit 1
     }
     
@@ -151,8 +151,8 @@ if (-not $SkipRestore) {
 }
 
 Write-Host ""
-Write-Host "Building Simitone ($Configuration)..." -ForegroundColor Cyan
-dotnet build Client\Simitone\Simitone.sln -c $Configuration --no-restore
+Write-Host "Building SimiOS ($Configuration)..." -ForegroundColor Cyan
+dotnet build Client\SimiOS\SimiOS.sln -c $Configuration --no-restore
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: Build failed" -ForegroundColor Red
     exit 1
@@ -161,7 +161,7 @@ if ($LASTEXITCODE -ne 0) {
 # Publish mode: create user-friendly directory structure
 if ($Publish) {
     Write-Host ""
-    Write-Host "=== Publishing Simitone ===" -ForegroundColor Cyan
+    Write-Host "=== Publishing SimiOS ===" -ForegroundColor Cyan
     
     # Check for Native AOT prerequisites (Visual Studio C++ build tools)
     Write-Host "Checking for Native AOT prerequisites..." -ForegroundColor Gray
@@ -188,8 +188,18 @@ if ($Publish) {
         exit 1
     }
     
-    $buildOutput = "Client\Simitone\Simitone.Windows\bin\$Configuration\net9.0-windows"
-    $finalDir = "publish\Simitone-Windows"
+    $buildOutput = "publish\game-win"
+    $finalDir = "publish\SimiOS-Windows"
+
+    # The game, self-contained: the .NET runtime comes with it, players install nothing else
+    Write-Host ""
+    Write-Host "Step 0: Publishing the game (self-contained, win-x64)..." -ForegroundColor Gray
+    if (Test-Path $buildOutput) { Remove-Item -Path $buildOutput -Recurse -Force }
+    dotnet publish Client\SimiOS\SimiOS.Windows\SimiOS.Windows.csproj -c $Configuration -r win-x64 --self-contained true -o $buildOutput
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: Failed to publish the game" -ForegroundColor Red
+        exit 1
+    }
     
     # Clean previous publish
     if (Test-Path $finalDir) {
@@ -199,7 +209,7 @@ if ($Publish) {
     # Step 1: Build the launcher stub with Native AOT
     Write-Host ""
     Write-Host "Step 1: Building launcher stub (Native AOT)..." -ForegroundColor Gray
-    dotnet publish Client\Simitone\Simitone.Launcher\Simitone.Launcher.csproj `
+    dotnet publish Client\SimiOS\SimiOS.Launcher\SimiOS.Launcher.csproj `
         -c $Configuration `
         -r win-x64 `
         -o "publish\launcher-win"
@@ -217,16 +227,16 @@ if ($Publish) {
     New-Item -ItemType Directory -Path "$finalDir\lib" -Force | Out-Null
     
     # Copy launcher to root
-    Copy-Item -Path "publish\launcher-win\Simitone.exe" -Destination "$finalDir\Simitone.exe"
+    Copy-Item -Path "publish\launcher-win\SimiOS.exe" -Destination "$finalDir\SimiOS.exe"
     
     # Copy all build output files to lib/
     Write-Host "  Copying build output to lib/..." -ForegroundColor Gray
     Copy-Item -Path "$buildOutput\*" -Destination "$finalDir\lib\" -Recurse -Force
 
-    # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+    # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
     Write-Host "  Removing unused TSO content files..." -ForegroundColor Gray
     $unusedDirs = @(
-        # TSO object/patch data — Simitone uses TS1 game FAR files instead
+        # TSO object/patch data — SimiOS uses TS1 game FAR files instead
         "$finalDir\lib\Content\Objects",
         "$finalDir\lib\Content\Patch",
         # TSO avatar IFFs — TS1 avatar data comes from game FAR files
@@ -271,24 +281,37 @@ if ($Publish) {
     Write-Host "Output directory: $((Resolve-Path $finalDir).Path)" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Directory structure:" -ForegroundColor Gray
-    Write-Host "  Simitone-Windows/" -ForegroundColor White
-    Write-Host "    Simitone.exe      <- Run this!" -ForegroundColor Green
+    Write-Host "  SimiOS-Windows/" -ForegroundColor White
+    Write-Host "    SimiOS.exe      <- Run this!" -ForegroundColor Green
     Write-Host "    lib/              <- Game files (don't modify)" -ForegroundColor DarkGray
     Write-Host ""
-    Write-Host "NOTE: This package requires .NET 9.0 runtime to be installed on the target machine." -ForegroundColor Yellow
-    Write-Host "      Download from: https://dotnet.microsoft.com/download/dotnet/9.0" -ForegroundColor Yellow
+    Write-Host "The .NET runtime is included (self-contained): nothing else to install." -ForegroundColor Gray
+
+    # The installer, SimiOS-Setup.exe, when Inno Setup 6 is installed (https://jrsoftware.org/isdl.php)
+    $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    if (Test-Path $iscc) {
+        Write-Host ""
+        Write-Host "Building the installer..." -ForegroundColor Gray
+        $version = ([regex]::Match((Get-Content "Client\SimiOS\SimiOS.Client\SimiOSVersion.cs" -Raw), 'Current = "([^"]+)"')).Groups[1].Value
+        & $iscc "/DSourceDir=$((Resolve-Path $finalDir).Path)" "/DAppVersion=$version" "Client\SimiOS\SimiOS.Windows\Installer\SimiOS.iss"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Installer: Client\SimiOS\SimiOS.Windows\Installer\Output\SimiOS-Setup-$version.exe" -ForegroundColor Cyan
+        }
+    } else {
+        Write-Host "Inno Setup 6 not found: no installer made (install it to get SimiOS-Setup.exe)." -ForegroundColor Yellow
+    }
     exit 0
 }
 
 Write-Host ""
 Write-Host "=== Build Complete! ===" -ForegroundColor Green
-$exePath = "Client\Simitone\Simitone.Windows\bin\$Configuration\net9.0-windows\Simitone.exe"
+$exePath = "Client\SimiOS\SimiOS.Windows\bin\$Configuration\net9.0-windows\SimiOS.exe"
 Write-Host "Executable: $exePath" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "TIP: Use -Publish to create a distributable package with clean directory structure." -ForegroundColor Yellow
 
 if ($Run) {
     Write-Host ""
-    Write-Host "Launching Simitone..." -ForegroundColor Cyan
+    Write-Host "Launching SimiOS..." -ForegroundColor Cyan
     & $exePath
 }

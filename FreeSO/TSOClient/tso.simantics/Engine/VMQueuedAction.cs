@@ -92,13 +92,13 @@ namespace FSO.SimAntics.Engine
 
             if (input.RoutineID >= 8192) ActionRoutine = (VMRoutine)CodeOwner.Resource.SemiGlobal.GetRoutine(input.RoutineID);
             else if (input.RoutineID >= 4096) ActionRoutine = (VMRoutine)CodeOwner.Resource.GetRoutine(input.RoutineID);
-            else ActionRoutine = (VMRoutine)context.Globals.Resource.GetRoutine(input.RoutineID);
+            else ActionRoutine = (VMRoutine)(CodeOwner.Resource.GlobalOverride ?? context.Globals).Resource.GetRoutine(input.RoutineID);
 
             if (input.CheckRoutineID != 0)
             {
                 if (input.CheckRoutineID >= 8192) CheckRoutine = (VMRoutine)CodeOwner.Resource.SemiGlobal.GetRoutine(input.CheckRoutineID);
                 else if (input.CheckRoutineID >= 4096) CheckRoutine = (VMRoutine)CodeOwner.Resource.GetRoutine(input.CheckRoutineID);
-                else CheckRoutine = (VMRoutine)context.Globals.Resource.GetRoutine(input.CheckRoutineID);
+                else CheckRoutine = (VMRoutine)(CodeOwner.Resource.GlobalOverride ?? context.Globals).Resource.GetRoutine(input.CheckRoutineID);
             }
 
             Callee = context.VM.GetObjectById(input.Callee);

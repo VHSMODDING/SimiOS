@@ -42,6 +42,11 @@ namespace FSO.SimAntics
 
         public World World { get; internal set; }
         public static VMPrimitiveRegistration[] Primitives = new VMPrimitiveRegistration[256];
+        /// <summary>
+        /// SimiOS: the primitives as The Sims Online numbers them, for objects imported from TSO
+        /// (GameIffResource.TSOCode). The same as Primitives except where TS1 and TSO disagree.
+        /// </summary>
+        public static VMPrimitiveRegistration[] TSOPrimitives = new VMPrimitiveRegistration[256];
         public VMAmbientSound Ambience;
         public ulong RandomSeed;
 
@@ -452,6 +457,8 @@ namespace FSO.SimAntics
                 OperandModel = typeof(VMInventoryOperationsOperand)
             });
 
+            //what both games share, before TS1's own numbering is applied (see TSOPrimitives)
+            var shared = (VMPrimitiveRegistration[])Primitives.Clone();
             if (ts1)
             {
                 AddPrimitive(new VMPrimitiveRegistration(new VMFindBestAction())
@@ -513,6 +520,20 @@ namespace FSO.SimAntics
                     OperandModel = typeof(VMTransferFundsOperand)
                 });
             }
+
+            TSOPrimitives = shared;
+            TSOPrimitives[1] = new VMPrimitiveRegistration(new VMGenericTSOCall())
+            {
+                Opcode = 1,
+                Name = "generic_sims_online_call",
+                OperandModel = typeof(VMGenericTSOCallOperand)
+            };
+            TSOPrimitives[25] = new VMPrimitiveRegistration(ts1 ? (VMPrimitiveHandler)new VMTSOFundsOffline() : new VMTransferFunds())
+            {
+                Opcode = 25,
+                Name = "transfer_funds",
+                OperandModel = typeof(VMTransferFundsOperand)
+            };
             BindAssembler();
         }
 
@@ -1398,7 +1419,7 @@ namespace FSO.SimAntics
             return CreateObjectInstance(GUID, pos, direction, 0, 0, false);
         }
 
-        /// <summary>Simitone: decides whether a Sim (person object) may be created on this lot.</summary>
+        /// <summary>SimiOS: decides whether a Sim (person object) may be created on this lot.</summary>
         public static Func<uint, bool> AllowPersonCreation;
 
         public VMMultitileGroup CreateObjectInstance(UInt32 GUID, LotTilePos pos, Direction direction, short MainStackOBJ, short MainParam, bool ghostImage)
@@ -1409,7 +1430,7 @@ namespace FSO.SimAntics
             {
                 return null;
             }
-            //Simitone multiplayer: a Sim already on the other player's lot cannot come here too
+            //SimiOS multiplayer: a Sim already on the other player's lot cannot come here too
             if (!ghostImage && AllowPersonCreation != null && objDefinition.OBJ.ObjectType == OBJDType.Person && !AllowPersonCreation(GUID))
                 return null;
 

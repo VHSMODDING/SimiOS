@@ -11,7 +11,7 @@ namespace FSO.Vitaboy
     public class Appearance
     {
         // Debug logging for censorship system
-        private static string _logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "simitone_censor_debug.log");
+        private static string _logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "simios_censor_debug.log");
         private static object _logLock = new object();
         public static bool CensorDebugEnabled = true;
 

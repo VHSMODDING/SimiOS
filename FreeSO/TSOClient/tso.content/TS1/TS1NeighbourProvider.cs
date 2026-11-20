@@ -47,13 +47,13 @@ namespace FSO.Content.TS1
         public void InitSpecific(int id)
         {
             var udName = "UserData" + ((id == 0) ? "" : (id + 1).ToString());
-            //simitone shouldn't modify existing ts1 data, since our house saves are incompatible.
-            //therefore we should copy to the simitone user data.
+            //simios shouldn't modify existing ts1 data, since our house saves are incompatible.
+            //therefore we should copy to the simios user data.
             InitFolder(Path.Combine(FSOEnvironment.UserDir, udName + "/"), udName);
         }
 
         /// <summary>
-        /// Loads the neighbourhood saved in "userPath" (Simitone save slots). A missing folder is
+        /// Loads the neighbourhood saved in "userPath" (SimiOS save slots). A missing folder is
         /// first filled with a copy of the installed game's "udName" neighbourhood.
         /// Also counts as a save discard, since it unloads the current neighbourhood.
         /// </summary>
@@ -153,7 +153,7 @@ namespace FSO.Content.TS1
         }
 
         /// <summary>
-        /// Simitone: rezones a lot (residential or community) in this save, in memory and in its
+        /// SimiOS: rezones a lot (residential or community) in this save, in memory and in its
         /// LotZoning.iff (every language set, since the game reads the English one first).
         /// </summary>
         public bool SetZoning(short lotId, bool community)
@@ -482,7 +482,7 @@ namespace FSO.Content.TS1
         public uint DowntownSimGUID;
         public short LotTransitInfo;
         /// <summary>
-        /// Simitone: the Sims leaving together (the caller first), chosen by the player. Null:
+        /// SimiOS: the Sims leaving together (the caller first), chosen by the player. Null:
         /// the game's own rule (one Sim downtown, the household on vacation).
         /// </summary>
         public uint[] TravelSubset;

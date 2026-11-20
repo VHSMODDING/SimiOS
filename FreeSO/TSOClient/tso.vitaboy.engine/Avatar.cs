@@ -40,11 +40,11 @@ namespace FSO.Vitaboy
             {
                 desktop = ".";
             }
-            _logPath = Path.Combine(desktop, "simitone_censor_debug.log");
+            _logPath = Path.Combine(desktop, "simios_censor_debug.log");
 
             try
             {
-                File.AppendAllText(_logPath, $"\n\n=== Simitone Censor Debug Log Started {DateTime.Now} ===\n");
+                File.AppendAllText(_logPath, $"\n\n=== SimiOS Censor Debug Log Started {DateTime.Now} ===\n");
                 File.AppendAllText(_logPath, $"Log path: {_logPath}\n");
             }
             catch { }

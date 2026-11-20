@@ -98,7 +98,7 @@ namespace FSO.Files.Formats.IFF.Chunks
         /// <returns>A string at specific index, null if not found.</returns>
         /// 
         /// <summary>
-        /// Simitone: this table holds data, not text (a Sim's body strings: meshes, textures,
+        /// SimiOS: this table holds data, not text (a Sim's body strings: meshes, textures,
         /// gender). Translated tables can be wrong (French: placeholder female bodies), so the
         /// English entry wins, except for the entries listed in TextIndices (names).
         /// </summary>

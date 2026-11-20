@@ -21,7 +21,7 @@ namespace FSO.SimAntics.Primitives
             //make the character iff, save it, and return their new neighbour id.
 
             var operand = (VMTS1MakeNewCharacterOperand)args;
-            var guid = SimitoneNeighbourGenerator.GenerateGUID(new uint[0]);
+            var guid = SimiOSNeighbourGenerator.GenerateGUID(new uint[0]);
 
             //get
             var color = context.Locals[operand.ColorLocal];
@@ -118,7 +118,7 @@ namespace FSO.SimAntics.Primitives
             for (int i = 0; i < 5; i++)
                 info.PersonalityPoints[i] = 500; //todo: randomize
 
-            var n = SimitoneNeighbourGenerator.CreateNeighbor(guid, info);
+            var n = SimiOSNeighbourGenerator.CreateNeighbor(guid, info);
 
             context.StackObjectID = n.NeighbourID;
             return VMPrimitiveExitCode.GOTO_TRUE;

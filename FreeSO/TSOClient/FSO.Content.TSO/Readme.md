@@ -1,6 +1,6 @@
 # FSO.Content.TSO
 
-This project contains TSO specific content for FreeSO. It will be imported on both the FreeSO Client and Server, but not in Simitone.
+This project contains TSO specific content for FreeSO. It will be imported on both the FreeSO Client and Server, but not in SimiOS.
 
 ## Objects and Patches
 

@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "SimiOS.Windows": {
+      "commandName": "Project"
+    },
+    "SimiOS.Windows 3D": {
+      "commandName": "Project",
+      "commandLineArgs": "-3d"
+    },
+    "SimiOS IDE": {
+      "commandName": "Project",
+      "commandLineArgs": "-ide -3d"
+    }
+  }
+}

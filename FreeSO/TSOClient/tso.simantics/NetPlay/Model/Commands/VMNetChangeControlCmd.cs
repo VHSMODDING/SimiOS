@@ -14,13 +14,13 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
 
             //not suitable for networking right now. If you want to do anything weird with ts1 multiplayer, needs these additions:
             // - block stealing sims controlled by others
-            // - block assuming control of npcs (this is enforced by simitone ui)
+            // - block assuming control of npcs (this is enforced by simios ui)
             // - multiplayer handling of "selected sim" global
 
             var target = vm.GetObjectById(TargetID);
             if (target == null || target is VMGameObject) return false;
 
-            //Simitone multiplayer: never take a Sim someone else controls, and a visitor only
+            //SimiOS multiplayer: never take a Sim someone else controls, and a visitor only
             //controls the Sims of their own household
             //(player ids start at 65537: the local player, 70001+ visitors; lower ones are leftovers)
             if (target.PersistID >= 65537 && target.PersistID != ActorUID) return false;

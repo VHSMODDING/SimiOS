@@ -141,6 +141,17 @@ namespace FSO.HIT
             }
         }
 
+        /// <summary>SimiOS: stops the game's music station (the start menu plays its own music).</summary>
+        public void StopMusic()
+        {
+            NextMusic?.Kill();
+            NextMusic = null;
+            MusicEvent?.Kill();
+            MusicEvent = null;
+            foreach (var key in ActiveEvents.Where(x => x.Value is HITTVOn on && on.VolGroup == HITVolumeGroup.MUSIC).Select(x => x.Key).ToList())
+                ActiveEvents.Remove(key);
+        }
+
         public void StopFSC(FSCPlayer input)
         {
             FSCPlayers.Remove(input);

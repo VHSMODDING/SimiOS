@@ -5,7 +5,7 @@ namespace FSO.Content.TS1
 {
     public class TS1AvatarTextureProvider : TS1SubProvider<ITextureRef>
     {
-        public TS1AvatarTextureProvider(TS1Provider baseProvider) : base(baseProvider, new string[] { ".bmp", ".tga" })
+        public TS1AvatarTextureProvider(TS1Provider baseProvider) : base(baseProvider, new string[] { ".bmp", ".tga", ".jpg" })
         {
         }
 
@@ -13,7 +13,8 @@ namespace FSO.Content.TS1
         {
             var try1 = base.Get(name.ToLowerInvariant() + ".bmp");
             if (try1 != null) return try1;
-            return base.Get(name.ToLowerInvariant()+".tga");
+            //TSO textures are kept as jpg (Content/TS1Extra)
+            return base.Get(name.ToLowerInvariant() + ".tga") ?? base.Get(name.ToLowerInvariant() + ".jpg");
         }
     }
 }

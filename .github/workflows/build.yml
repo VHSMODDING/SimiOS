@@ -1,4 +1,4 @@
-name: Build Simitone
+name: Build SimiOS
 
 on:
   workflow_dispatch:
@@ -41,19 +41,8 @@ jobs:
       with:
         dotnet-version: '9.0.x'
 
-    - name: Run Protobuild
-      shell: pwsh
-      run: |
-        cd FreeSO/Other/libs/FSOMonoGame/
-        ./protobuild.exe --generate
-      continue-on-error: true
-
-    - name: Restore Simitone dependencies
-      run: dotnet restore Client/Simitone/Simitone.sln
-
-    - name: Restore FreeSO dependencies
-      run: dotnet restore FreeSO/TSOClient/FreeSO.sln
-      continue-on-error: true
+    - name: Restore SimiOS dependencies
+      run: dotnet restore Client/SimiOS/SimiOS.sln
 
     - name: Restore Roslyn dependencies
       shell: pwsh
@@ -62,12 +51,13 @@ jobs:
         dotnet restore
       continue-on-error: true
 
+    # self-contained: the .NET runtime comes with the game, players install nothing else
     - name: Build Windows
-      run: dotnet build Client/Simitone/Simitone.Windows/Simitone.Windows.csproj -c ${{ inputs.configuration || 'Release' }} --no-restore
+      run: dotnet publish Client/SimiOS/SimiOS.Windows/SimiOS.Windows.csproj -c ${{ inputs.configuration || 'Release' }} -r win-x64 --self-contained true -o publish/game-win
 
     - name: Build Windows Launcher (Native AOT)
       run: |
-        dotnet publish Client/Simitone/Simitone.Launcher/Simitone.Launcher.csproj `
+        dotnet publish Client/SimiOS/SimiOS.Launcher/SimiOS.Launcher.csproj `
           -c ${{ inputs.configuration || 'Release' }} `
           -r win-x64 `
           -o publish/launcher-win
@@ -76,32 +66,32 @@ jobs:
       shell: pwsh
       run: |
         $config = "${{ inputs.configuration || 'Release' }}"
-        $buildOutput = "Client/Simitone/Simitone.Windows/bin/$config/net9.0-windows"
-        New-Item -ItemType Directory -Path "release/Simitone-Windows/lib" -Force
-        Copy-Item -Path "publish/launcher-win/Simitone.exe" -Destination "release/Simitone-Windows/Simitone.exe"
-        Copy-Item -Path "$buildOutput/*" -Destination "release/Simitone-Windows/lib/" -Recurse
-        # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+        $buildOutput = "publish/game-win"
+        New-Item -ItemType Directory -Path "release/SimiOS-Windows/lib" -Force
+        Copy-Item -Path "publish/launcher-win/SimiOS.exe" -Destination "release/SimiOS-Windows/SimiOS.exe"
+        Copy-Item -Path "$buildOutput/*" -Destination "release/SimiOS-Windows/lib/" -Recurse
+        # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
         $unusedDirs = @(
-          "release/Simitone-Windows/lib/Content/Objects",
-          "release/Simitone-Windows/lib/Content/Patch",
-          "release/Simitone-Windows/lib/Content/Avatar",
-          "release/Simitone-Windows/lib/Content/MeshReplace",
-          "release/Simitone-Windows/lib/Content/iOS",
-          "release/Simitone-Windows/lib/Content/Cities",
-          "release/Simitone-Windows/lib/Content/Blueprints",
-          "release/Simitone-Windows/lib/DatabaseScripts",
-          "release/Simitone-Windows/lib/MailTemplates",
-          "release/Simitone-Windows/lib/IDERes"
+          "release/SimiOS-Windows/lib/Content/Objects",
+          "release/SimiOS-Windows/lib/Content/Patch",
+          "release/SimiOS-Windows/lib/Content/Avatar",
+          "release/SimiOS-Windows/lib/Content/MeshReplace",
+          "release/SimiOS-Windows/lib/Content/iOS",
+          "release/SimiOS-Windows/lib/Content/Cities",
+          "release/SimiOS-Windows/lib/Content/Blueprints",
+          "release/SimiOS-Windows/lib/DatabaseScripts",
+          "release/SimiOS-Windows/lib/MailTemplates",
+          "release/SimiOS-Windows/lib/IDERes"
         )
         foreach ($dir in $unusedDirs) {
           if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
         }
         foreach ($locale in @("ru","ja","fr","de","it","pl","ko","es","pt-BR","tr","cs","zh-Hans","zh-Hant","sv","ro","hu")) {
-          $d = "release/Simitone-Windows/lib/$locale"
+          $d = "release/SimiOS-Windows/lib/$locale"
           if (Test-Path $d) { Remove-Item -Recurse -Force $d }
         }
         # Keep only win/ and win-x64/ native runtimes — drop android, iOS, linux, osx, etc.
-        $runtimesDir = "release/Simitone-Windows/lib/runtimes"
+        $runtimesDir = "release/SimiOS-Windows/lib/runtimes"
         if (Test-Path $runtimesDir) {
           Get-ChildItem $runtimesDir -Directory |
             Where-Object { $_.Name -notin @("win", "win-x64") } |
@@ -111,8 +101,25 @@ jobs:
     - name: Upload Windows artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: Simitone-Windows-${{ inputs.configuration || 'Release' }}
-        path: release/Simitone-Windows/
+        name: SimiOS-Windows-${{ inputs.configuration || 'Release' }}
+        path: release/SimiOS-Windows/
+        if-no-files-found: error
+
+    # SimiOS-Setup-<version>.exe (Inno Setup 6 is installed on GitHub's Windows machines)
+    - name: Build Windows installer
+      shell: pwsh
+      run: |
+        $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+        # the game's own version (SimiOSVersion.cs), so the update server and the installer agree
+        $version = ([regex]::Match((Get-Content "Client\SimiOS\SimiOS.Client\SimiOSVersion.cs" -Raw), 'Current = "([^"]+)"')).Groups[1].Value
+        & $iscc "/DSourceDir=$PWD\release\SimiOS-Windows" "/DAppVersion=$version" "Client\SimiOS\SimiOS.Windows\Installer\SimiOS.iss"
+
+    - name: Upload Windows installer
+      uses: actions/upload-artifact@v4
+      with:
+        name: SimiOS-Setup
+        path: Client/SimiOS/SimiOS.Windows/Installer/Output/SimiOS-Setup-*.exe
         if-no-files-found: error
 
   build-linux:
@@ -137,14 +144,14 @@ jobs:
         sudo apt-get install -y libsdl2-2.0-0 libopenal1 libgtk-3-0 libgtk-3-dev libglib2.0-0 libcairo2 libpango-1.0-0 libgdk-pixbuf2.0-0 libatk1.0-0 imagemagick
 
     - name: Restore dependencies
-      run: dotnet restore Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj
+      run: dotnet restore Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj
 
     - name: Build Linux
-      run: dotnet build Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj -c ${{ inputs.configuration || 'Release' }} --no-restore
+      run: dotnet build Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj -c ${{ inputs.configuration || 'Release' }} --no-restore
 
     - name: Publish Linux (self-contained)
       run: |
-        dotnet publish Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj \
+        dotnet publish Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj \
           -c ${{ inputs.configuration || 'Release' }} \
           -r linux-x64 \
           --self-contained true \
@@ -155,37 +162,37 @@ jobs:
     - name: Build Linux Launcher (Native C)
       run: |
         mkdir -p publish/launcher-native
-        gcc -O2 -s Client/Simitone/Simitone.Launcher/launcher.c -o publish/launcher-native/Simitone
+        gcc -O2 -s Client/SimiOS/SimiOS.Launcher/launcher.c -o publish/launcher-native/SimiOS
 
     - name: Create Linux release structure
       run: |
-        mkdir -p release/Simitone-Linux-x64/lib
-        cp publish/launcher-native/Simitone release/Simitone-Linux-x64/Simitone
-        chmod +x release/Simitone-Linux-x64/Simitone
-        cp -r publish/linux-x64/* release/Simitone-Linux-x64/lib/
-        # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+        mkdir -p release/SimiOS-Linux-x64/lib
+        cp publish/launcher-native/SimiOS release/SimiOS-Linux-x64/SimiOS
+        chmod +x release/SimiOS-Linux-x64/SimiOS
+        cp -r publish/linux-x64/* release/SimiOS-Linux-x64/lib/
+        # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
         for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
-          rm -rf "release/Simitone-Linux-x64/lib/$d"
+          rm -rf "release/SimiOS-Linux-x64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do
-          rm -rf "release/Simitone-Linux-x64/lib/$locale"
+          rm -rf "release/SimiOS-Linux-x64/lib/$locale"
         done
         # Keep only linux* and unix* native runtimes
-        if [ -d release/Simitone-Linux-x64/lib/runtimes ]; then
-          for d in release/Simitone-Linux-x64/lib/runtimes/*/; do
+        if [ -d release/SimiOS-Linux-x64/lib/runtimes ]; then
+          for d in release/SimiOS-Linux-x64/lib/runtimes/*/; do
             case "$(basename "$d")" in linux*|unix*) ;; *) rm -rf "$d" ;; esac
           done
         fi
-        cp Client/Simitone/Simitone.Launcher/simitone.desktop release/Simitone-Linux-x64/
-        chmod +x release/Simitone-Linux-x64/simitone.desktop
+        cp Client/SimiOS/SimiOS.Launcher/simios.desktop release/SimiOS-Linux-x64/
+        chmod +x release/SimiOS-Linux-x64/simios.desktop
         # Convert icon to PNG
-        convert Client/Simitone/Simitone.Windows/Icon.ico -resize 256x256 release/Simitone-Linux-x64/lib/Resources/icon.png || true
+        convert Client/SimiOS/SimiOS.Windows/Icon.ico -resize 256x256 release/SimiOS-Linux-x64/lib/Resources/icon.png || true
 
     - name: Upload Linux artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: Simitone-Linux-x64-${{ inputs.configuration || 'Release' }}
-        path: release/Simitone-Linux-x64/
+        name: SimiOS-Linux-x64-${{ inputs.configuration || 'Release' }}
+        path: release/SimiOS-Linux-x64/
         if-no-files-found: error
 
   build-macos:
@@ -209,14 +216,14 @@ jobs:
         brew install sdl2
 
     - name: Restore dependencies
-      run: dotnet restore Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj -r osx-x64 /p:TreatWarningsAsErrors=false /p:WarningsAsErrors="" /p:NoWarn=NU1605
+      run: dotnet restore Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj -r osx-x64 /p:TreatWarningsAsErrors=false /p:WarningsAsErrors="" /p:NoWarn=NU1605
 
     - name: Build macOS
-      run: dotnet build Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj -c ${{ inputs.configuration || 'Release' }} -r osx-x64 --no-restore /p:TreatWarningsAsErrors=false /p:WarningsAsErrors="" /p:NoWarn=NU1605
+      run: dotnet build Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj -c ${{ inputs.configuration || 'Release' }} -r osx-x64 --no-restore /p:TreatWarningsAsErrors=false /p:WarningsAsErrors="" /p:NoWarn=NU1605
 
     - name: Publish macOS Intel (self-contained)
       run: |
-        dotnet publish Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj \
+        dotnet publish Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj \
           -c ${{ inputs.configuration || 'Release' }} \
           -r osx-x64 \
           --self-contained true \
@@ -226,7 +233,7 @@ jobs:
 
     - name: Publish macOS ARM (self-contained)
       run: |
-        dotnet publish Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj \
+        dotnet publish Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj \
           -c ${{ inputs.configuration || 'Release' }} \
           -r osx-arm64 \
           --self-contained true \
@@ -237,49 +244,49 @@ jobs:
     - name: Build macOS Launcher (Native C) for Intel
       run: |
         mkdir -p publish/launcher-native-x64
-        clang -O2 -target x86_64-apple-macos10.12 Client/Simitone/Simitone.Launcher/launcher.c -o publish/launcher-native-x64/Simitone
+        clang -O2 -target x86_64-apple-macos10.12 Client/SimiOS/SimiOS.Launcher/launcher.c -o publish/launcher-native-x64/SimiOS
 
     - name: Build macOS Launcher (Native C) for ARM
       run: |
         mkdir -p publish/launcher-native-arm64
-        clang -O2 -target arm64-apple-macos11 Client/Simitone/Simitone.Launcher/launcher.c -o publish/launcher-native-arm64/Simitone
+        clang -O2 -target arm64-apple-macos11 Client/SimiOS/SimiOS.Launcher/launcher.c -o publish/launcher-native-arm64/SimiOS
 
     - name: Create macOS Intel release structure
       run: |
-        mkdir -p release/Simitone-macOS-x64/lib
-        cp publish/launcher-native-x64/Simitone release/Simitone-macOS-x64/Simitone
-        chmod +x release/Simitone-macOS-x64/Simitone
-        cp -r publish/osx-x64/* release/Simitone-macOS-x64/lib/
-        # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+        mkdir -p release/SimiOS-macOS-x64/lib
+        cp publish/launcher-native-x64/SimiOS release/SimiOS-macOS-x64/SimiOS
+        chmod +x release/SimiOS-macOS-x64/SimiOS
+        cp -r publish/osx-x64/* release/SimiOS-macOS-x64/lib/
+        # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
         for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
-          rm -rf "release/Simitone-macOS-x64/lib/$d"
+          rm -rf "release/SimiOS-macOS-x64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do
-          rm -rf "release/Simitone-macOS-x64/lib/$locale"
+          rm -rf "release/SimiOS-macOS-x64/lib/$locale"
         done
         # Keep only osx* and unix* native runtimes
-        if [ -d release/Simitone-macOS-x64/lib/runtimes ]; then
-          for d in release/Simitone-macOS-x64/lib/runtimes/*/; do
+        if [ -d release/SimiOS-macOS-x64/lib/runtimes ]; then
+          for d in release/SimiOS-macOS-x64/lib/runtimes/*/; do
             case "$(basename "$d")" in osx*|unix*) ;; *) rm -rf "$d" ;; esac
           done
         fi
 
     - name: Create macOS ARM release structure
       run: |
-        mkdir -p release/Simitone-macOS-arm64/lib
-        cp publish/launcher-native-arm64/Simitone release/Simitone-macOS-arm64/Simitone
-        chmod +x release/Simitone-macOS-arm64/Simitone
-        cp -r publish/osx-arm64/* release/Simitone-macOS-arm64/lib/
-        # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+        mkdir -p release/SimiOS-macOS-arm64/lib
+        cp publish/launcher-native-arm64/SimiOS release/SimiOS-macOS-arm64/SimiOS
+        chmod +x release/SimiOS-macOS-arm64/SimiOS
+        cp -r publish/osx-arm64/* release/SimiOS-macOS-arm64/lib/
+        # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
         for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
-          rm -rf "release/Simitone-macOS-arm64/lib/$d"
+          rm -rf "release/SimiOS-macOS-arm64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do
-          rm -rf "release/Simitone-macOS-arm64/lib/$locale"
+          rm -rf "release/SimiOS-macOS-arm64/lib/$locale"
         done
         # Keep only osx* and unix* native runtimes
-        if [ -d release/Simitone-macOS-arm64/lib/runtimes ]; then
-          for d in release/Simitone-macOS-arm64/lib/runtimes/*/; do
+        if [ -d release/SimiOS-macOS-arm64/lib/runtimes ]; then
+          for d in release/SimiOS-macOS-arm64/lib/runtimes/*/; do
             case "$(basename "$d")" in osx*|unix*) ;; *) rm -rf "$d" ;; esac
           done
         fi
@@ -287,14 +294,14 @@ jobs:
     - name: Upload macOS Intel artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: Simitone-macOS-x64-${{ inputs.configuration || 'Release' }}
-        path: release/Simitone-macOS-x64/
+        name: SimiOS-macOS-x64-${{ inputs.configuration || 'Release' }}
+        path: release/SimiOS-macOS-x64/
         if-no-files-found: error
 
     - name: Upload macOS ARM artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: Simitone-macOS-arm64-${{ inputs.configuration || 'Release' }}
-        path: release/Simitone-macOS-arm64/
+        name: SimiOS-macOS-arm64-${{ inputs.configuration || 'Release' }}
+        path: release/SimiOS-macOS-arm64/
         if-no-files-found: error
 

@@ -23,6 +23,7 @@ namespace FSO.SimAntics.Engine
 
         public virtual VMRoutine Assemble(BHAV bhav, GameIffResource res){
             var routine = new VMRoutine();
+            routine.TSOCode = res != null && res.TSOCode;
             PopulateRoutineFields(bhav, routine);
             return routine;
         }
@@ -62,7 +63,7 @@ namespace FSO.SimAntics.Engine
                 }
                 else
                 {
-                    var primitive = VMContext.Primitives[instruction.Opcode];
+                    var primitive = (routine.TSOCode ? VMContext.TSOPrimitives : VMContext.Primitives)[instruction.Opcode];
                     if (primitive != null)
                     {
                         if (primitive.OperandModel != null)

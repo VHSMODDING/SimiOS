@@ -112,7 +112,7 @@ namespace FSO.SimAntics.Primitives
                     var chosen = crossData.TravelSubset;
                     if (chosen != null)
                     {
-                        //Simitone: the Sims the player chose to take along
+                        //SimiOS: the Sims the player chose to take along
                         foreach (VMAvatar person in context.VM.Context.ObjectQueries.Avatars)
                         {
                             if (person != context.Caller && System.Array.IndexOf(chosen, person.Object.OBJ.GUID) >= 0)
@@ -247,7 +247,7 @@ namespace FSO.SimAntics.Primitives
                 case VMGenericTS1CallMode.BuildVacationFamilyPutFamilyNumInTemp0: //26
                     //in our implementation, vacation lots build the family in the same way as normal lots.
                     var crossData2 = Content.Content.Get().Neighborhood.GameState;
-                    //(Simitone: the companions chosen in the "who goes?" window come too, even
+                    //(SimiOS: the companions chosen in the "who goes?" window come too, even
                     //though the game was told "not the whole household")
                     if (crossData2.LotTransitInfo == 1 || (crossData2.TravelSubset != null && crossData2.TravelSubset.Length > 1))
                     {
@@ -390,7 +390,7 @@ namespace FSO.SimAntics.Primitives
         }
 
         /// <summary>
-        /// Simitone: the Sims chosen to come along with the downtown Sim arrive too, at the
+        /// SimiOS: the Sims chosen to come along with the downtown Sim arrive too, at the
         /// mailbox, with the motives they left with.
         /// </summary>
         private void BringCompanions(VMStackFrame context, Content.TS1.TS1GameState cross)

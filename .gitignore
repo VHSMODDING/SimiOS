@@ -241,7 +241,7 @@ ModelManifest.xml
 # FAKE - F# Make
 .fake/
 
-Client/Simitone/Simitone/
-Client/Simitone/TS1.Scripts
+Client/SimiOS/SimiOS/
+Client/SimiOS/TS1.Scripts
 # macOS Finder metadata
 .DS_Store

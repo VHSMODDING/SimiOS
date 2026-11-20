@@ -12,6 +12,39 @@ namespace FSO.SimAntics.Model.TS1Platform
     {
         public SIMI SimulationInfo;
         public FAMI CurrentFamily;
+        /// <summary>SimiOS casino: chips held by each Sim on this lot (object id), for the visit.</summary>
+        public Dictionary<short, int> CasinoChips = new Dictionary<short, int>();
+        /// <summary>
+        /// SimiOS multiplayer: a visiting player's household keeps its own money on this lot. The visitor's Sims
+        /// (by GUID) point to their household's key, and the key to its budget for the visit.
+        /// </summary>
+        public Dictionary<uint, short> VisitorOf = new Dictionary<uint, short>();
+        public Dictionary<short, int> VisitorBudgets = new Dictionary<short, int>();
+
+        /// <summary>The visiting household this entity spends for, or null for the lot's own household.</summary>
+        public short? VisitorKey(VMEntity ent)
+        {
+            if (!(ent is VMAvatar) || VisitorOf == null) return null;
+            if (VisitorOf.TryGetValue(ent.Object.OBJ.GUID, out var key) && VisitorBudgets != null && VisitorBudgets.ContainsKey(key)) return key;
+            return null;
+        }
+
+        /// <summary>The money this entity spends from: its visiting household's, or the lot household's.</summary>
+        public int GetBudget(VMEntity ent)
+        {
+            var key = VisitorKey(ent);
+            if (key != null) return VisitorBudgets[key.Value];
+            return CurrentFamily?.Budget ?? 0;
+        }
+
+        public bool HasBudget(VMEntity ent) => VisitorKey(ent) != null || CurrentFamily != null;
+
+        public void SetBudget(VMEntity ent, int value)
+        {
+            var key = VisitorKey(ent);
+            if (key != null) VisitorBudgets[key.Value] = value;
+            else if (CurrentFamily != null) CurrentFamily.Budget = value;
+        }
 
         public VMTS1LotState() : base() { }
         public VMTS1LotState(int version) : base(version) { }
@@ -71,6 +104,21 @@ namespace FSO.SimAntics.Model.TS1Platform
                 CurrentFamily = new FAMI() { ChunkID = famID, ChunkLabel = "", ChunkType = "FAMI" };
                 CurrentFamily.Read(null, reader.BaseStream);
             }
+            CasinoChips = new Dictionary<short, int>();
+            if (Version >= 39)
+            {
+                var n = reader.ReadInt32();
+                for (int i = 0; i < n; i++) CasinoChips[reader.ReadInt16()] = reader.ReadInt32();
+            }
+            VisitorOf = new Dictionary<uint, short>();
+            VisitorBudgets = new Dictionary<short, int>();
+            if (Version >= 40)
+            {
+                var n = reader.ReadInt32();
+                for (int i = 0; i < n; i++) VisitorOf[reader.ReadUInt32()] = reader.ReadInt16();
+                n = reader.ReadInt32();
+                for (int i = 0; i < n; i++) VisitorBudgets[reader.ReadInt16()] = reader.ReadInt32();
+            }
         }
 
         public override void SerializeInto(BinaryWriter writer)
@@ -79,6 +127,15 @@ namespace FSO.SimAntics.Model.TS1Platform
             SimulationInfo?.Write(null, writer.BaseStream);
             writer.Write(CurrentFamily?.ChunkID ?? 65535);
             if (CurrentFamily != null) CurrentFamily.Write(null, writer.BaseStream);
+            var chips = CasinoChips ?? new Dictionary<short, int>();
+            writer.Write(chips.Count);
+            foreach (var c in chips.OrderBy(x => x.Key)) { writer.Write(c.Key); writer.Write(c.Value); }
+            var of = VisitorOf ?? new Dictionary<uint, short>();
+            writer.Write(of.Count);
+            foreach (var v in of.OrderBy(x => x.Key)) { writer.Write(v.Key); writer.Write(v.Value); }
+            var budgets = VisitorBudgets ?? new Dictionary<short, int>();
+            writer.Write(budgets.Count);
+            foreach (var b in budgets.OrderBy(x => x.Key)) { writer.Write(b.Key); writer.Write(b.Value); }
         }
 
         public override void Tick(VM vm, object owner)

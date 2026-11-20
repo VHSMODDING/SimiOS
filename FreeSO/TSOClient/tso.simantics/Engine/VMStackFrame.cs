@@ -114,7 +114,8 @@ namespace FSO.SimAntics.Engine
         {
             get
             {
-                return Thread.Context.Globals;
+                //imported TSO objects run their code against TSO's globals (see GameIffResource.GlobalOverride)
+                return CodeOwner?.Resource?.GlobalOverride ?? Thread.Context.Globals;
             }
         }
 

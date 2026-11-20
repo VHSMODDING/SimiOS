@@ -245,6 +245,17 @@ namespace FSO.Content
             return result.ToArray();
         }
         public GameGlobalResource SemiGlobal;
+        /// <summary>
+        /// SimiOS: the global library this code calls (global subroutines, strings, tuning) when it is not the
+        /// game's own: objects imported from The Sims Online run on TSO's global.iff. Null: the game's globals.
+        /// </summary>
+        public GameGlobal GlobalOverride;
+        /// <summary>
+        /// SimiOS: this code was written for The Sims Online, whose primitives differ from TS1's for a few
+        /// opcodes (1: generic Sims Online call, 25: transfer funds...). Its routines run on TSO's table.
+        /// Set before Recache(), since routines are assembled then.
+        /// </summary>
+        public bool TSOCode;
 
         public static Func<BHAV, GameIffResource, object> BHAVAssembler;
 

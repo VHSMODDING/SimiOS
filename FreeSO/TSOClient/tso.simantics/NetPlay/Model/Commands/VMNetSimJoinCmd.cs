@@ -24,7 +24,7 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
         {
             if (vm.TS1 && AvatarState != null && AvatarState.CustomGUID != 0)
             {
-                //Simitone multiplayer: a visitor from another computer joins with their own Sim
+                //SimiOS multiplayer: a visitor from another computer joins with their own Sim
                 //(it exists in both copies of the city), placed at the mailbox
                 var visitor = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == AvatarState.CustomGUID) as VMAvatar;
                 if (visitor == null)
@@ -50,6 +50,16 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
                     if (!string.IsNullOrEmpty(companionName)) companion.Name = companionName;
                 }
                 if (!string.IsNullOrEmpty(AvatarState.Name)) visitor.Name = AvatarState.Name;
+                //their household's money comes with them (AvatarState.Budget): what they spend here is theirs
+                var lotState = vm.TS1State;
+                if (lotState != null)
+                {
+                    var key = visitor.GetPersonData(VMPersonDataVariable.TS1FamilyNumber);
+                    if (key == 0 || key == (lotState.CurrentFamily?.ChunkID ?? -1)) key = -2;
+                    lotState.VisitorBudgets[key] = (int)Math.Min(AvatarState.Budget, (uint)int.MaxValue);
+                    lotState.VisitorOf[AvatarState.CustomGUID] = key;
+                    foreach (var cguid in companionGUIDs) lotState.VisitorOf[cguid] = key;
+                }
                 visitor.PersistID = ActorUID;
                 visitor.AvatarState.Permissions = VMTSOAvatarPermissions.Owner; //TS1 objects check the household, not TSO permissions; build mode is closed to visitors by the client
                 vm.Context.ObjectQueries.RegisterAvatarPersist(visitor, visitor.PersistID);

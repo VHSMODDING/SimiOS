@@ -88,6 +88,7 @@ namespace FSO.Client
             { "NeighbourhoodCity", "simville" },
             { "CurrentSave", "" },
             { "WeatherMode", "auto" },
+            { "UITheme", "random" }, //SimiOS: the interface's colour (random each launch, or blue, purple, red, yellow, green)
             { "WeatherIntensity", "50" },
             { "ShowLauncher", "false" },
 
@@ -172,27 +173,28 @@ namespace FSO.Client
         public int TargetRefreshRate { get; set; }
         public int TTSMode { get; set; } //disable/allow/force
         public int SurroundingLotMode { get; set; }
-        /// <summary>Simitone: Sims of the played family grow up, grow old and die of old age.</summary>
+        /// <summary>SimiOS: Sims of the played family grow up, grow old and die of old age.</summary>
         public bool AgingEnabled { get; set; }
-        /// <summary>Simitone: folder of the save being played (empty: the original UserData).</summary>
+        /// <summary>SimiOS: folder of the save being played (empty: the original UserData).</summary>
         public string CurrentSave { get; set; }
-        /// <summary>Simitone: in-game days a Sim stays a child before growing up.</summary>
+        /// <summary>SimiOS: in-game days a Sim stays a child before growing up.</summary>
         public int ChildhoodDays { get; set; }
-        /// <summary>Simitone: in-game days a Sim stays an adult before growing old.</summary>
+        /// <summary>SimiOS: in-game days a Sim stays an adult before growing old.</summary>
         public int AdultLifespanDays { get; set; }
-        /// <summary>Simitone: in-game days a Sim lives as an elder before dying of old age.</summary>
+        /// <summary>SimiOS: in-game days a Sim lives as an elder before dying of old age.</summary>
         public int ElderDays { get; set; }
-        /// <summary>Simitone: cars drive past on the lot's road now and then.</summary>
+        /// <summary>SimiOS: cars drive past on the lot's road now and then.</summary>
         public bool TrafficEnabled { get; set; }
-        /// <summary>Simitone: average real seconds (at speed 1) between passing cars.</summary>
+        /// <summary>SimiOS: average real seconds (at speed 1) between passing cars.</summary>
         public int TrafficIntervalSeconds { get; set; }
-        /// <summary>Simitone: map used for the open neighbourhood ("simville" or "sunrisecrater").</summary>
+        /// <summary>SimiOS: map used for the open neighbourhood ("simville" or "sunrisecrater").</summary>
         public string NeighbourhoodCity { get; set; }
-        /// <summary>Simitone: "auto", "off", "rain", "storm", "snow" or "hail".</summary>
+        /// <summary>SimiOS: "auto", "off", "rain", "storm", "snow" or "hail".</summary>
         public string WeatherMode { get; set; }
-        /// <summary>Simitone: 0-100, for the fixed weather modes.</summary>
+        public string UITheme { get; set; }
+        /// <summary>SimiOS: 0-100, for the fixed weather modes.</summary>
         public int WeatherIntensity { get; set; }
-        /// <summary>Simitone (macOS): show the installation/language launcher on the next start.</summary>
+        /// <summary>SimiOS (macOS): show the installation/language launcher on the next start.</summary>
         public bool ShowLauncher { get; set; }
         public int CompatState { get; set; }
 

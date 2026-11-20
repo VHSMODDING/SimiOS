@@ -674,7 +674,7 @@ namespace FSO.SimAntics
             GameObject CodeOwner;
             if (ActionID < 4096)
             { //global
-                routine = (VMRoutine)context.Globals.Resource.GetRoutine(ActionID);
+                routine = (VMRoutine)(Object.Resource.GlobalOverride ?? context.Globals).Resource.GetRoutine(ActionID);
             }
             else if (ActionID < 8192)
             { //local
@@ -698,7 +698,7 @@ namespace FSO.SimAntics
             GameObject CodeOwner;
             if (ActionID < 4096)
             { //global
-                bhav = context.Globals.Resource.Get<BHAV>(ActionID);
+                bhav = (Object.Resource.GlobalOverride ?? context.Globals).Resource.Get<BHAV>(ActionID);
             }
             else if (ActionID < 8192)
             { //local
@@ -795,6 +795,8 @@ namespace FSO.SimAntics
 
         public virtual short GetValue(VMStackObjectVariable var)
         {
+            //SimiOS: TSO has more object data than TS1 (objects imported from TSO ask for it): none here, 0
+            if ((int)var >= ObjectData.Length) return 0;
             switch (var) //special cases
             {
                 case VMStackObjectVariable.Room:
@@ -828,6 +830,7 @@ namespace FSO.SimAntics
 
         public virtual bool SetValue(VMStackObjectVariable var, short value)
         {
+            if ((int)var >= ObjectData.Length) return true; //(TSO-only object data, see GetValue)
             switch (var) //special cases
             {
                 case VMStackObjectVariable.Flags:
@@ -1848,7 +1851,7 @@ namespace FSO.SimAntics
     }
     public class VMPieMenuInteraction
     {
-        /// <summary>Simitone: an entry run by the client itself instead of a SimAntics interaction.</summary>
+        /// <summary>SimiOS: an entry run by the client itself instead of a SimAntics interaction.</summary>
         public System.Action ClientAction;
         public string Name;
         public short Param0;

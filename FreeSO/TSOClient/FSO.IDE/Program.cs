@@ -38,15 +38,15 @@ namespace FSO.IDE
             {
                 try
                 {
-                    var asm = Assembly.LoadFile(Path.GetFullPath(@"Simitone.exe"));
-                    var type = asm.GetType("Simitone.Windows.FSOProgram");
+                    var asm = Assembly.LoadFile(Path.GetFullPath(@"SimiOS.exe"));
+                    var type = asm.GetType("SimiOS.Windows.FSOProgram");
                     FSOProgram = Activator.CreateInstance(type) as IFSOProgram;
-                    type = asm.GetType("Simitone.Windows.GameStartProxy");
+                    type = asm.GetType("SimiOS.Windows.GameStartProxy");
                     StartProxy = Activator.CreateInstance(type) as IGameStartProxy;
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show("Failed to find FreeSO or Simitone. Ensure their binary files have the correct name! \r\n" + e.ToString());
+                    MessageBox.Show("Failed to find FreeSO or SimiOS. Ensure their binary files have the correct name! \r\n" + e.ToString());
                     return;
                 }
             }

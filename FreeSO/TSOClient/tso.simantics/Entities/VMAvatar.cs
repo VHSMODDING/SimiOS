@@ -764,9 +764,17 @@ namespace FSO.SimAntics
             }
         }
 
+        /// <summary>Person data kept in TSO's avatar state, which TS1 Sims don't have.</summary>
+        private static bool IsTSOOnlyPersonData(VMPersonDataVariable v) =>
+            v == VMPersonDataVariable.OnlineJobGrade || v == VMPersonDataVariable.OnlineJobSickDays || v == VMPersonDataVariable.OnlineJobStatusFlags
+            || v == VMPersonDataVariable.OnlineJobXP || v == VMPersonDataVariable.OnlineJobID || v == VMPersonDataVariable.IsHousemate;
+
         public virtual short GetPersonData(VMPersonDataVariable variable)
         {
             if ((ushort)variable > 100) throw new Exception("Person Data out of bounds!");
+            //SimiOS: TS1 Sims have no TSO state (online jobs, roommates) when objects imported from TSO ask for it
+            if (!(TSOState is VMTSOAvatarState) && IsTSOOnlyPersonData(variable))
+                return (short)(variable == VMPersonDataVariable.IsHousemate ? 2 : 0); //(a household member is a full roommate)
             VMTSOJobInfo jobInfo = null;
             switch (variable)
             {
@@ -858,6 +866,7 @@ namespace FSO.SimAntics
         public virtual bool SetPersonData(VMPersonDataVariable variable, short value)
         {
             if ((ushort)variable > 100) throw new Exception("Person Data out of bounds!");
+            if (!(TSOState is VMTSOAvatarState) && IsTSOOnlyPersonData(variable)) return true; //nowhere to keep it in TS1
             VMTSOJobInfo jobInfo;
             switch (variable)
             {

@@ -32,6 +32,8 @@ namespace FSO.SimAntics.JIT.Runtime
             {
                 routine = new VMRoutine();
             }
+            //SimiOS: code imported from TSO runs on TSO's primitives (see GameIffResource.TSOCode)
+            routine.TSOCode = res != null && res.TSOCode;
             PopulateRoutineFields(bhav, routine);
             return routine;
         }

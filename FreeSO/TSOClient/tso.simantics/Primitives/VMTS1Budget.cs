@@ -15,10 +15,12 @@ namespace FSO.SimAntics.Primitives
                                                                                        //weird terms for the flags here but ts1 is inverted
                                                                                        //amount contains the amount we are subtracting from the budget.
 
-            var oldBudget = context.VM.TS1State.CurrentFamily?.Budget ?? 0;
+            //(a multiplayer visitor's Sim spends their own household's money: VMTS1LotState.GetBudget)
+            var state = context.VM.TS1State;
+            var oldBudget = state.GetBudget(context.Caller);
             var newBudget = oldBudget - amount;
             if (oldBudget < 0) return VMPrimitiveExitCode.GOTO_FALSE;
-            if ((operand.Flags & VMTransferFundsFlags.JustTest) == 0 && context.VM.TS1State.CurrentFamily != null) context.VM.TS1State.CurrentFamily.Budget = newBudget;
+            if ((operand.Flags & VMTransferFundsFlags.JustTest) == 0 && state.HasBudget(context.Caller)) state.SetBudget(context.Caller, newBudget);
             return VMPrimitiveExitCode.GOTO_TRUE;
 
             //ts1 does have expense types, which could be used for expenses monitoring (i do not think ts1 had this)

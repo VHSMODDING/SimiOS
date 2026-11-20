@@ -6,6 +6,8 @@ using FSO.SimAntics.Utils;
 using FSO.Files.Formats.IFF;
 using FSO.Files.Formats.IFF.Chunks;
 using FSO.SimAntics.Marshals;
+using FSO.SimAntics.Model;
+using Microsoft.Xna.Framework;
 
 namespace FSO.SimAntics.NetPlay.Model.Commands
 {
@@ -44,10 +46,23 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
 
                 if (fsov != null)
                 {
+                    //A family can be assigned immediately before an empty lot is restored. Keep
+                    //that assignment across vm.Load; the serialized virgin lot has no family yet.
+                    var activeFamily = vm.TS1State?.CurrentFamily;
                     var marshal = new VMMarshal();
                     using (var read = new BinaryReader(new MemoryStream(fsov.Data)))
                         marshal.Deserialize(read);
                     vm.Load(marshal);
+                    if (activeFamily != null) vm.TS1State?.ActivateFamily(vm, activeFamily);
+
+                    //SimiOS-generated lots contain original architecture rather than borrowed
+                    //objects. Complete their TS1 street frontage at runtime with the normal
+                    //landmarks and portals (residential/community use different street phones).
+                    if (marshal.TS1 && (marshal.Entities?.Length ?? 0) == 0
+                        && vm.GlobalState?.Length > 251 && vm.GlobalState[250] == 0x5A5B)
+                    {
+                        AddGeneratedLotLandmarks(vm, vm.GlobalState[251] == 1);
+                    }
                 }
                 else
                 {
@@ -81,6 +96,41 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             }
 
             return true;
+        }
+
+        private static void AddGeneratedLotLandmarks(VM vm, bool community)
+        {
+            var width = vm.Context.Architecture.Width;
+            var height = vm.Context.Architecture.Height;
+            var center = (short)(width / 2);
+            var pavement = (short)(height - 7);
+
+            //The TS1 mailbox differs between editions, hence the compatible fallback.
+            if (!TryCreate(vm, 0xEF121974, center - 2, pavement - 1, Direction.NORTH))
+                TryCreate(vm, 0x1D95C9B0, center - 2, pavement - 1, Direction.NORTH);
+
+            TryCreate(vm, 0xA4258067, center + 1, pavement - 1, Direction.NORTH); //outside bin
+            if (community)
+                TryCreate(vm, 0x303CD603, center + 4, pavement - 1, Direction.NORTH); //neighbourhood phone
+
+            //Vehicle and pedestrian portals are part of a normal TS1 frontage even though they
+            //are not visible furniture. They make carpools, taxis and visitors use the new road.
+            TryCreate(vm, 0x865A6812, center, pavement + 3, Direction.EAST);
+            TryCreate(vm, 0xD564C66B, center - 5, pavement + 3, Direction.EAST);
+            TryCreate(vm, 0x81E6BEF9, center, pavement, Direction.NORTH);
+            TryCreate(vm, 0x23BC2034, 5, pavement, Direction.NORTH);
+            TryCreate(vm, 0x4E57C380, (short)(width - 7), pavement, Direction.NORTH);
+        }
+
+        private static bool TryCreate(VM vm, uint guid, int x, int y, Direction direction)
+        {
+            try
+            {
+                var result = vm.Context.CreateObjectInstance(guid,
+                    LotTilePos.FromBigTile((short)x, (short)y, 1), direction, false);
+                return result != null && result.Objects.Count > 0;
+            }
+            catch { return false; }
         }
 
         public override bool Verify(VM vm, VMAvatar caller)

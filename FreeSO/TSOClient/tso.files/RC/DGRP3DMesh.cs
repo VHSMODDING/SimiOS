@@ -22,7 +22,7 @@ namespace FSO.Files.RC
         //2: normals
         //3: depth mask (for sinks, fireplaces)
         public static int CURRENT_VERSION = 3;
-        public static int CURRENT_RECONSTRUCT = 2;
+        public static int CURRENT_RECONSTRUCT = 3; //SimiOS 3: foliage as flat cut-out panels (see Foliage)
 
         public static DGRPRCParams DefaultParams = new DGRPRCParams();
         public static Dictionary<string, DGRPRCParams> ParamsByIff = new Dictionary<string, DGRPRCParams>()
@@ -66,6 +66,28 @@ namespace FSO.Files.RC
             {"awnings4.iff", new DGRPRCParams() { CounterFix = true } },
             {"awningthatch.iff", new DGRPRCParams() { CounterFix = true } }
         };
+
+        /// <summary>
+        /// SimiOS: trees, shrubs, plants and flowers. Rebuilt from their depth they bristle with spikes (leaves
+        /// have no surface); flattened to one depth they become cut-outs of their sprite, one per view, which
+        /// cross like the panels games use for foliage.
+        /// </summary>
+        private static bool IsFoliage(string file, string label)
+        {
+            var text = (file + " " + label).ToLowerInvariant();
+            foreach (var word in new[] { "tree", "shrub", "plant", "flower", "bush", "hedge", "palm", "cactus", "fern", "topiary", "rose", "ivy", "vine", "garden", "grass", "bamboo", "hydrangea" })
+                if (text.Contains(word)) return true;
+            return false;
+        }
+
+        /// <summary>Every visible pixel at the median depth of the sprite: a flat panel with the sprite's outline.</summary>
+        private static void Flatten(float[] depth)
+        {
+            var visible = depth.Where(d => d < 0.999f).OrderBy(d => d).ToArray();
+            if (visible.Length == 0) return;
+            var median = visible[visible.Length / 2];
+            for (int i = 0; i < depth.Length; i++) if (depth[i] < 0.999f) depth[i] = median;
+        }
 
         //STATIC: multithreading for 
 
@@ -351,6 +373,7 @@ namespace FSO.Files.RC
                 if (!ParamsByIff.TryGetValue(lower, out config)) config = DefaultParams;
             }
             if (!config.InRange(dgrp.ChunkID)) config = DefaultParams;
+            var foliage = IsFoliage(lower, obj.ChunkLabel);
 
             int totalSpr = 0;
             for (uint rotation = 0; rotation < 4; rotation++)
@@ -438,6 +461,7 @@ namespace FSO.Files.RC
                         {
                             depth = depthB.Select(x => x / 255f).ToArray();
                         }
+                        if (foliage) Flatten(depth);
 
                         var boundPts = new List<Vector3>();
                         //begin async part

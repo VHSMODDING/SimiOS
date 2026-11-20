@@ -118,7 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="DescriptionLabel.Text" xml:space="preserve">
-    <value>FreeSO and Simitone both support conversion of SimAntics scripts to C# scripts, which typically perform magnitudes faster than the interpreter mode. This translation and compilation can be done while the game is running (JIT), but only on platforms that support both C# compilation and dynamic loading of assemblies.
+    <value>FreeSO and SimiOS both support conversion of SimAntics scripts to C# scripts, which typically perform magnitudes faster than the interpreter mode. This translation and compilation can be done while the game is running (JIT), but only on platforms that support both C# compilation and dynamic loading of assemblies.
 
 For platforms that don't, you can compile all game scripts Ahead Of Time into one assembly. These will dynamically fallback to interpreter if any changes are made. Right now this exports a bunch of (.cs) files into a folder (ideally a csproj) for you to compile a SimAntics AOT module.</value>
   </data>

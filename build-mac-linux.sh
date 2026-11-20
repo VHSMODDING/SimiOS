@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build script for Simitone on Linux/macOS/WSL
+# Build script for SimiOS on Linux/macOS/WSL
 # Usage: ./build-mac-linux.sh [debug|release] [--publish]
 
 set -e
@@ -26,7 +26,7 @@ for arg in "$@"; do
 done
 
 echo "========================================"
-echo "  Simitone Linux/macOS Build Script"
+echo "  SimiOS Linux/macOS Build Script"
 echo "========================================"
 echo ""
 echo "Configuration: $CONFIG"
@@ -297,11 +297,11 @@ fi
 echo ""
 echo "Step 1: Restoring dependencies..."
 cd "$SCRIPT_DIR"
-dotnet restore Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj /p:TreatWarningsAsErrors=false /p:WarningsAsErrors=""
+dotnet restore Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj /p:TreatWarningsAsErrors=false /p:WarningsAsErrors=""
 
 echo ""
-echo "Step 2: Building Simitone.Desktop ($CONFIG)..."
-dotnet build Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj -c "$CONFIG" --no-restore
+echo "Step 2: Building SimiOS.Desktop ($CONFIG)..."
+dotnet build Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj -c "$CONFIG" --no-restore
 
 if [[ "$PUBLISH" == "--publish" ]]; then
     echo ""
@@ -357,7 +357,7 @@ if [[ "$PUBLISH" == "--publish" ]]; then
     echo "Runtime Identifier: $RID"
     
     TEMP_PUBLISH_DIR="publish/$RID"
-    FINAL_DIR="publish/Simitone-$PLATFORM_NAME-$RID_ARCH"
+    FINAL_DIR="publish/SimiOS-$PLATFORM_NAME-$RID_ARCH"
     
     # Clean previous publish
     rm -rf "$FINAL_DIR"
@@ -365,7 +365,7 @@ if [[ "$PUBLISH" == "--publish" ]]; then
     # Step 3a: Publish the main application
     echo ""
     echo "Step 3a: Publishing main application..."
-    dotnet publish Client/Simitone/Simitone.Desktop/Simitone.Desktop.csproj \
+    dotnet publish Client/SimiOS/SimiOS.Desktop/SimiOS.Desktop.csproj \
         -c "$CONFIG" \
         -r "$RID" \
         --self-contained true \
@@ -376,8 +376,8 @@ if [[ "$PUBLISH" == "--publish" ]]; then
     # Step 3b: Build the native C launcher
     echo ""
     echo "Step 3b: Building native launcher..."
-    LAUNCHER_SRC="Client/Simitone/Simitone.Launcher/launcher.c"
-    LAUNCHER_OUT="publish/launcher-native/Simitone"
+    LAUNCHER_SRC="Client/SimiOS/SimiOS.Launcher/launcher.c"
+    LAUNCHER_OUT="publish/launcher-native/SimiOS"
     mkdir -p "publish/launcher-native"
     
     $CC -O2 -s "$LAUNCHER_SRC" -o "$LAUNCHER_OUT" 2>/dev/null || \
@@ -396,15 +396,15 @@ if [[ "$PUBLISH" == "--publish" ]]; then
     mkdir -p "$FINAL_DIR/lib"
     
     # Copy launcher to root
-    cp "$LAUNCHER_OUT" "$FINAL_DIR/Simitone"
-    chmod +x "$FINAL_DIR/Simitone"
+    cp "$LAUNCHER_OUT" "$FINAL_DIR/SimiOS"
+    chmod +x "$FINAL_DIR/SimiOS"
     
     # Move all published files to lib/
     mv "$TEMP_PUBLISH_DIR"/* "$FINAL_DIR/lib/"
 
-    # Remove unused TSO/server content (not needed in TS1/Simitone mode)
+    # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
     echo "  Removing unused TSO content files..."
-    # TSO object/patch data — Simitone uses TS1 game FAR files instead
+    # TSO object/patch data — SimiOS uses TS1 game FAR files instead
     rm -rf "$FINAL_DIR/lib/Content/Objects"
     rm -rf "$FINAL_DIR/lib/Content/Patch"
     # TSO avatar IFFs — TS1 avatar data comes from game FAR files
@@ -440,16 +440,16 @@ if [[ "$PUBLISH" == "--publish" ]]; then
 
     # Copy .desktop file for Linux
     if [[ "$(uname)" != "Darwin" ]]; then
-        cp "Client/Simitone/Simitone.Launcher/simitone.desktop" "$FINAL_DIR/"
-        chmod +x "$FINAL_DIR/simitone.desktop"
+        cp "Client/SimiOS/SimiOS.Launcher/simios.desktop" "$FINAL_DIR/"
+        chmod +x "$FINAL_DIR/simios.desktop"
         
         # Convert icon to PNG if imagemagick is available
         if command -v convert &> /dev/null; then
             echo "Converting icon to PNG..."
-            convert "Client/Simitone/Simitone.Windows/Icon.ico" -resize 256x256 "$FINAL_DIR/lib/Resources/icon.png" 2>/dev/null || true
-        elif [[ -f "Client/Simitone/Simitone.Shared/Resources/Icon.bmp" ]]; then
+            convert "Client/SimiOS/SimiOS.Windows/Icon.ico" -resize 256x256 "$FINAL_DIR/lib/Resources/icon.png" 2>/dev/null || true
+        elif [[ -f "Client/SimiOS/SimiOS.Shared/Resources/Icon.bmp" ]]; then
             # Fallback: copy BMP if PNG conversion fails
-            cp "Client/Simitone/Simitone.Shared/Resources/Icon.bmp" "$FINAL_DIR/lib/Resources/icon.bmp" 2>/dev/null || true
+            cp "Client/SimiOS/SimiOS.Shared/Resources/Icon.bmp" "$FINAL_DIR/lib/Resources/icon.bmp" 2>/dev/null || true
         fi
     fi
     
@@ -465,22 +465,22 @@ if [[ "$PUBLISH" == "--publish" ]]; then
     echo "Output directory: $SCRIPT_DIR/$FINAL_DIR"
     echo ""
     echo "Directory structure:"
-    echo "  Simitone-$PLATFORM_NAME-$RID_ARCH/"
-    echo "    Simitone              <- Run this!"
+    echo "  SimiOS-$PLATFORM_NAME-$RID_ARCH/"
+    echo "    SimiOS              <- Run this!"
     if [[ "$(uname)" != "Darwin" ]]; then
-        echo "    simitone.desktop      <- For Linux desktop integration"
+        echo "    simios.desktop      <- For Linux desktop integration"
     fi
     echo "    lib/                  <- Game files (don't modify)"
     echo ""
     echo "To run:"
     echo "  cd $FINAL_DIR"
-    echo "  ./Simitone"
+    echo "  ./SimiOS"
     echo ""
     if [[ "$(uname)" != "Darwin" ]]; then
         echo "For Linux desktop integration:"
         echo "  1. Copy the folder to your desired location"
-        echo "  2. Edit simitone.desktop to set the correct paths"
-        echo "  3. Copy simitone.desktop to ~/.local/share/applications/"
+        echo "  2. Edit simios.desktop to set the correct paths"
+        echo "  3. Copy simios.desktop to ~/.local/share/applications/"
         echo ""
     fi
     echo "NOTE: GTK3 is required on Linux for the installation selector GUI."
@@ -494,11 +494,11 @@ echo "  Build Complete!"
 echo "========================================"
 echo ""
 echo "Output directory:"
-echo "  $SCRIPT_DIR/Client/Simitone/Simitone.Desktop/bin/$CONFIG/net9.0/"
+echo "  $SCRIPT_DIR/Client/SimiOS/SimiOS.Desktop/bin/$CONFIG/net9.0/"
 echo ""
-echo "To run Simitone:"
-echo "  cd Client/Simitone/Simitone.Desktop/bin/$CONFIG/net9.0/"
-echo "  ./Simitone -path\"/path/to/The Sims/\""
+echo "To run SimiOS:"
+echo "  cd Client/SimiOS/SimiOS.Desktop/bin/$CONFIG/net9.0/"
+echo "  ./SimiOS -path\"/path/to/The Sims/\""
 echo ""
 echo "TIP: Use --publish to create a distributable package with clean directory structure."
 echo ""

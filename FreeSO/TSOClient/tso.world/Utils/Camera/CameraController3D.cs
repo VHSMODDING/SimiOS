@@ -161,16 +161,30 @@ namespace FSO.LotView.Utils.Camera
             return tt.Item1;
         }
 
+        //SimiOS: orbit by dragging with the middle button, or with Option held (a Mac trackpad has no middle
+        //button; the right button pans the lot). The drag sets a target the camera eases to, so it turns smoothly.
+        private float? OrbitX, OrbitY;
+
         public virtual void Update(UpdateState state, World world)
         {
-            var md = state.MouseState.MiddleButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+            var kb = state.KeyboardState;
+            var alt = kb.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.LeftAlt) || kb.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.RightAlt);
+            var md = state.MouseState.MiddleButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed
+                || (alt && state.MouseState.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed);
             CorrectCameraHeight(world);
 
-            if (MouseWasDown)
+            if (MouseWasDown && md)
             {
                 var mpos = state.MouseState.Position;
-                RotationX += (mpos.X - LastMouse.X) / 250f;
-                RotationY += (mpos.Y - LastMouse.Y) / 150f;
+                OrbitX = (OrbitX ?? RotationX) + (mpos.X - LastMouse.X) / 250f;
+                OrbitY = (float)Math.Min(Math.PI, Math.Max(0, (OrbitY ?? RotationY) + (mpos.Y - LastMouse.Y) / 150f));
+            }
+            if (OrbitX != null)
+            {
+                var k = 1f - (float)Math.Pow(0.75f, 60f / FSOEnvironment.RefreshRate);
+                RotationX += (OrbitX.Value - RotationX) * k;
+                RotationY += (OrbitY.Value - RotationY) * k;
+                if (!md && Math.Abs(OrbitX.Value - RotationX) < 0.001f && Math.Abs(OrbitY.Value - RotationY) < 0.001f) OrbitX = OrbitY = null;
             }
 
             if (md)

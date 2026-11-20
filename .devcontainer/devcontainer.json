@@ -1,4 +1,0 @@
-{
-  "image": "mcr.microsoft.com/vscode/devcontainers/universal:latest",
-  "postCreateCommand": "gh auth setup-git"
-}

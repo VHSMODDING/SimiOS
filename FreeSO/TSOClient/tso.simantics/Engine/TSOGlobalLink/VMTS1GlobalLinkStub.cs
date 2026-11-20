@@ -65,9 +65,9 @@ namespace FSO.SimAntics.Engine.TSOTransaction
         {
             if (ent != null && ent is VMAvatar)
             {
-                //todo: make this get the appropriate family
-                //if multiple families are playable in the same lot
-                return (uint?)vm.TS1State.CurrentFamily?.Budget ?? uint.MaxValue;
+                //the Sim's household: the lot's, or a multiplayer visitor's own
+                if (!vm.TS1State.HasBudget(ent)) return uint.MaxValue;
+                return (uint)System.Math.Max(0, vm.TS1State.GetBudget(ent));
             }
             return uint.MaxValue; //maxis has infinite money
         }
@@ -76,12 +76,12 @@ namespace FSO.SimAntics.Engine.TSOTransaction
         {
             if (ent != null && ent is VMAvatar)
             {
-                //todo: make this get the appropriate family
-                //if multiple families are playable in the same lot
-                if (vm.TS1State.CurrentFamily != null)
+                //the Sim's household: the lot's, or a multiplayer visitor's own
+                var state = vm.TS1State;
+                if (state.HasBudget(ent))
                 {
-                    if (vm.TS1State.CurrentFamily.Budget + delta < 0) return false;
-                    vm.TS1State.CurrentFamily.Budget += delta;
+                    if (state.GetBudget(ent) + delta < 0) return false;
+                    state.SetBudget(ent, state.GetBudget(ent) + delta);
                 }
                 return true;
             }
@@ -92,12 +92,7 @@ namespace FSO.SimAntics.Engine.TSOTransaction
         {
             if (ent != null && ent is VMAvatar)
             {
-                //todo: make this get the appropriate family
-                //if multiple families are playable in the same lot
-                if (vm.TS1State.CurrentFamily != null)
-                {
-                    if (vm.TS1State.CurrentFamily.Budget + delta < 0) return false;
-                }
+                if (vm.TS1State.HasBudget(ent) && vm.TS1State.GetBudget(ent) + delta < 0) return false;
                 return true;
             }
             return true; //maxis has infinite money

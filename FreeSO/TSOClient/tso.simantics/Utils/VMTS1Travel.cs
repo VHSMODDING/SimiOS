@@ -7,7 +7,7 @@ using System.Linq;
 namespace FSO.SimAntics.Utils
 {
     /// <summary>
-    /// Simitone: leaving the lot for another one from the client (visiting another household),
+    /// SimiOS: leaving the lot for another one from the client (visiting another household),
     /// the same way TS1's "change to lot" call does it: the household and the Sims leaving are
     /// remembered, with their motives in their inventory, and the lot switch is requested.
     /// </summary>

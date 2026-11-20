@@ -14,7 +14,7 @@ namespace FSO.SimAntics.NetPlay.Model
         // a lot of them are not in the database, so this state storage is the only way you're getting them.
 
         public static int CURRENT_VERSION = 6;
-        /// <summary>Simitone (TS1 multiplayer): the visitor's other Sims coming along (version 6).</summary>
+        /// <summary>SimiOS (TS1 multiplayer): the visitor's other Sims coming along (version 6).</summary>
         public uint[] CompanionGUIDs = new uint[0];
         public string[] CompanionNames = new string[0]; //as the visitor sees them (the lot's copy may be in another language)
         public int Version = CURRENT_VERSION;

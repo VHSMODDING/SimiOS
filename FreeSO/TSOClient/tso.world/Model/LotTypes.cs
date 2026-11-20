@@ -14,6 +14,7 @@ namespace FSO.LotView.Model
             new Color(74,89,66), //TS1 Dark Grass
             new Color(140,113,49), //TS1 Autumn Grass
             new Color(240,245,250), //TS1 Cloud
+            new Color(211,132,68), //SimiOS Zarbville desert
         };
         public static Color[] LightBrown = {
             new Color(157, 117, 65),
@@ -25,6 +26,7 @@ namespace FSO.LotView.Model
             new Color(90,69,41), //TS1 Dark Grass
             new Color(115,73,33), //TS1 Autumn Grass
             new Color(15,20,140), //TS1 Cloud
+            new Color(185,103,48), //SimiOS Zarbville desert
         };
         public static Color[] DarkGreen = {
             new Color(8, 52, 8),
@@ -36,6 +38,7 @@ namespace FSO.LotView.Model
             new Color(21,30,13), //new Color(41,52,33), //TS1 Dark Grass
             new Color(109,63,35), //new Color(123,85,41), //TS1 Autumn Grassi
             new Color(180,180,190), //TS1 Cloud
+            new Color(145,76,39), //SimiOS Zarbville desert
         };
         public static Color[] DarkBrown = {
             new Color(81, 60, 18),
@@ -47,6 +50,7 @@ namespace FSO.LotView.Model
             new Color(64,69,14), //new Color(74,69,24), //TS1 Dark Grass
             new Color(56,35,17), //new Color(82,52,24), //TS1 Autumn Grass
             new Color(15,20,140), //TS1 Cloud
+            new Color(111,57,30), //SimiOS Zarbville desert
         };
 
         public static int[] Heights =
@@ -59,7 +63,8 @@ namespace FSO.LotView.Model
 
             6,
             6,
-            1
+            1,
+            1,
         };
 
         public static float[] GrassDensity =
@@ -73,6 +78,7 @@ namespace FSO.LotView.Model
             0.8f,
             0.8f,
             1f,
+            0f,
         };
     }
 }

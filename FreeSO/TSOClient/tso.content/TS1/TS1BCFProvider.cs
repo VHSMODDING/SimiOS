@@ -205,7 +205,8 @@ namespace FSO.Content.TS1
                     }
                     return anim;
                 }
-                return null;
+                //SimiOS: an animation TS1 doesn't have, used by an object imported from TSO
+                return TSOImport.GetAnimation(name);
             }
             else if (expected == typeof(Appearance))
             {

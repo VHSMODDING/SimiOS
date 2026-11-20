@@ -271,6 +271,10 @@ namespace FSO.Content
             if (TS1)
             {
                 _ScanFiles(TS1BasePath, ts1AllFiles, TS1BasePath);
+                // content shipped with the engine (heads and outfits imported from TSO), read as if it
+                // were part of the TS1 install. Full paths: Path.Combine(TS1BasePath, x) keeps them.
+                var extra = Path.GetFullPath(Path.Combine(FSOEnvironment.ContentDir, "TS1Extra"));
+                if (Directory.Exists(extra)) _ScanFiles(extra, ts1AllFiles, "");
                 TS1AllFiles = ts1AllFiles.ToArray();
             }
 
