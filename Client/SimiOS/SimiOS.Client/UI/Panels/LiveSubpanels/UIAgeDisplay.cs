@@ -62,6 +62,8 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             Days.Size = new Vector2(WIDTH, 14);
             Days.Position = new Vector2(0, 82);
             Add(Days);
+            //hovering the age shows how old the Sim is, in days
+            ListenForMouse(new Rectangle(0, 30, WIDTH, 46), (type, state) => { });
         }
 
         public override void Update(UpdateState state)
@@ -85,6 +87,12 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             else { Stage = 1; age = ""; length = Math.Max(1, settings.AdultLifespanDays); }
             var lived = Math.Max(0, today - (store.Peek(id, age) ?? today));
             Progress = Math.Min(1f, lived / (float)length);
+            //their whole life so far, every age together: from the first day this game saw them
+            var born = today;
+            foreach (var stage in new[] { "child", "", "elder" }) { var d = store.Peek(id, stage); if (d != null && d.Value < born) born = d.Value; }
+            var days = Math.Max(0, today - born);
+            Tooltip = Lang.T(sim.Name + " : " + days + " jour" + (days > 1 ? "s" : ""), sim.Name + ": " + days + " day" + (days == 1 ? "" : "s"))
+                + " · " + Lang.T(STAGES[Stage], STAGES_EN[Stage]);
             //icons and a bar only, no text
             Title.Caption = "";
             Days.Caption = "";
@@ -112,7 +120,8 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
                 Color color;
                 if (i < filled) color = Progress > 0.85f ? UIStyle.Current.SkillNeeded : UIStyle.Current.SkillActive;
                 else color = UIStyle.Current.SkillInactive;
-                DrawLocalTexture(batch, Pill, null, new Vector2(x + i * step, top + icon / 2 - 4 * PILL_SCALE), new Vector2(PILL_SCALE), color * Opacity);
+                //(centred on the icons' middle line)
+                DrawLocalTexture(batch, Pill, null, new Vector2(x + i * step, top + icon / 2 - Pill.Height * PILL_SCALE / 2), new Vector2(PILL_SCALE), color * Opacity);
             }
         }
 

@@ -34,6 +34,7 @@ namespace SimiOS.Client.Utils
 
         private static int Lot;
         private static Queue<string> Script = new Queue<string>();
+        private static int[] AutoWall;
         private static string OutDir;
 
         private static string NextText = "";
@@ -180,7 +181,8 @@ namespace SimiOS.Client.Utils
             if (NetStart == default)
             {
                 NetStart = DateTime.Now;
-                NetWatchdog = new System.Threading.Timer((o) => { CityNet.Stop(); Environment.Exit(0); }, null, 170000, System.Threading.Timeout.Infinite);
+                //(the short test's safety net; a scripted guest runs as long as its script)
+                if (!GuestScripted) NetWatchdog = new System.Threading.Timer((o) => { CityNet.Stop(); Environment.Exit(0); }, null, 170000, System.Threading.Timeout.Infinite);
             }
             var t = (DateTime.Now - NetStart).TotalSeconds;
             Func<string> lotSims = () => screen.vm == null ? "no lot" : "lot " + screen.vm.GetGlobalValue(10) + " remote=" + screen.RemoteVisit
@@ -195,6 +197,7 @@ namespace SimiOS.Client.Utils
                     if (CityNet.Connected && screen.TS1NeighPanel != null && SimiOS.Client.UI.Panels.UIJoinDialog.Current == null && t > 15)
                     {
                         var switcher = screen.GetChildren().FirstOrDefault(x => x is SimiOS.Client.UI.Panels.UINeighbourhoodSwitcher);
+                        Log("guest rules: house 5 -> " + (SimiOS.Client.Utils.HouseRules.Blocked(5) ?? "free") + " | house 7 -> " + (SimiOS.Client.Utils.HouseRules.Blocked(7) ?? "free"));
                         Log("guest: playing house 7");
                         screen.PlayHouse(7, switcher);
                         NetStep++;
@@ -399,18 +402,24 @@ namespace SimiOS.Client.Utils
         }
 
         public static readonly bool MaxMotives = Environment.GetEnvironmentVariable("SIMIOS_TEST_MOTIVES") == "max";
+        /// <summary>The city's speed in multiplayer: normal (1), or faster for long tests (SIMIOS_TEST_CITYSPEED=2 or 3).</summary>
+        public static int CitySpeed => int.TryParse(Environment.GetEnvironmentVariable("SIMIOS_TEST_CITYSPEED"), out var cs) && Enabled ? Math.Clamp(cs, 1, 3) : 1;
+        /// <summary>The guest runs its own script (SIMIOS_TEST_SCRIPT) once it has joined and is at home.</summary>
+        private static readonly bool GuestScripted = Environment.GetEnvironmentVariable("SIMIOS_TEST_SCRIPT") != null;
 
         public static void Update(TS1GameScreen screen)
         {
             if (MenuTest) { UpdateMenuTest(screen); return; }
-            if (NetTest == "guest") { UpdateNetGuest(screen); return; }
+            if (NetTest == "guest" && !(GuestScripted && NetStep >= 3)) { UpdateNetGuest(screen); return; }
             if (NetTest == "host" && !NetHostStarted) { NetHostStarted = true; CityNet.StartHost("Ville de test"); }
             var vm = screen.vm;
             if (Enabled && vm == null && screen.TS1NeighPanel?.Parent != null) { UpdateMap(screen); return; }
             if (!Enabled || vm == null || !vm.Ready) return;
 
             //SIMIOS_TEST_MOTIVES=max: the household's needs stay full, so long tests don't tire them out (or kill them)
-            if (MaxMotives)
+            //(not on a visitor's copy of a lot: changing it apart from the lot's host breaks the lockstep)
+            //(nor while hosting a visitor: changes made outside the lot's ticks would desync their copy)
+            if (MaxMotives && !screen.RemoteVisit && !LotNet.HasVisitors)
                 foreach (var ava in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
                     if (ava.IsPet == false && vm.TS1State.CurrentFamily?.RuntimeSubset.Contains(ava.Object.OBJ.GUID) == true)
                         foreach (var m in new[] { VMMotive.Energy, VMMotive.Comfort, VMMotive.Hunger, VMMotive.Hygiene, VMMotive.Bladder, VMMotive.Room, VMMotive.Social, VMMotive.Fun })
@@ -928,9 +937,121 @@ namespace SimiOS.Client.Utils
                         Log(name + " " + arg + ": " + (name == "countarea" ? bz.TestCount(rect) : bz.ClearArea(rect)));
                     }
                     break;
-                case "wallat": //wallat x y dir: is there a wall?
+                case "findobj": //findobj text: objects whose name contains it, with their GUID
                     {
-                        var wa = arg.Split(' ');
+                        var prov = FSO.Content.Content.Get().WorldObjects as FSO.Content.Interfaces.AbstractObjectProvider;
+                        var hits = prov?.Entries.Values.Where(x => ((x.Name ?? "") + " " + (x.FileName ?? "")).IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0)
+                            .Select(x => "0x" + x.ID.ToString("X8") + " " + x.Name + " (" + x.FileName + ")").Take(40).ToList();
+                        Log("findobj " + arg + ": " + (hits == null ? "no provider" : string.Join(" | ", hits)));
+                    }
+                    break;
+                case "status": //the household's day: time, money, each Sim's job, school, action, where we are
+                    {
+                        var c = vm.Context.Clock;
+                        var fam = screen.ActiveFamily;
+                        var sims = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Where(x => fam != null && fam.FamilyGUIDs.Contains(x.Object.OBJ.GUID)).ToList();
+                        Log("status " + arg + " | day " + c.DayOfMonth + "/" + c.Month + " " + c.Hours + ":" + c.Minutes.ToString("00")
+                            + " | lot " + vm.GetGlobalValue(10) + (screen.RemoteVisit ? " (visiting " + CityNet.PeerName + ")" : "") + (screen.Downtown ? " downtown" : "")
+                            + " | money " + fam?.Budget + " | peer at " + CityNet.PeerHouse + " | visitors " + LotNet.HasVisitors
+                            + " | " + string.Join("; ", sims.Select(x => x.Name + " job " + x.GetPersonData(VMPersonDataVariable.JobType) + "/" + x.GetPersonData(VMPersonDataVariable.JobPromotionLevel)
+                                + " perf " + x.GetPersonData(VMPersonDataVariable.JobPerformance) + " away " + x.GetPersonData(VMPersonDataVariable.TS1AtWorkSchool)
+                                + " (" + (x.Thread.ActiveAction?.Name ?? "idle") + ")" + " at " + (x.Position == FSO.LotView.Model.LotTilePos.OUT_OF_WORLD ? "outside" : x.Position.TileX + "," + x.Position.TileY)
+                                + (x.WorldUI?.Visible == false ? " hidden" : "")))
+                            + " | family members home " + sims.Count + "/" + (fam?.FamilyGUIDs.Length ?? 0));
+                    }
+                    break;
+                case "untilday": //untilday D: wait until the day of the month is D
+                    {
+                        var day = int.Parse(arg);
+                        Waiting = (s) => s.vm != null && s.vm.Context.Clock.DayOfMonth >= day;
+                    }
+                    break;
+                case "buildwall": //buildwall x y length (or "buildwall auto length": the first free spot inside the buildable area)
+                    {
+                        var bwa = arg.Split(' ');
+                        int[] bw;
+                        if (bwa[0] == "auto")
+                        {
+                            var len = int.Parse(bwa[1]);
+                            var ar = vm.Context.Architecture;
+                            var area = new Rectangle(1, 1, ar.Width - 2, ar.Height - 2); //(stock lots: the fine buildable mask decides, OutsideClip)
+                            var taken = new HashSet<(int, int)>(vm.Entities.Where(e => e.Position.Level == 1 && e.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD).Select(e => ((int)e.Position.TileX, (int)e.Position.TileY)));
+                            bw = null;
+                            for (int yy = area.Y + 2; yy < area.Bottom - 2 && bw == null; yy++)
+                                for (int xx = area.X + 2; xx < area.Right - len - 2 && bw == null; xx++)
+                                {
+                                    bool free = true;
+                                    for (int k = -1; k <= len && free; k++)
+                                        for (int dy = -1; dy <= 1 && free; dy++)
+                                            if (taken.Contains((xx + k, yy + dy)) || ar.OutsideClip((short)(xx + k), (short)(yy + dy), 1)
+                                                || ar.GetWall((short)(xx + k), (short)(yy + dy), 1).Segments != 0) free = false;
+                                    if (free) bw = new[] { xx, yy, len };
+                                }
+                            if (bw == null) { Log("buildwall: no free spot"); break; }
+                            AutoWall = bw;
+                        }
+                        else bw = bwa.Select(int.Parse).ToArray();
+                        vm.SendCommand(new VMNetArchitectureCmd { Commands = new List<VMArchitectureCommand> { new VMArchitectureCommand {
+                            Type = VMArchitectureCommandType.WALL_LINE, level = 1, x = bw[0], y = bw[1], x2 = bw[2], y2 = 0, pattern = 1, style = 1 } } });
+                        var archv = vm.Context.Architecture;
+                        Log("buildwall " + string.Join(",", bw) + " sent (money " + screen.ActiveFamily?.Budget + ") clip=" + archv.OutsideClip((short)bw[0], (short)bw[1], 1)
+                            + " verify=" + FSO.SimAntics.Utils.VMArchitectureTools.VerifyDrawWall(archv, new Microsoft.Xna.Framework.Point(bw[0], bw[1]), bw[2], 0, 1)
+                            + " buildable=" + archv.BuildableArea + " lot " + archv.Width + "x" + archv.Height);
+                    }
+                    break;
+                case "visitpeer": //visit the other player's lot (live), with the household if "all"
+                    Log("visitpeer: peer at " + CityNet.PeerHouse);
+                    if (CityNet.PeerHouse > 0) SimiOS.Client.Utils.VisitTravel.VisitNow(screen, (short)CityNet.PeerHouse, arg == "all");
+                    break;
+                case "trybuild": //try build mode now (a visitor must be kept out)
+                    screen.Frontend?.SwitchMode(UIMainPanelMode.BUILD);
+                    Log("trybuild: mode now " + screen.Frontend?.MainPanel?.Mode + (screen.RemoteVisit ? " (visiting)" : ""));
+                    screen.Frontend?.SwitchMode(UIMainPanelMode.LIVE);
+                    break;
+                case "setjob": //setjob type level: the selected Sim gets this job if they have none
+                    {
+                        var js = screen.SelectedAvatar;
+                        var ja = arg.Split(' ').Select(short.Parse).ToArray();
+                        if (js != null && js.GetPersonData(VMPersonDataVariable.JobType) == 0) { js.SetPersonData(VMPersonDataVariable.JobType, ja[0]); js.SetPersonData(VMPersonDataVariable.JobPromotionLevel, ja[1]); }
+                        Log("setjob " + js?.Name + " -> " + js?.GetPersonData(VMPersonDataVariable.JobType) + "/" + js?.GetPersonData(VMPersonDataVariable.JobPromotionLevel));
+                    }
+                    break;
+                case "savegame":
+                    screen.Save();
+                    Log("savegame done");
+                    break;
+                case "catalogfind": //catalogfind text: buy-mode items whose name contains it
+                    {
+                        var buyCatalog = FSO.Content.Content.Get().WorldObjects as FSO.Content.TS1.TS1ObjectProvider;
+                        var hits = buyCatalog?.All().Where(x => (x.Name ?? "").IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0)
+                            .Select(x => "0x" + x.GUID.ToString("X8") + " " + x.Name + " cat" + x.Category + "/" + x.Subsort).Take(40).ToList();
+                        Log("catalogfind " + arg + ": " + (hits == null ? "no catalog" : string.Join(" | ", hits)));
+                    }
+                    break;
+                case "objinfo": //objinfo GUID GUID...: what these objects are (label, catalog name)
+                    foreach (var g in arg.Split(' '))
+                    {
+                        var guid = Convert.ToUInt32(g.Replace("0x", ""), 16);
+                        var go = FSO.Content.Content.Get().WorldObjects.Get(guid);
+                        Log("objinfo " + g + ": " + (go == null ? "none" : go.OBJ.ChunkLabel + " [" + go.Resource?.Name + "]"));
+                    }
+                    break;
+                case "floorprofile": //the floors from each edge inwards (the street profile of a stock lot)
+                    {
+                        var ar = vm.Context.Architecture;
+                        int w = ar.Width, h = ar.Height, mx = w / 2, my = h / 2;
+                        Func<int, int, string> f = (fx, fy) => ar.GetFloor((short)fx, (short)fy, 1).Pattern.ToString();
+                        Log("floorprofile size " + w + "x" + h + " buildable " + ar.BuildableArea);
+                        Log("  bottom (y=h-1..h-12 at mid x): " + string.Join(",", Enumerable.Range(1, 12).Select(i => f(mx, h - i))));
+                        Log("  top (y=0..11): " + string.Join(",", Enumerable.Range(0, 12).Select(i => f(mx, i))));
+                        Log("  right (x=w-1..w-12): " + string.Join(",", Enumerable.Range(1, 12).Select(i => f(w - i, my))));
+                        Log("  left (x=0..11): " + string.Join(",", Enumerable.Range(0, 12).Select(i => f(i, my))));
+                        for (int r = 1; r <= 8; r++) Log("  row y=h-" + r + " along x: " + string.Join("", Enumerable.Range(0, w).Select(xx => { var pt = ar.GetFloor((short)xx, (short)(h - r), 1).Pattern; return pt == 0 ? "." : (pt % 36).ToString("x1").Substring(0, 1); })));
+                    }
+                    break;
+                case "wallat": //wallat x y dir: is there a wall? ("wallat auto": the last automatic wall)
+                    {
+                        var wa = arg == "auto" && AutoWall != null ? new[] { AutoWall[0].ToString(), AutoWall[1].ToString(), "0" } : arg.Split(' ');
                         var wt = vm.Context.Architecture.GetWall(short.Parse(wa[0]), short.Parse(wa[1]), 1);
                         var wf = wa[2] == "0" ? FSO.LotView.Model.WallSegments.TopRight : FSO.LotView.Model.WallSegments.TopLeft;
                         Log("wallat " + arg + ": " + ((wt.Segments & wf) > 0));

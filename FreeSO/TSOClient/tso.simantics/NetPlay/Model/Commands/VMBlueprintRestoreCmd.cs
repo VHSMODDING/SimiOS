@@ -103,15 +103,15 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             var width = vm.Context.Architecture.Width;
             var height = vm.Context.Architecture.Height;
             var center = (short)(width / 2);
-            var pavement = (short)(height - 7);
+            var pavement = (short)(height - 11); //the pavement row next to the road (stock TS1 street profile)
 
-            //The TS1 mailbox differs between editions, hence the compatible fallback.
-            if (!TryCreate(vm, 0xEF121974, center - 2, pavement - 1, Direction.NORTH))
-                TryCreate(vm, 0x1D95C9B0, center - 2, pavement - 1, Direction.NORTH);
-
-            TryCreate(vm, 0xA4258067, center + 1, pavement - 1, Direction.NORTH); //outside bin
-            if (community)
-                TryCreate(vm, 0x303CD603, center + 4, pavement - 1, Direction.NORTH); //neighbourhood phone
+            //an empty lot: only the mailbox and the phone, just behind the pavement
+            //(the TS1 mailbox differs between editions, hence the compatible fallback)
+            if (!TryCreate(vm, 0xEF121974, center - 2, pavement - 2, Direction.NORTH))
+                TryCreate(vm, 0x1D95C9B0, center - 2, pavement - 2, Direction.NORTH);
+            //a free-standing phone booth (TS1's neighbourhood booth, else the plain one): no wall needed
+            if (!TryCreate(vm, 0x8613A26A, center + 2, pavement - 2, Direction.NORTH))
+                TryCreate(vm, 0x74E7FFA9, center + 2, pavement - 2, Direction.NORTH);
 
             //Vehicle and pedestrian portals are part of a normal TS1 frontage even though they
             //are not visible furniture. They make carpools, taxis and visitors use the new road.

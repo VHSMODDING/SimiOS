@@ -34,6 +34,9 @@ namespace SimiOS.Client.UI.Panels
             int i = 0;
             foreach (var fam in familyMembers)
             {
+                //(at work, at school: nothing of them on the lot to control)
+                if (fam.Position == FSO.LotView.Model.LotTilePos.OUT_OF_WORLD
+                    || ((fam as VMAvatar)?.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) ?? 0) != 0) continue;
                 var btn = new UIAvatarSelectButton(UIIconCache.GetObject(fam));
                 btn.Name = fam.Name;
                 if (fam.PersistID > 0) btn.Outlined = true;
@@ -78,6 +81,8 @@ namespace SimiOS.Client.UI.Panels
         public bool Outlined;
         public string Name;
         public TextStyle Style;
+        /// <summary>Not on the lot (at work, at school...): drawn faded with why, and not clickable.</summary>
+        public string Away;
 
         public UIAvatarSelectButton(Texture2D icon) : base(Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice))
         {
@@ -89,8 +94,14 @@ namespace SimiOS.Client.UI.Panels
 
         public override void Draw(UISpriteBatch SBatch)
         {
-            DrawLocalTexture(SBatch, Texture, null, new Vector2(Texture.Width, Texture.Height) / -2, Vector2.One, new Color(104, 164, 184, 255));
-            if (Icon != null) DrawLocalTexture(SBatch, Icon, new Vector2(Icon.Width, Icon.Height) / -2);
+            var fade = Away != null ? 0.4f : 1f;
+            DrawLocalTexture(SBatch, Texture, null, new Vector2(Texture.Width, Texture.Height) / -2, Vector2.One, new Color(104, 164, 184, 255) * fade);
+            if (Icon != null) DrawLocalTexture(SBatch, Icon, null, new Vector2(Icon.Width, Icon.Height) / -2, Vector2.One, Color.White * fade);
+            if (Away != null)
+            {
+                Style.Size = 9;
+                DrawLocalString(SBatch, Away, new Vector2(0, Texture.Height / 2 + 32), Style, new Rectangle(0, 0, 1, 1), TextAlignment.Center | TextAlignment.Middle);
+            }
             if (Outlined) DrawLocalTexture(SBatch, Outline, null, new Vector2(Outline.Width, Outline.Height) / -2, Vector2.One, UIStyle.Current.ActiveSelection);
             if (Name != null)
             {
@@ -119,14 +130,41 @@ namespace SimiOS.Client.UI.Panels
             Game = screen;
         }
 
-        private List<VMAvatar> Members()
+        /// <summary>The heads seen so far, by Sim (an absent Sim's head stays in the column).</summary>
+        private static readonly Dictionary<uint, Texture2D> Heads = new Dictionary<uint, Texture2D>();
+        private static readonly Dictionary<uint, string> Names = new Dictionary<uint, string>();
+
+        private class Member { public uint GUID; public VMAvatar Sim; public string Away; }
+
+        /// <summary>
+        /// Every Sim of the household, here or not: a Sim at work, at school or elsewhere keeps their head in the
+        /// column, faded, with where they are, and can't be selected (there is nothing of them on the lot).
+        /// </summary>
+        private List<Member> Members()
         {
             var vm = Game.vm;
-            if (vm == null || !vm.Ready || vm.TS1State?.CurrentFamily == null && !Game.RemoteVisit) return new List<VMAvatar>();
-            var list = Game.RemoteVisit && Game.ActiveFamily != null
-                ? vm.Context.ObjectQueries.Avatars.Where(x => Game.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID))
-                : vm.Context.ObjectQueries.Avatars.Where(x => vm.TS1State.CurrentFamily.RuntimeSubset.Contains(x.Object.OBJ.GUID));
-            return list.OfType<VMAvatar>().ToList();
+            var result = new List<Member>();
+            if (vm == null || !vm.Ready) return result;
+            var family = Game.RemoteVisit ? Game.ActiveFamily : (vm.TS1State?.CurrentFamily ?? Game.ActiveFamily);
+            if (family == null) return result;
+            foreach (var guid in family.FamilyGUIDs)
+            {
+                var sim = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().FirstOrDefault(x => x.Object.OBJ.GUID == guid);
+                string away = null;
+                if (sim == null) away = Utils.Lang.T("Absent", "Away");
+                else if (sim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) != 0 || sim.Position == FSO.LotView.Model.LotTilePos.OUT_OF_WORLD)
+                    away = sim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) != 0
+                        ? (sim.IsChild ? Utils.Lang.T("À l'école", "At school") : Utils.Lang.T("Au travail", "At work"))
+                        : Utils.Lang.T("Absent", "Away");
+                if (sim != null && sim.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD)
+                {
+                    Heads[guid] = UIIconCache.GetObject(sim);
+                    Names[guid] = sim.Name;
+                }
+                if (sim == null && !Heads.ContainsKey(guid)) continue; //(never seen yet: no head to show)
+                result.Add(new Member { GUID = guid, Sim = sim, Away = away });
+            }
+            return result;
         }
 
         public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
@@ -135,7 +173,7 @@ namespace SimiOS.Client.UI.Panels
             if (Frame++ % 15 != 0) return;
             var members = Members();
             var selected = Game.SelectedAvatar;
-            var key = string.Join(",", members.Select(x => x.ObjectID + (x == selected ? "*" : "")));
+            var key = string.Join(",", members.Select(x => x.GUID + (x.Sim != null && x.Sim == selected ? "*" : "") + (x.Away ?? "")));
             if (key == LastList) return;
             LastList = key;
 
@@ -146,18 +184,23 @@ namespace SimiOS.Client.UI.Panels
             var scale = Math.Min(0.8f, 0.8f * step / 92f); //a little smaller than the switch menu's
             for (int i = 0; i < members.Count; i++)
             {
-                var sim = members[i];
-                var btn = new UIAvatarSelectButton(UIIconCache.GetObject(sim));
-                btn.Name = sim.Name;
-                btn.Outlined = sim == selected;
+                var member = members[i];
+                Heads.TryGetValue(member.GUID, out var head);
+                var btn = new UIAvatarSelectButton(head);
+                btn.Name = member.Sim?.Name ?? (Names.TryGetValue(member.GUID, out var n) ? n : "");
+                btn.Outlined = member.Sim != null && member.Sim == selected;
+                btn.Away = member.Away;
                 btn.ScaleX = btn.ScaleY = scale;
                 btn.Position = new Vector2(0, -i * step);
-                var id = sim.ObjectID;
-                btn.OnButtonClick += (b) =>
+                if (member.Away == null)
                 {
-                    FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.QueueAdd);
-                    Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = id });
-                };
+                    var id = member.Sim.ObjectID;
+                    btn.OnButtonClick += (b) =>
+                    {
+                        FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.QueueAdd);
+                        Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = id });
+                    };
+                }
                 Add(btn);
             }
         }

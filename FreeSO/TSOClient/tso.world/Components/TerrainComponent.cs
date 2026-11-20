@@ -38,6 +38,11 @@ namespace FSO.LotView.Components
         public float Alpha = 1f;
 
         private TerrainType LightType = TerrainType.GRASS;
+        /// <summary>
+        /// SimiOS: the colour behind the lot (the space outside it). The game's grey, except on a desert lot (Zarbville):
+        /// a darker shade of its sand, so the lot doesn't float on grey. The time of day tints it (World).
+        /// </summary>
+        public Color? OutsideGround => LightType == TerrainType.TS1Desert ? Color.Lerp(LotTypeGrassInfo.DarkGreen[(int)LightType], LotTypeGrassInfo.LightGreen[(int)LightType], 0.55f) : (Color?)null;
         private TerrainType DarkType = TerrainType.GRASS;
         public Vector3 LightVec = new Vector3(0, 1, 0);
 

@@ -199,8 +199,11 @@ namespace SimiOS.Client.UI.Panels
             if (Game.Desktop)
             {
                 if (!MainPanel.PanelActive) MainPanel.Open();
-                if (MainPanel.Mode != mode) MainPanel.SetMode(mode);
+                var changed = MainPanel.Mode != mode;
+                if (changed) MainPanel.SetMode(mode);
                 MainPanel.SwitchAvatar?.Kill();
+                //the mode's category opens with it (live mode: the needs), not an empty bar to click again
+                if (MainPanel.Mode == mode && (changed || MainPanel.SubPanel == null)) MainPanel.Switcher_OnCategorySelect(MainPanel.Switcher.ActiveCategory);
                 return false;
             }
             var deskAuto = Game.Desktop && (mode != UIMainPanelMode.LIVE || MainPanel.Mode != UIMainPanelMode.LIVE);

@@ -13,6 +13,12 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
         public sbyte level;
         public Direction dir;
 
+        public override bool Verify(VM vm, VMAvatar caller)
+        {
+            if (vm.TS1 && vm.TS1State?.IsVisitor(caller) == true) return false; //(a visitor doesn't change the host's lot)
+            return base.Verify(vm, caller);
+        }
+
         public override bool Execute(VM vm, VMAvatar caller)
         {
             VMEntity obj = vm.GetObjectById(ObjectID);

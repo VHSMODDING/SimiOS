@@ -58,10 +58,21 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             PlaceAge();
         }
 
+        private int LastMotiveSum = int.MinValue;
+
         public override void Update(UpdateState state)
         {
             UpdateMotives();
             base.Update(state);
+            //the needs move before the player's eyes: redraw whenever one changes (the panel keeps a cached picture of
+            //itself, and so may whatever holds it: before, they only showed new values after switching tabs)
+            var sum = 0;
+            foreach (var m in MotiveDisplays) sum = sum * 31 + m.MotiveValue;
+            if (sum != LastMotiveSum)
+            {
+                LastMotiveSum = sum;
+                Invalidate();
+            }
             if (Opacity < 1)
             {
                 if (DynamicOverlay.GetChildren().Count > 0)
@@ -72,6 +83,7 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
                         Add(m);
                     }
                 }
+                Invalidated = true; //(this panel's own cached picture, with the needs in it)
                 Invalidate();
             } else
             {

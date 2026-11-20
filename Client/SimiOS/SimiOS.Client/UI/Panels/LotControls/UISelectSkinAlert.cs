@@ -97,6 +97,8 @@ namespace SimiOS.Client.UI.Panels.LotControls
         public bool Pet;
         public bool HeadMode;
         public const int HEAD_SCENE_H = 400;
+        /// <summary>The 3D view: one model at a time in the middle of the popup, with an arrow on each side.</summary>
+        public const int SCENE_W = 460, SCENE_X = (1030 - SCENE_W) / 2;
         private int SceneH = 500;
         private float? StepTarget;
         private UIBigButton PrevButton, NextButton;
@@ -175,7 +177,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
         {
             Camera = new BasicCamera(GameFacade.GraphicsDevice, new Vector3(5, 1, 0), new Vector3(0, 0, 0), new Vector3(0, 1, 0));
             Camera.NearPlane = 0.001f;
-            Scene = new _3DTargetScene(GameFacade.GraphicsDevice, Camera, new Point(1030, SceneH), (GlobalSettings.Default.AntiAlias > 0)?8:0);
+            Scene = new _3DTargetScene(GameFacade.GraphicsDevice, Camera, new Point(SCENE_W, SceneH), (GlobalSettings.Default.AntiAlias > 0)?8:0);
             Scene.Initialize(GameFacade.Scenes);
         }
 
@@ -194,15 +196,14 @@ namespace SimiOS.Client.UI.Panels.LotControls
             CancelButton.Position = new Microsoft.Xna.Framework.Vector2((515 - 300) - 137, buttonY);
             CancelButton.OnButtonClick += (btn) => { OnResult?.Invoke(-1); };
 
-            if (HeadMode)
+            //an arrow on each side of the model, for heads, outfits and pets alike
             {
-                //arrows on each side of the carousel
                 PrevButton = new UIBigButton(false) { Caption = "<", Width = 100 };
-                PrevButton.Position = new Microsoft.Xna.Framework.Vector2(10, SceneH / 2 - 50);
+                PrevButton.Position = new Microsoft.Xna.Framework.Vector2(SCENE_X - 130, SceneH / 2 - UIBigButton.HEIGHT / 2);
                 PrevButton.OnButtonClick += (btn) => Step(-1);
                 Add(PrevButton);
                 NextButton = new UIBigButton(false) { Caption = ">", Width = 100 };
-                NextButton.Position = new Microsoft.Xna.Framework.Vector2(1030 - 110, SceneH / 2 - 50);
+                NextButton.Position = new Microsoft.Xna.Framework.Vector2(SCENE_X + SCENE_W + 30, SceneH / 2 - UIBigButton.HEIGHT / 2);
                 NextButton.OnButtonClick += (btn) => Step(1);
                 Add(NextButton);
             }
@@ -232,7 +233,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
         public override void Draw(UISpriteBatch batch)
         {
             //the Sims first, so the buttons stay on top of them
-            DrawLocalTexture(batch, Scene.Target, new Vector2(0, 0));
+            DrawLocalTexture(batch, Scene.Target, new Vector2(SCENE_X, 0));
             base.Draw(batch);
         }
 
@@ -246,6 +247,8 @@ namespace SimiOS.Client.UI.Panels.LotControls
             {
                 var relPos = BodyPosition + i - 9;
                 relPos = (float)DirectionUtils.PosMod(relPos, 18);
+                //only the model in the middle shows: the others shrink away as they leave it
+                var fromMiddle = Math.Abs(relPos - 9);
                 if (relPos > 9) relPos += 6;
                 var angle = (relPos / 24) * (Math.PI * 2);
                 
@@ -258,7 +261,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 if (i != DirectionUtils.PosMod(-Math.Round(BodyPosition + 9), 18)) ava.AmbientLight *= 0.5f;
                 else ava.AmbientLight *= 1.1f;
                 ava.Position = pos;
-                ava.Scale = Vector3.One * (Pet ? 1 : 1 / 2f);
+                ava.Scale = Vector3.One * (Pet ? 1 : 1 / 2f) * MathHelper.Clamp(1.15f - fromMiddle, 0, 1);
             }
         }
 
@@ -348,7 +351,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 }
                 else
                 {
-                    var onArrow = HeadMode && (pos.X < 120 || pos.X > 1030 - 120);
+                    var onArrow = pos.X < SCENE_X || pos.X > SCENE_X + SCENE_W; //(dragging turns the carousel only over the model)
                     if (pos.Y > 0 && pos.Y < (HeadMode ? SceneH : 375) && !onArrow)
                     {
                         BodySpeed = ((XLast - state.MouseState.X) / 200f) * frac;

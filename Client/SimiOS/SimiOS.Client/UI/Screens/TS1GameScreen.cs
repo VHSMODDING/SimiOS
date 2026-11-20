@@ -290,6 +290,26 @@ namespace SimiOS.Client.UI.Screens
         private int ControlFixWait;
 
         /// <summary>Multiplayer: who is in the city, shown at the top of the screen.</summary>
+        private DateTime? SameLotSince;
+        /// <summary>
+        /// Both players chose the same lot at the same moment (each saw it free): two copies of one household would grow
+        /// apart. The guest gives way after a few seconds (the host's city wins), back to the neighbourhood, told why.
+        /// A live visit is not this (the visitor is on the host's lot through LotNet).
+        /// </summary>
+        private void CheckSameLot()
+        {
+            var house = vm != null && vm.Ready && !RemoteVisit && !Downtown ? vm.GetGlobalValue(10) : 0;
+            var clash = CityNet.Connected && CityNet.Mode == CityNet.NetMode.Guest && house > 0 && house == CityNet.PeerHouse && !LotNet.HasVisitors;
+            if (!clash) { SameLotSince = null; return; }
+            if (SameLotSince == null) { SameLotSince = DateTime.Now; return; }
+            if ((DateTime.Now - SameLotSince.Value).TotalSeconds < 6) return;
+            SameLotSince = null;
+            var peer = CityNet.PeerName;
+            ExitLot();
+            HouseRules.Explain(Lang.T(peer + " est arrivé sur ce terrain juste avant vous. Choisissez votre propre foyer, ou rendez-lui visite.",
+                                      peer + " got to this lot just before you. Pick your own household, or visit them."));
+        }
+
         private void UpdateNetStatus()
         {
             if (NetStatus == null) return;
@@ -297,6 +317,7 @@ namespace SimiOS.Client.UI.Screens
             if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && !LotNet.Hosting && Driver is VMServerDriver sd)
                 LotNet.Host(sd);
             NetStatus.Visible = CityNet.Active;
+            CheckSameLot();
             if (!CityNet.Active)
             {
                 if (PauseBanner != null) PauseBanner.Visible = false;
@@ -326,8 +347,9 @@ namespace SimiOS.Client.UI.Screens
             NetStatus.Set(title, lines, ScreenWidth, 12);
             UINotifications.TopOffset = (int)NetStatus.Size.Y + 10;
             //multiplayer: normal speed, or paused when either player paused the city
-            var cityTarget = CityNet.Paused ? 0 : 1;
-            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != cityTarget && vm.SpeedMultiplier != -1) ChangeSpeedTo(cityTarget);
+            var cityTarget = CityNet.Paused ? 0 : (TestMode.CitySpeed == 3 ? 10 : TestMode.CitySpeed == 2 ? 3 : 1); //(as a multiplier)
+            if (CityNet.Connected && !RemoteVisit && vm != null && vm.Ready && vm.SpeedMultiplier != cityTarget && vm.SpeedMultiplier != -1)
+                ChangeSpeedTo(CityNet.Paused ? 0 : TestMode.CitySpeed);
             if (PauseBanner != null)
             {
                 PauseBanner.Visible = CityNet.Connected && CityNet.Paused;
@@ -368,6 +390,25 @@ namespace SimiOS.Client.UI.Screens
             var switcher = new UINeighbourhoodSwitcher(TS1NeighPanel, neighborhoodMode, moveInMode);
             TS1NeighPanel.OnHouseSelect += (house) =>
             {
+                //multiplayer: not the other player's lot or household (each player has their own)
+                var blocked = HouseRules.Blocked(house);
+                if (blocked != null) { HouseRules.Explain(blocked); return; }
+                if (MoveInFamily == null && !CityNet.Connected && HouseRules.OtherOwner(house) is string otherOwner)
+                {
+                    //offline: another player's household in this city; taking it over is the player's choice
+                    UIMobileAlert takeOver = null;
+                    takeOver = new UIMobileAlert(new UIAlertOptions()
+                    {
+                        Title = Lang.T("Foyer de " + otherOwner, otherOwner + "'s household"),
+                        Message = Lang.T("Ce foyer est celui de " + otherOwner + " dans cette ville. Le jouer quand même ? Il deviendra le vôtre, et si "
+                            + otherOwner + " joue aussi ce foyer, vos parties s'écraseront l'une l'autre.",
+                            "This household is " + otherOwner + "'s in this city. Play it anyway? It becomes yours, and if " + otherOwner
+                            + " plays it too, your games will overwrite each other."),
+                        Buttons = UIAlertButton.YesNo((b) => { takeOver.Close(); PlayHouse((short)house, switcher); }, (b) => takeOver.Close())
+                    });
+                    UIScreen.GlobalShowDialog(takeOver, true);
+                    return;
+                }
                 if (MoveInFamily != null)
                 {
                     //move them in first
@@ -485,7 +526,7 @@ namespace SimiOS.Client.UI.Screens
             {
                 if (speed == 0 && !CityNet.Paused) CityNet.SetPaused(true);
                 else if (speed > 0 && CityNet.Paused) CityNet.SetPaused(false);
-                speed = CityNet.Paused ? 0 : 1;
+                speed = CityNet.Paused ? 0 : TestMode.CitySpeed; //(1; long tests run the city faster)
             }
             if (RemoteVisit) return; //the lot's host sets the speed
             //0 speed is 0x
@@ -596,11 +637,15 @@ namespace SimiOS.Client.UI.Screens
             if (vm != null && vm.Ready && vm.TS1 && ActiveFamily != null && !RemoteVisit && --ControlFixWait <= 0)
             {
                 var selected = SelectedAvatar;
+                //a Sim who isn't on the lot any more (gone to work or school): the camera would stay on nothing
+                Func<VMEntity, bool> present = (x) => x.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD
+                    && ((x as VMAvatar)?.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) ?? 0) == 0;
+                var gone = selected != null && !present(selected);
                 if ((VisitTravel.Visiting && (selected == null || !ActiveFamily.FamilyGUIDs.Contains(selected.Object.OBJ.GUID)))
-                    || (!VisitTravel.Visiting && selected == null))
+                    || (!VisitTravel.Visiting && selected == null) || gone)
                 {
-                    var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID)
-                        ?? vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID));
+                    var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID && present(x))
+                        ?? vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && present(x));
                     if (mine != null)
                     {
                         vm.SetGlobalValue(3, mine.ObjectID);
@@ -1093,6 +1138,9 @@ namespace SimiOS.Client.UI.Screens
 
         public void LoadSurrounding(short houseID)
         {
+            //Zarbville's lots stand alone in the desert: the neighbours from TS1's lot table are Simville's
+            //(their trees and hedges showed around a Zarbville lot)
+            if (ZarbvilleNeighborhood.IsCurrent) return;
             return;
             var surrounding = new NBHm(new OBJ(File.OpenRead(@"C:\Users\Rhys\Desktop\fso 2018\nb4.obj")));
             NBHmHouse myH = null;

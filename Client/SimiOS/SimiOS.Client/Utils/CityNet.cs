@@ -612,6 +612,7 @@ namespace SimiOS.Client.Utils
 
         public static void Stop()
         {
+            if (Mode != NetMode.Off && TestMode.Enabled) TestMode.Log("citynet stop from: " + Environment.StackTrace.Replace("\n", " <- "));
             FSO.SimAntics.Utils.SimiOSNeighbourGenerator.FamilyIDFloor = 0;
             HostWeatherMode = null;
             Paused = false;

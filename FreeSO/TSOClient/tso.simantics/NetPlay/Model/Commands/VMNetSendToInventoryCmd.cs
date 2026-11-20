@@ -52,6 +52,7 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
 
         public override bool Verify(VM vm, VMAvatar caller)
         {
+            if (vm.TS1 && vm.TS1State?.IsVisitor(caller) == true) return false; //(a visitor doesn't change the host's lot)
             if (Verified) return true;
             if (ObjectPID == 0) return false;
             var targObj = vm.GetObjectByPersist(ObjectPID);

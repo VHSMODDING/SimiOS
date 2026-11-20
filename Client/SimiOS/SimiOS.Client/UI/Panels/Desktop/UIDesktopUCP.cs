@@ -146,11 +146,11 @@ namespace SimiOS.Client.UI.Panels.Desktop
             if (UITheme.Current.Id == "magic") largeStyle.Color = UITheme.Current.Title;
 
             var whiteStyle = TextStyle.DefaultLabel.Clone();
-            whiteStyle.Size = 12;
+            whiteStyle.Size = 11; //(the date and time fit inside the clock's frame)
             whiteStyle.Color = UIStyle.Current.Text;
 
             var shadowStyle = TextStyle.DefaultLabel.Clone();
-            shadowStyle.Size = 12;
+            shadowStyle.Size = 11;
             shadowStyle.Color = Color.Black * 0.5f;
 
             var friendStyle = TextStyle.DefaultLabel.Clone();

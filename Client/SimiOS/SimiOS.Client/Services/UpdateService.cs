@@ -21,14 +21,14 @@ namespace SimiOS.Client.Services
     ///   latest.json      the newest version: its number, notes, and one package per platform (file, size, SHA-256)
     ///   latest.json.sig  latest.json signed with the publisher's private key (ECDSA P-256, base64)
     ///   the packages     SimiOS-x.y.z-mac.zip (the app) and SimiOS-Setup-x.y.z.exe (the Windows installer)
-    /// The server is plain HTTP, so nothing is trusted unless latest.json's signature matches the public key built
+    /// The site is HTTPS, and on top of that nothing is trusted unless latest.json's signature matches the public key built
     /// into the game, and a downloaded package's SHA-256 matches the one in that signed file.
     /// Published with Packaging/publish-update.sh. Checked at each launch; installing is the player's choice.
     /// </summary>
     public static class UpdateService
     {
         /// <summary>The update folder on SimiOS's server (SIMIOS_UPDATE_URL replaces it for tests).</summary>
-        public static readonly string UPDATE_URL = Environment.GetEnvironmentVariable("SIMIOS_UPDATE_URL") ?? "http://www.lutralink.com/UpdateSimiOS/";
+        public static readonly string UPDATE_URL = Environment.GetEnvironmentVariable("SIMIOS_UPDATE_URL") ?? "https://www.lutralink.com/UpdateSimiOS/";
 
         /// <summary>The publisher's public key (its private half stays on the publisher's computer, ~/.simios/update-key.pem).</summary>
         private const string PUBLIC_KEY = @"-----BEGIN PUBLIC KEY-----

@@ -30,7 +30,7 @@ namespace SimiOS.Client.UI.Panels
         /// <summary>Bottom right: SimiOS updates (UpdateService).</summary>
         private UIUpdateButton UpdateButton;
         private UIGamesPage Games;
-        private UIMenuBubbleButton ContinueButton, PlayButton, SettingsButton, MultiButton, QuitButton;
+        private UIMenuBubbleButton ContinueButton, PlayButton, SettingsButton, MultiButton, CreditsButton, QuitButton;
         private UILabel ContinueLabel, Greeting, CurrentName;
         private UISimiOSLogo Logo;
         private UIMenuMosaicBackground MenuBackground;
@@ -116,6 +116,10 @@ namespace SimiOS.Client.UI.Panels
             SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true);
             Home.Add(SettingsButton);
 
+            CreditsButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Crédits", "Credits"), Width = BUTTON_W };
+            CreditsButton.OnButtonClick += (btn) => ShowCredits();
+            Home.Add(CreditsButton);
+
             QuitButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Quitter", "Quit"), Width = BUTTON_W };
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Home.Add(QuitButton);
@@ -129,6 +133,34 @@ namespace SimiOS.Client.UI.Panels
             if (!PlayerProfile.HasName && (!TestMode.Enabled || Environment.GetEnvironmentVariable("SIMIOS_TEST_ASKNAME") == "1")) GameThread.NextUpdate((st) => AskName());
 
             Layout();
+        }
+
+        /// <summary>
+        /// Everyone who worked on FreeSO and Simitone, the projects SimiOS is built on (their GitHub contributors,
+        /// riperiperi/FreeSO, riperiperi/Simitone and alexjyong/Simitone, November 2026).
+        /// </summary>
+        private static readonly string[] FreeSOContributors =
+        {
+            "riperiperi", "ddfczm", "Afr0", "TheArchitectFreeSO", "tonytins", "thertzelle", "dotequals", "Cosmatevs", "andrewknoll",
+            "JDrocks450", "simptomo", "francot514", "LazyDuchess", "ItsSim", "fHachenberg", "AstroPsynapse", "Bengrs",
+            "Cowplant-Simmer-Collin", "Bxil", "cxong", "DarkKostas", "kaetemi", "HeyItsTigR", "SegerEnd", "inb40"
+        };
+        private static readonly string[] SimitoneContributors = { "riperiperi", "alexjyong", "sithtoast", "SegerEnd", "JDrocks450", "simptomo" };
+
+        private void ShowCredits()
+        {
+            UIMobileAlert credits = null;
+            credits = new UIMobileAlert(new UIAlertOptions
+            {
+                Title = Lang.T("Crédits", "Credits"),
+                Message = Lang.T("Merci à toutes les personnes qui ont travaillé sur FreeSO et Simitone : sans elles, ce travail n'aurait pas pu voir le jour.",
+                                 "Thank you to everyone who worked on FreeSO and Simitone: without them, this work could never have been done.")
+                    + "\n\nFreeSO\n" + string.Join(" · ", FreeSOContributors)
+                    + "\n\nSimitone\n" + string.Join(" · ", SimitoneContributors)
+                    + Lang.T("\n\nLes Sims et Les Sims Online sont des marques d'Electronic Arts.", "\n\nThe Sims and The Sims Online are trademarks of Electronic Arts."),
+                Buttons = UIAlertButton.Ok((b) => credits.Close())
+            });
+            UIScreen.GlobalShowDialog(credits, true);
         }
 
         /// <summary>The game "Continue" goes on with (it may have been deleted meanwhile).</summary>
@@ -204,7 +236,7 @@ namespace SimiOS.Client.UI.Panels
 
             //the logo, then the buttons centred under it
             const int logoH = 290;
-            var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton }.Count(x => x.Visible);
+            var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, CreditsButton, QuitButton }.Count(x => x.Visible);
             var contentH = logoH + 70 + count * BUTTON_STEP + 0;
             var top = Math.Max(10, (h - contentH) / 2);
             Logo.Position = new Vector2(w / 2, top + logoH / 2 - 10);
@@ -217,7 +249,7 @@ namespace SimiOS.Client.UI.Panels
             var by = top + logoH + 70;
             HomeCard.Position = new Vector2(bx - CARD_PAD, by - CARD_PAD);
             HomeCard.Size = new Vector2(BUTTON_W + CARD_PAD * 2, (count - 1) * BUTTON_STEP + BUTTON_H + 0 + CARD_PAD * 2);
-            foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, QuitButton })
+            foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, CreditsButton, QuitButton })
             {
                 if (!button.Visible) continue;
                 button.Position = new Vector2(bx, by);

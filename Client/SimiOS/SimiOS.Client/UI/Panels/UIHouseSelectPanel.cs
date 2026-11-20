@@ -433,6 +433,11 @@ namespace SimiOS.Client.UI.Panels
         public void Rezone(bool community)
         {
             var house = HouseID;
+            if (SimiOS.Client.Utils.CityNet.Connected && house == SimiOS.Client.Utils.CityNet.PeerHouse)
+            {
+                SimiOS.Client.Utils.HouseRules.Explain(SimiOS.Client.Utils.HouseRules.Blocked(house));
+                return;
+            }
             if (!Content.Get().Neighborhood.SetZoning((short)house, community)) return;
             var neighPanel = (UIScreen.Current as TS1GameScreen)?.TS1NeighPanel;
             Close();
@@ -442,6 +447,9 @@ namespace SimiOS.Client.UI.Panels
         public void Evict(FAMI family)
         {
             if (family == null) return;
+            //multiplayer: not the other player's household, nor the lot they are on
+            var blocked = SimiOS.Client.Utils.HouseRules.Blocked(HouseID);
+            if (blocked != null) { SimiOS.Client.Utils.HouseRules.Explain(blocked); return; }
             var familyName = family.ChunkParent.Get<FAMs>(family.ChunkID)?.GetString(0) ?? "selected";
             UIMobileAlert evictDialog = null;
             evictDialog = new UIMobileAlert(new UIAlertOptions()

@@ -64,7 +64,7 @@ namespace FSO.LotView.Model
             6,
             6,
             1,
-            1,
+            2, //SimiOS Zarbville desert: short, sparse "blades" read as gravel
         };
 
         public static float[] GrassDensity =
@@ -78,7 +78,7 @@ namespace FSO.LotView.Model
             0.8f,
             0.8f,
             1f,
-            0f,
+            0.32f, //SimiOS Zarbville desert: gravel
         };
     }
 }

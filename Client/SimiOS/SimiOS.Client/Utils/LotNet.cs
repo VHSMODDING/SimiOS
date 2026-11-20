@@ -172,7 +172,14 @@ namespace SimiOS.Client.Utils
             var tcp = new TcpClient();
             Visit = tcp;
             driver.OnClientCommand += (data) => Send(tcp, new VMNetMessage(VMNetMessageType.Command, data));
-            driver.OnShutdown += (reason) => LeaveVisit();
+            //the visit can end from the lot's side (desync, kicked out...): back home, never stuck on an empty lot
+            driver.OnShutdown += (reason) =>
+            {
+                Log("visit shut down: " + reason);
+                var wasVisiting = Visit == tcp;
+                LeaveVisit();
+                if (wasVisiting) GameThread.NextUpdate((s) => OnVisitEnded?.Invoke());
+            };
             new Thread(() =>
             {
                 try

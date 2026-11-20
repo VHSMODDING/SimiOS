@@ -23,7 +23,7 @@ namespace SimiOS.Client.Utils
     {
         public const string CityID = "zarbville";
         public const float HouseScale = 3.65f;
-        private const string LotsVersionFile = ".ZarbvilleLotsV5";
+        private const string LotsVersionFile = ".ZarbvilleLotsV6";
         private const short GeneratedLotMagic = 0x5A5B;
 
         /// <summary>
@@ -93,6 +93,7 @@ namespace SimiOS.Client.Utils
             if (string.IsNullOrEmpty(root) || File.Exists(Path.Combine(root, LotsVersionFile))) return false;
 
             var houses = Path.Combine(root, "Houses");
+            var regenerating = Directory.GetFiles(root, ".ZarbvilleLots*").Length > 0;
 
             try
             {
@@ -102,6 +103,9 @@ namespace SimiOS.Client.Utils
                 {
                     var name = "House" + lot.ToString("00") + ".iff";
                     var destination = Path.Combine(houses, name);
+                    //regenerating an older Zarbville (a newer generator): a lot already played is the player's, only
+                    //lots still as generated are made again. A new save's lots are TS1's stock ones: all generated.
+                    if (regenerating && File.Exists(destination) && !StillGenerated(destination)) continue;
                     if (File.Exists(destination))
                     {
                         var old = Path.Combine(backup, name);
@@ -117,6 +121,24 @@ namespace SimiOS.Client.Utils
                 Console.WriteLine("Could not create Zarbville lots: " + e.Message);
                 return false;
             }
+        }
+
+        /// <summary>A lot file as SimiOS generated it, never saved from the game since.</summary>
+        private static bool StillGenerated(string path)
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                var mark = System.Text.Encoding.ASCII.GetBytes("SimiOS Generated Lot Data");
+                for (int i = 0; i + mark.Length <= bytes.Length; i++)
+                {
+                    int k = 0;
+                    while (k < mark.Length && bytes[i + k] == mark[k]) k++;
+                    if (k == mark.Length) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
         }
 
         private static void CreateLot(short lot, string path)
@@ -137,7 +159,8 @@ namespace SimiOS.Client.Utils
                 {
                     var i = y * size + x;
                     var edge = Math.Min(Math.Min(x, size - 1 - x), Math.Min(y, size - 1 - y));
-                    terrain.Heights[i] = (short)(edge < 5 ? (random.Next(3) - 1) * 2 : 0);
+                    //(the street and the lot are level: bumps under the road drew it in zigzags)
+                    terrain.Heights[i] = 0;
                     var noise = VMArchitectureTerrain.TerrainXNoise[(y % 77) * 77 + (x % 77)] * 0.58f
                         + VMArchitectureTerrain.TerrainYNoise[(y % 77) * 77 + (x % 77)] * 0.42f;
                     terrain.GrassState[i] = (byte)Math.Clamp(28 + (int)(noise * 92), 0, 150);
@@ -152,31 +175,13 @@ namespace SimiOS.Client.Utils
                 floors[level] = new FloorTile[cells];
             }
 
-            //Every parcel receives an original building footprint. Community lots are larger;
-            //residential lots vary in proportions and wing placement from their deterministic seed.
+            //An empty lot, ready to build on: only the street at the front (as on stock TS1 lots); the
+            //mailbox and the phone are added when it loads (VMBlueprintRestoreCmd)
             var community = CommunityLots.Contains(lot);
-            var buildingW = community ? 22 + random.Next(0, 5) : 12 + random.Next(0, 7);
-            var buildingH = community ? 17 + random.Next(0, 5) : 10 + random.Next(0, 7);
-            var buildingX = (size - buildingW) / 2 + random.Next(-2, 3);
-            //The street occupies the front seven rows, exactly as on original TS1 lots. Buildings
-            //therefore sit behind it instead of floating in the centre of an unrelated parcel.
-            var buildingY = Math.Clamp((size - 8 - buildingH) / 2 - 2 + random.Next(-2, 3), 5, size - buildingH - 10);
-            AddBuilding(walls[0], floors[0], size, buildingX, buildingY, buildingW, buildingH,
-                (ushort)(1 + Math.Abs(lot * 7) % 12));
-            if (community || (lot & 1) == 0)
-            {
-                var wingW = Math.Max(7, buildingW / 2);
-                var wingH = Math.Max(6, buildingH / 2);
-                AddBuilding(walls[0], floors[0], size,
-                    Math.Clamp(buildingX + buildingW - 2, 5, size - wingW - 5),
-                    Math.Clamp(buildingY + buildingH / 3, 5, size - wingH - 5),
-                    wingW, wingH, (ushort)(2 + Math.Abs(lot * 11) % 12));
-            }
-
-            AddTS1Road(floors[0], size, buildingX + buildingW / 2, buildingY + buildingH);
+            AddTS1Road(floors[0], size);
             var buildable = new bool[cells];
-            for (int y = 4; y < size - 8; y++)
-                for (int x = 4; x < size - 4; x++) buildable[y * size + x] = true;
+            for (int y = 2; y < size - 13; y++)
+                for (int x = 2; x < size - 2; x++) buildable[y * size + x] = true;
 
             var architecture = new VMArchitectureMarshal
             {
@@ -273,43 +278,18 @@ namespace SimiOS.Client.Utils
         }
 
         /// <summary>
-        /// Stamps the original TS1 global floor assets: asphalt 9, lane edge 10 and pavement 12.
-        /// This is the same six-row street profile used by the stock neighbourhood lots.
+        /// The street of a stock TS1 lot (read from Simville's empty lots), along the front edge, from edge to edge:
+        /// two rows of pavement (12), a curb row, seven rows of asphalt (9) with the dashed centre line (10, three
+        /// tiles on, three off) in the middle, and two empty rows at the lot's edge.
         /// </summary>
-        private static void AddTS1Road(FloorTile[] floors, int size, int entranceX, int buildingFrontY)
+        private static void AddTS1Road(FloorTile[] floors, int size)
         {
-            var pavementY = size - 7;
-            for (int x = 1; x < size - 1; x++)
+            for (int x = 0; x < size; x++)
             {
-                floors[pavementY * size + x].Pattern = 12;
-                floors[(size - 5) * size + x].Pattern = 9;
-                floors[(size - 4) * size + x].Pattern = 9;
-                floors[(size - 3) * size + x].Pattern = 9;
-                floors[(size - 2) * size + x].Pattern = (ushort)((x / 4) % 2 == 0 ? 10 : 9);
-            }
-
-            //A pavement path connects every generated building to its road frontage.
-            var pathX = Math.Clamp(entranceX, 3, size - 4);
-            for (int y = Math.Clamp(buildingFrontY, 3, pavementY); y <= pavementY; y++)
-                for (int x = pathX - 1; x <= pathX + 1; x++) floors[y * size + x].Pattern = 12;
-        }
-
-        private static void AddBuilding(WallTile[] walls, FloorTile[] floors, int size,
-            int x, int y, int width, int height, ushort floorPattern)
-        {
-            for (int yy = y + 1; yy < y + height; yy++)
-                for (int xx = x + 1; xx < x + width; xx++)
-                    floors[yy * size + xx].Pattern = floorPattern;
-
-            for (int yy = y; yy <= y + height; yy++)
-            {
-                SetWall(walls, size, x, yy, WallSegments.TopLeft);
-                SetWall(walls, size, x + width, yy, WallSegments.TopLeft);
-            }
-            for (int xx = x; xx <= x + width; xx++)
-            {
-                SetWall(walls, size, xx, y, WallSegments.TopRight);
-                SetWall(walls, size, xx, y + height, WallSegments.TopRight);
+                floors[(size - 12) * size + x].Pattern = 12;
+                floors[(size - 11) * size + x].Pattern = 12;
+                for (int y = size - 9; y <= size - 3; y++)
+                    floors[y * size + x].Pattern = (ushort)(y == size - 6 && ((x + 2) / 3) % 2 == 1 ? 10 : 9);
             }
         }
 

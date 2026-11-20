@@ -124,6 +124,9 @@ namespace SimiOS.Client.Utils
         public static void GoHome(TS1GameScreen screen, VMAvatar sim)
         {
             if (screen.RemoteVisit) { screen.GoHomeFromRemote(); return; }
+            //already at home: "going home" would make the household leave its own lot and come back (and lose
+            //whoever was at work or at school meanwhile)
+            if (!screen.Downtown && VisitedHouse == 0) { TestMode.Log("visit: already home"); return; }
             var travellers = new List<VMAvatar> { sim };
             travellers.AddRange(Household(screen.vm, sim));
             TestMode.Log("visit: back home with " + string.Join(", ", travellers.Select(x => x.Name)));

@@ -651,7 +651,8 @@ namespace FSO.LotView
             BoundView();
             State._2D.PreciseZoom = State.PreciseZoom;
             State.OutsideColor = Blueprint.OutsideColor;
-            FSO.Common.Rendering.Framework.GameScreen.ClearColor = new Color(new Color(0x72, 0x72, 0x72).ToVector4() * State.OutsideColor.ToVector4());
+            var outside = Blueprint.Terrain?.OutsideGround ?? new Color(0x72, 0x72, 0x72); //(desert lots: their sand)
+            FSO.Common.Rendering.Framework.GameScreen.ClearColor = new Color(outside.ToVector4() * State.OutsideColor.ToVector4());
             foreach (var sub in Blueprint.SubWorlds) sub.PreDraw(device, State);
             State.UpdateInterpolation();
             if (Blueprint != null)

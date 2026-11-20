@@ -37,6 +37,9 @@ namespace FSO.SimAntics.Model.TS1Platform
             return CurrentFamily?.Budget ?? 0;
         }
 
+        /// <summary>A multiplayer visitor's Sim: they don't build, buy, sell or move things on this lot.</summary>
+        public bool IsVisitor(VMEntity ent) => VisitorKey(ent) != null;
+
         public bool HasBudget(VMEntity ent) => VisitorKey(ent) != null || CurrentFamily != null;
 
         public void SetBudget(VMEntity ent, int value)
