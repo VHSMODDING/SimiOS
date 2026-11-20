@@ -180,8 +180,8 @@ namespace Simitone.Client.UI.Panels
             shad.Position = new Vector2(-24);
             Add(shad);
 
-            //Sunrise Crater: its 3D map, with the houses placed on it
-            var crater = (mode == 1 || mode == 4) && SaveManager.CurrentCity == "sunrisecrater";
+            //a created world: its own 3D map, with the houses placed on it
+            var crater = false;
             Dictionary<int, Vector2> craterPositions = null;
             Texture2D craterMap = null;
             //a created world: its own 3D map and lots (same handling)
@@ -192,20 +192,6 @@ namespace Simitone.Client.UI.Panels
                 craterMap = world.Render(GameFacade.GraphicsDevice, out craterPositions);
                 crater = craterMap != null;
                 worldMap = crater;
-            }
-            else if (crater)
-            {
-                var houses = new List<int>();
-                var lotList = Content.Get().Neighborhood.LotLocations.Get<STR>(mode);
-                for (int i = 0; lotList != null && i < lotList.Length; i++)
-                {
-                    var t = lotList.GetString(i, STRLangCode.EnglishUS);
-                    if (string.IsNullOrWhiteSpace(t)) t = lotList.GetString(i);
-                    var parts = t.Split(',');
-                    if (parts.Length >= 3 && int.TryParse(parts[0].Trim(), out var h) && h != 99) houses.Add(h);
-                }
-                craterMap = SunriseCraterMap.Get(GameFacade.GraphicsDevice, houses, out craterPositions);
-                crater = craterMap != null;
             }
 
             //SteamCity: the Sims' neighbourhood with its own (steampunk) map and waves

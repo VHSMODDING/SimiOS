@@ -94,7 +94,7 @@ namespace Simitone.Client.Utils
         public static string PreviewPath(SaveInfo save) => System.IO.Path.Combine(save.Path, "preview.png");
         public static string CurrentPreviewPath => System.IO.Path.Combine(CurrentPath, "preview.png");
 
-        /// <summary>The city of the save being played ("ud1".."ud4", "sunrisecrater").</summary>
+        /// <summary>The city of the save being played ("ud1".."ud4", "world").</summary>
         public static string CurrentCity => ReadInfo(CurrentPath, Normalize(CurrentPath) == OriginalPath).City;
 
         public static List<SaveInfo> List()
@@ -229,12 +229,11 @@ namespace Simitone.Client.Utils
             WriteInfo(save);
         }
 
-        /// <summary>Cities not playable yet (no new game there): Sunrise Crater, until its map is finished.</summary>
-        public static bool IsLocked(string city) => city == "sunrisecrater";
+        /// <summary>Cities not playable (no new game there): none for now.</summary>
+        public static bool IsLocked(string city) => false;
 
         public static string CityName(string city)
         {
-            if (city == "sunrisecrater") return "Sunrise Crater";
             if (city == "steamcity") return "SteamCity";
             if (city == "world") return Lang.T("Monde", "World");
             var n = NeighbourhoodOf(city);
@@ -258,9 +257,9 @@ namespace Simitone.Client.Utils
             GlobalSettings.Default.NeighbourhoodCity = city;
             GlobalSettings.Default.Save();
             WorldClock.Forget();
-            //Sunrise Crater and SteamCity are towns of their own: they start from the game's blank
+            //SteamCity and created worlds are towns of their own: they start from the game's blank
             //neighbourhood (houses for sale and empty lots, no families), with the Sims' townies
-            var newTown = (city == "sunrisecrater" || city == "steamcity" || city == "world") && !Content.TS1SteamInstall
+            var newTown = (city == "steamcity" || city == "world") && !Content.TS1SteamInstall
                 && Directory.Exists(System.IO.Path.Combine(Content.Get().TS1BasePath ?? "", "TemplateUserData"));
             Content.Get().Neighborhood.InitFolder(info.Path, newTown ? "TemplateUserData" : UserDataName(NeighbourhoodOf(city)));
             WriteInfo(info);
