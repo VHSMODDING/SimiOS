@@ -269,7 +269,7 @@ namespace SimiOS.Client.UI.Panels
 
         public void UpdateInteractionIcon()
         {
-            UI.Icon = UIIconCache.GetObject(IconOwner);
+            UI.Icon = SimiOS.Client.UI.Controls.UIInteraction.WithoutBackground(UIIconCache.GetObject(IconOwner));
         }
 
         public void UpdateInteractionResult()

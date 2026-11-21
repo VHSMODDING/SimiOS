@@ -344,7 +344,7 @@ namespace SimiOS.Client
                 SetWindowIcon();
             }
 
-            if (!GlobalSettings.Default.Windowed) ApplyFullScreen(true);
+            if (!GlobalSettings.Default.Windowed && !OperatingSystem.IsMacOS()) ApplyFullScreen(true);
         }
 
         private void SaveGraphicsModePreference(GlobalGraphicsMode obj)

@@ -18,6 +18,23 @@ namespace FSO.Content.TS1
     public static class TSOImport
     {
         public const string Prefix = "tso_";
+
+        /// <summary>
+        /// SimiOS: imported objects that TSO's own files price at §0 or §1 (TSO set some prices in its catalog
+        /// instead), with a price in line with TS1's similar objects. By GUID, from the object names.
+        /// </summary>
+        private static readonly Dictionary<uint, uint> PricesByGUID = new Dictionary<uint, uint>
+        {
+            { 0x1BC6159E, 875 }, //Sofa - Chaise Lounge
+            { 0x2D43CFB8, 45 },  //Awning - French Post
+            { 0x2DB9F2FE, 45 },  //Awning - French Post - Outer
+            { 0xFC49430F, 120 }, //Pet - Food Bowl - Everfull
+            { 0xCDBE5895, 75 },  //Sprinkler - Small
+            { 0x6AE71918, 140 }, //Sprinkler - Large
+            { 0x36262AB7, 60 },  //Pest Motel
+        };
+
+        public static uint FixedPrice(uint guid) => PricesByGUID.TryGetValue(guid, out var p) ? p : 0;
         /// <summary>The objects are split over tso_objects1.far, tso_objects2.far... (GitHub's 100 MB file limit).</summary>
         public const string ObjectsArchive = "tso_objects";
         public const string GlobalsArchive = "tso_globals.far";

@@ -83,6 +83,7 @@ namespace SimiOS.Client.UI.Panels
         public TextStyle Style;
         /// <summary>Not on the lot (at work, at school...): drawn faded with why, and not clickable.</summary>
         public string Away;
+        public VMAvatar Sim;
 
         public UIAvatarSelectButton(Texture2D icon) : base(Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice))
         {
@@ -94,7 +95,7 @@ namespace SimiOS.Client.UI.Panels
 
         public override void Draw(UISpriteBatch SBatch)
         {
-            var fade = Away != null ? 0.4f : 1f;
+            var fade = (Away != null ? 0.4f : 1f) * Opacity;
             DrawLocalTexture(SBatch, Texture, null, new Vector2(Texture.Width, Texture.Height) / -2, Vector2.One, new Color(104, 164, 184, 255) * fade);
             if (Icon != null) DrawLocalTexture(SBatch, Icon, null, new Vector2(Icon.Width, Icon.Height) / -2, Vector2.One, Color.White * fade);
             if (Away != null)
@@ -124,6 +125,12 @@ namespace SimiOS.Client.UI.Panels
         private string LastList = "";
         private int Frame;
         public float MaxHeight = 700;
+        /// <summary>
+        /// Desktop: the selected Sim's head lives in the panel's bubble (UISelectedHead), not in the column. On a new
+        /// selection, it flies from the column into the bubble, and the one it replaces flies back to the column.
+        /// </summary>
+        public UISelectedHead Bubble;
+        private VMAvatar LastSelected;
 
         public UIFamilyHeads(TS1GameScreen screen)
         {
@@ -170,17 +177,32 @@ namespace SimiOS.Client.UI.Panels
         public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
         {
             base.Update(state);
-            if (Frame++ % 15 != 0) return;
-            var members = Members();
             var selected = Game.SelectedAvatar;
+            var changed = selected != LastSelected;
+            if (Frame++ % 15 != 0 && !changed) return;
+            var members = Members();
             var key = string.Join(",", members.Select(x => x.GUID + (x.Sim != null && x.Sim == selected ? "*" : "") + (x.Away ?? "")));
             if (key == LastList) return;
             LastList = key;
 
+            //where the newly selected Sim's head was in the column (it flies from there into the bubble)
+            Vector2? flyFrom = null; Texture2D flyHead = null;
+            var previous = LastSelected;
+            if (changed && Bubble != null && previous != null && selected != null)
+            {
+                foreach (var child in GetChildren().OfType<UIAvatarSelectButton>())
+                    if (child.Sim == selected) { flyFrom = child.LocalPoint(Vector2.Zero); flyHead = child.Icon; }
+            }
+            LastSelected = selected;
+
             foreach (var child in GetChildren().ToList()) Remove(child);
-            if (members.Count == 0) return;
+            //the selected Sim is in the bubble
+            if (Bubble != null) members = members.Where(x => x.Sim == null || x.Sim != selected).ToList();
+            if (members.Count == 0) { Fly(flyHead, flyFrom, previous, null); return; }
             //bottom to top, closer together when the household is big
             var step = Math.Min(92f, MaxHeight / members.Count);
+            //(the top head stays whole on screen, even in a small window)
+            if (members.Count > 1) step = Math.Min(step, Math.Max(40f, (Y - 52) / (members.Count - 1)));
             var scale = Math.Min(0.8f, 0.8f * step / 92f); //a little smaller than the switch menu's
             for (int i = 0; i < members.Count; i++)
             {
@@ -192,6 +214,7 @@ namespace SimiOS.Client.UI.Panels
                 btn.Away = member.Away;
                 btn.ScaleX = btn.ScaleY = scale;
                 btn.Position = new Vector2(0, -i * step);
+                btn.Sim = member.Sim;
                 if (member.Away == null)
                 {
                     var id = member.Sim.ObjectID;
@@ -203,6 +226,51 @@ namespace SimiOS.Client.UI.Panels
                 }
                 Add(btn);
             }
+            Fly(flyHead, flyFrom, previous, GetChildren().OfType<UIAvatarSelectButton>().FirstOrDefault(x => x.Sim == previous && previous != null));
+        }
+
+        /// <summary>The two heads trading places: the new one into the bubble, the old one back to its slot.</summary>
+        private void Fly(Texture2D newHead, Vector2? from, VMAvatar previous, UIAvatarSelectButton backSlot)
+        {
+            var parent = Parent;
+            if (parent == null || Bubble == null) return;
+            var bubble = Bubble.LocalPoint(Vector2.Zero);
+            const float BUBBLE = 70f / 80f, TIME = 0.42f;
+            if (newHead != null && from != null)
+            {
+                Bubble.HideFor(TIME);
+                UIFlyingHead.Launch(parent, newHead, parent.GlobalPoint(from.Value), parent.GlobalPoint(bubble), 0.8f, BUBBLE, TIME);
+            }
+            if (backSlot != null && previous != null && backSlot.Icon != null)
+            {
+                var slot = backSlot.LocalPoint(Vector2.Zero);
+                backSlot.Opacity = 0;
+                UIFlyingHead.Launch(parent, backSlot.Icon, parent.GlobalPoint(bubble), parent.GlobalPoint(slot), BUBBLE, backSlot.ScaleX, TIME,
+                    () => backSlot.Opacity = 1);
+            }
+        }
+    }
+
+    /// <summary>A head flying between the column and the panel's bubble (drawn as the column's heads are).</summary>
+    public class UIFlyingHead : UIElement
+    {
+        private Texture2D Icon, Bg;
+
+        public static void Launch(UIContainer parent, Texture2D icon, Vector2 from, Vector2 to, float fromScale, float toScale, float time, Action done = null)
+        {
+            var head = new UIFlyingHead { Icon = icon, Position = from };
+            head.Bg = Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice);
+            head.ScaleX = head.ScaleY = fromScale;
+            parent.Add(head);
+            GameFacade.Screens.Tween.To(head, time, new Dictionary<string, float>() { { "X", to.X }, { "Y", to.Y }, { "ScaleX", toScale }, { "ScaleY", toScale } }, TweenQuad.EaseInOut);
+            GameThread.SetTimeout(() => { parent.Remove(head); done?.Invoke(); }, (int)(time * 1000) + 30);
+        }
+
+        public override void Draw(UISpriteBatch batch)
+        {
+            if (!Visible || Icon == null || Bg == null) return;
+            DrawLocalTexture(batch, Bg, null, new Vector2(Bg.Width, Bg.Height) / -2, Vector2.One, new Color(104, 164, 184, 255));
+            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) / -2, Vector2.One);
         }
     }
 
@@ -220,16 +288,23 @@ namespace SimiOS.Client.UI.Panels
             Bg = Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice);
         }
 
+        private DateTime HiddenUntil;
+        /// <summary>Not drawn for a moment (while the new head flies in).</summary>
+        public void HideFor(float seconds) => HiddenUntil = DateTime.Now.AddSeconds(seconds);
+
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
+            const float size = 70f;
+            //the bubble's disc is always drawn: the live mode button under it never shows (while a head flies in, too)
+            DrawLocalTexture(batch, Bg, null, new Vector2(-size / 2), new Vector2(size / Bg.Width), new Color(104, 164, 184, 255));
+            if (DateTime.Now < HiddenUntil) return;
             var sim = Game.vm != null && Game.vm.Ready ? Game.SelectedAvatar : null;
             if (sim != Last) { Last = sim; Icon = sim == null ? null : UIIconCache.GetObject(sim); }
             if (Icon == null) return;
-            const float size = 70f;
-            DrawLocalTexture(batch, Bg, null, new Vector2(-size / 2), new Vector2(size / Bg.Width), new Color(104, 164, 184, 255));
-            var s = (size - 6) / Math.Max(Icon.Width, Icon.Height);
-            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) * (s / -2), new Vector2(s));
+            //(a little smaller than the disc, and a touch lower: the whole head shows, hair included)
+            var s = (size - 10) / Math.Max(Icon.Width, Icon.Height);
+            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) * (s / -2) + new Vector2(0, 3), new Vector2(s));
         }
     }
 }

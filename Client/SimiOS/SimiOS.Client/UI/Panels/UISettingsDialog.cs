@@ -60,8 +60,8 @@ namespace SimiOS.Client.UI.Panels
             //traffic
             Title(col2, 88, Lang.T("Trafic", "Traffic"));
             Toggle(col2, 150, () => Settings.TrafficEnabled, (v) => Settings.TrafficEnabled = v);
-            Text(col2, 255, Lang.T("Une voiture toutes les", "One car every"), 20);
-            Stepper(col2, 290, () => Settings.TrafficIntervalSeconds, (v) => Settings.TrafficIntervalSeconds = v, 2, 2, 120, (v) => v + " s");
+            Text(col2, 255, Lang.T("Bruit des voitures", "Car sounds"), 20);
+            Toggle(col2, 290, () => Settings.TrafficSound, (v) => Settings.TrafficSound = v);
 
             //graphics: FreeSO's experimental 3D (objects rebuilt in 3D from their sprites), from the next launch
             Title(col2, 400, Lang.T("Graphismes", "Graphics"));
@@ -92,7 +92,7 @@ namespace SimiOS.Client.UI.Panels
                 refreshScreen();
             };
             refreshScreen();
-            Add(screenMode);
+            if (!OperatingSystem.IsMacOS()) Add(screenMode); //(not on the Mac: its full screen doesn't work with the game)
             //the interface's colour: random each launch (with the menu's wall), or one colour
             Title(col3, 400, Lang.T("Couleur de l'interface", "Interface colour"));
             var theme = new UIBigButton(false) { Width = COL_W };
@@ -110,10 +110,11 @@ namespace SimiOS.Client.UI.Panels
             Add(theme);
             //the pie menu's buttons: in that colour, or the classic dark blue
             var pieColour = new UIBigButton(false) { Width = COL_W };
-            pieColour.Position = new Vector2(col3, 552);
+            Text(col3, 540, Lang.T("Menu d'actions", "Action menu"), 20);
+            pieColour.Position = new Vector2(col3, 575);
             Action refreshPie = () => pieColour.Caption = Settings.PieMenuThemed
-                ? Lang.T("Menu d'actions : couleur de l'interface", "Action menu: interface colour")
-                : Lang.T("Menu d'actions : bleu classique", "Action menu: classic blue");
+                ? Lang.T("Couleur du thème", "Theme colour")
+                : Lang.T("Bleu classique", "Classic blue");
             pieColour.OnButtonClick += (b) => { Settings.PieMenuThemed = !Settings.PieMenuThemed; refreshPie(); };
             refreshPie();
             Add(pieColour);

@@ -148,7 +148,13 @@ namespace FSO.SimAntics.Engine.Utils
                     return Content.Content.Get().Jobs.GetJobData((ushort)context.Thread.TempRegisters[0], context.Thread.TempRegisters[1], data);
 
                 case VMVariableScope.NeighborhoodData: //34
-                    return 0; //tutorial values only
+                    {
+                        //SimiOS: the neighbourhood's own flags (letters already sent: vacation, Old Town, Studio Town...),
+                        //kept in the save's Neighborhood.iff (NGBH); before, always 0: the letters came again at every load
+                        var ngbh = context.VM.TS1 ? Content.Content.Get().Neighborhood?.Neighborhood : null;
+                        if (ngbh != null && data >= 0 && data < ngbh.NeighborhoodData.Length) return ngbh.NeighborhoodData[data];
+                        return 0;
+                    }
                     throw new VMSimanticsException("Should not be used, but if this shows implement an empty shell to return ideal values.", context);
 
                 case VMVariableScope.StackObjectFunction: //35
@@ -595,7 +601,11 @@ namespace FSO.SimAntics.Engine.Utils
                     throw new VMSimanticsException("Not implemented...", context);
 
                 case VMVariableScope.NeighborhoodData: //34
-                    throw new VMSimanticsException("Not implemented...", context);
+                    {
+                        var ngbh = context.VM.TS1 ? Content.Content.Get().Neighborhood?.Neighborhood : null;
+                        if (ngbh != null && data >= 0 && data < ngbh.NeighborhoodData.Length) ngbh.NeighborhoodData[data] = value;
+                        return true;
+                    }
 
                 case VMVariableScope.StackObjectFunction: //35
                     return false; //you can't set this!

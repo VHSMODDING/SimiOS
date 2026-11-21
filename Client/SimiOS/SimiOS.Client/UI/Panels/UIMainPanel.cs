@@ -283,6 +283,7 @@ namespace SimiOS.Client.UI.Panels
                     panel = new UIButtonSubpanel(Game, new UICatFunc[] {
                         new UICatFunc(GameFacade.Strings.GetString("145", "3"), "opt_save.png", () => { Game.Save(); }),
                         new UICatFunc(GameFacade.Strings.GetString("145", "1"), "opt_neigh.png", () => { Game.ReturnToNeighbourhood(); }),
+                        new UICatFunc(SimiOS.Client.Utils.Lang.T("Réglages", "Settings"), "opt_settings.png", () => { FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new UISettingsDialog(), true); }),
                         new UICatFunc(GameFacade.Strings.GetString("145", "5"), "opt_quit.png", () => { Game.CloseAttempt(); }),
                     });
                     AddFreeWillToggle(panel);
@@ -415,6 +416,13 @@ namespace SimiOS.Client.UI.Panels
             UISearchArt.Ensure();
             var field = CatalogSearchField;
             var style = UIStyle.Current;
+            //a tab in the bar's colour behind it, standing on the bar (as the category row's): the search belongs to it
+            {
+                //(it starts under the category row's rounded end, so the two tabs make one band)
+                float pad = 12, left = Math.Min(field.X - pad, Switcher.RowEnd - 30), top = field.Y - 10, w = field.X + field.Size.X + pad - left, hgt = -top;
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(left, top), new Vector2(w, hgt), 16, style.Bg);
+                DrawLocalTexture(batch, WhitePx, null, new Vector2(left, top + 16), new Vector2(w, hgt - 16), style.Bg);
+            }
             DrawLocalTexture(batch, SearchFocused ? UISearchArt.BoxFocused : UISearchArt.Box, null, new Vector2(field.X, field.Y), Vector2.One);
             DrawLocalTexture(batch, UISearchArt.Magnifier, null, new Vector2(field.X + 11, field.Y + 8), Vector2.One,
                 SearchFocused ? style.ActiveSelection : style.Text * 0.55f);
@@ -477,11 +485,13 @@ namespace SimiOS.Client.UI.Panels
                 //desktop: on the right, above the end of the bar (the categories are on the left)
                 if (Game.Desktop)
                 {
-                    CatalogSearchField.X = Math.Max(263, CurWidth - CatalogSearchField.Size.X - 90);
+                    //right after the category row, its tab joined to the row's (one continuous band)
+                    CatalogSearchField.X = Math.Min(Switcher.RowEnd + 14, Math.Max(263, CurWidth - CatalogSearchField.Size.X - 90));
                     SearchPlaceholder.X = CatalogSearchField.X + 34;
                 }
                 //searches every item for the mode, from the front page or any category
-                SearchPlaceholder.Caption = SimiOS.Client.Utils.Lang.T("Rechercher un objet\u2026", "Search all items\u2026");
+                SearchPlaceholder.Caption = SimiOS.Client.Utils.Lang.Pick("Search all items\u2026", "Rechercher un objet\u2026", "Alle Objekte suchen\u2026",
+                    "Buscar objetos\u2026", "Cerca oggetti\u2026", "Objecten zoeken\u2026", "Procurar objetos\u2026", "Sök föremål\u2026");
                 CatalogSearchField.Mode = UITextEditMode.Editor;
                 CatalogSearchField.Opacity = 1f;
                 SearchPlaceholder.Visible = !CatalogSearchField.HasText;
@@ -583,7 +593,7 @@ namespace SimiOS.Client.UI.Panels
         {
             // Index 3 (4th button) to match spacing of existing buttons
             // Existing buttons use: 50 + i * 120f for button X, 50 + i * 120f - 27 for label X
-            int index = 3;
+            int index = 4; //(after save, neighbourhood, settings, quit)
             float buttonX = 50 + index * 120f;
             float labelX = buttonX - 27;
 

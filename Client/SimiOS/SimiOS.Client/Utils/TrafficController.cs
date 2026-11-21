@@ -48,6 +48,9 @@ namespace SimiOS.Client.Utils
 
         private class Driving
         {
+            public string Honk;        //the car's horn (HIT event)
+            public float Blocked;      //seconds stopped by a Sim on the road
+            public float HonkWait;
             public ushort Room; //the outdoors (for the light)
             public VMMultitileGroup Group;
             public float Along;
@@ -161,6 +164,7 @@ namespace SimiOS.Client.Utils
             public float Lo, Hi;   //extent along the road (tiles)
             public float Across;   //position across the road
             public Driving Car;    //null for the game's own vehicles
+            public bool Sim;       //a Sim walking on the road
         }
         private List<Obstacle> Obstacles = new List<Obstacle>();
 
@@ -176,6 +180,13 @@ namespace SimiOS.Client.Utils
             Obstacles.Clear();
             foreach (var car in Active)
                 Obstacles.Add(new Obstacle { Lo = car.Center - car.HalfLength, Hi = car.Center + car.HalfLength, Across = car.Lane, Car = car });
+            //Sims crossing or walking on the road: the cars stop for them (and honk), as Superstar's traffic does
+            foreach (var ava in VM.Context.ObjectQueries.Avatars)
+            {
+                if (ava.Position == LotTilePos.OUT_OF_WORLD || ava.Position.Level != 1) continue;
+                var p = ava.VisualPosition;
+                Obstacles.Add(new Obstacle { Lo = AlongOf(p) - 0.45f, Hi = AlongOf(p) + 0.45f, Across = AcrossOf(p), Sim = true });
+            }
             if (CarGUIDs == null) return;
             foreach (var ent in VM.Entities)
             {
@@ -203,17 +214,44 @@ namespace SimiOS.Client.Utils
         }
 
         /// <summary>Free road ahead of this car, in tiles (large when nothing is ahead).</summary>
-        private float GapAhead(Driving car)
+        private float GapAhead(Driving car) => GapAhead(car, out _);
+
+        private float GapAhead(Driving car, out Obstacle? nearest)
         {
             var front = car.Center + car.Dir * car.HalfLength;
             var gap = 999f;
+            nearest = null;
             foreach (var o in Obstacles)
             {
                 if (o.Car == car || !SameLane(o, car.Lane)) continue;
                 var d = (car.Dir > 0) ? o.Lo - front : front - o.Hi;
-                if (d > -car.HalfLength && d < gap) gap = Math.Max(0, d);
+                if (d > -car.HalfLength && d < gap) { gap = Math.Max(0, d); nearest = o; }
             }
             return gap;
+        }
+
+        public bool Sound = true;
+
+        private void PlaySound(string evt)
+        {
+            if (!Sound || string.IsNullOrEmpty(evt)) return;
+            //(a little quieter than the game's own sounds: passing cars stay in the background)
+            try { FSO.HIT.HITVM.Get()?.PlaySoundEvent(evt)?.SetVolume(0.45f, 0, -1); } catch (Exception) { }
+        }
+
+        /// <summary>The horn of each kind of car, as the game's own cars.</summary>
+        private static string HonkFor(string file)
+        {
+            file = (file ?? "").ToLowerInvariant();
+            if (file.Contains("bentley")) return "car_bentley_honk";
+            if (file.Contains("jeep")) return "car_jeep_honk";
+            if (file.Contains("limo")) return "car_limo_honk";
+            if (file.Contains("schoolbus")) return "car_schoolbus_honk";
+            if (file.Contains("squad")) return "car_squad_honk";
+            if (file.Contains("staff")) return "car_staffsedan_honk";
+            if (file.Contains("suv")) return "car_suv_honk";
+            if (file.Contains("carstd") || file.Contains("npccar")) return "car_standardsedan_honk";
+            return "car_towncar_honk";
         }
 
         public void Update(float seconds, bool paused)
@@ -238,8 +276,16 @@ namespace SimiOS.Client.Utils
             foreach (var car in Active.ToList())
             {
                 //slow down behind whatever is ahead in the lane, stop when close, then move off again
-                var gap = GapAhead(car);
+                var gap = GapAhead(car, out var ahead);
                 var target = gap <= STOP_GAP ? 0 : gap >= SLOW_GAP ? car.Speed : car.Speed * (gap - STOP_GAP) / (SLOW_GAP - STOP_GAP);
+                //held up by a Sim: a honk after a moment, then again now and then
+                car.HonkWait -= seconds;
+                if (ahead != null && ahead.Value.Sim && gap <= SLOW_GAP * 0.6f)
+                {
+                    car.Blocked += seconds;
+                    if (car.Blocked > 1.2f && car.HonkWait <= 0) { PlaySound(car.Honk); car.HonkWait = 4f; }
+                }
+                else car.Blocked = 0;
                 if (car.Velocity < target) car.Velocity = Math.Min(target, car.Velocity + ACCEL * seconds);
                 else car.Velocity = Math.Max(target, car.Velocity - BRAKE * seconds);
 
@@ -278,8 +324,10 @@ namespace SimiOS.Client.Utils
                 Cars.Remove(guid); //this one can't be created here: don't keep trying
                 return true;
             }
+            var entry2 = Content.Get().WorldObjects.Entries.Values.FirstOrDefault(x => (uint)x.ID == guid);
             var car = new Driving
             {
+                Honk = HonkFor(entry2?.FileName),
                 Group = group,
                 Dir = dir,
                 //drive on the right
@@ -294,6 +342,7 @@ namespace SimiOS.Client.Utils
                 if (obj.WorldUI is ObjectComponent comp) comp.ForceDynamic = true;
             Active.Add(car);
             Place(car);
+            PlaySound("carpool_small_leave"); //(its engine, driving by)
             //its length on the road, from where its tiles ended up
             float lo = float.MaxValue, hi = float.MinValue;
             foreach (var part in group.Objects)

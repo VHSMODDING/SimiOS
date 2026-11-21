@@ -25,8 +25,11 @@ namespace SimiOS.Client.Utils
         private static string Label(VMEntity obj) => obj?.MultitileGroup?.BaseObject?.Object?.OBJ?.ChunkLabel ?? obj?.Object?.OBJ?.ChunkLabel ?? "";
         private static bool IsRegister(VMEntity obj) => Label(obj).IndexOf("Cash Register", StringComparison.OrdinalIgnoreCase) >= 0;
         private static bool IsCounter(VMEntity obj) => Label(obj).IndexOf("Counter - Casino", StringComparison.OrdinalIgnoreCase) >= 0;
-        private static bool IsRoulette(VMEntity obj) => Label(obj).IndexOf("Roulette", StringComparison.OrdinalIgnoreCase) >= 0;
-        private static bool IsSlots(VMEntity obj) => Label(obj).IndexOf("Slot Machine", StringComparison.OrdinalIgnoreCase) >= 0;
+        //only The Sims Online's casino games (imported, they have no game of their own in TS1): the expansions'
+        //own slot machines (Superstar...) keep their own interactions, with no chips
+        private static bool FromTSO(VMEntity obj) => (obj?.MultitileGroup?.BaseObject ?? obj)?.Object?.Resource?.TSOCode == true;
+        private static bool IsRoulette(VMEntity obj) => FromTSO(obj) && Label(obj).IndexOf("Roulette", StringComparison.OrdinalIgnoreCase) >= 0;
+        private static bool IsSlots(VMEntity obj) => FromTSO(obj) && Label(obj).IndexOf("Slot Machine", StringComparison.OrdinalIgnoreCase) >= 0;
 
         /// <summary>A casino counter is staffed when a cash register stands on it or beside it.</summary>
         private static bool Staffed(VM vm, VMEntity counter)

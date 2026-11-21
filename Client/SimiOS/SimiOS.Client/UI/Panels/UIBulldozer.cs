@@ -284,7 +284,7 @@ namespace SimiOS.Client.UI.Panels
     /// <summary>The bulldozer's round button (between build mode and options), with its glyph.</summary>
     public class UIBulldozerButton : FSO.Client.UI.Framework.UIElement
     {
-        public const int SIZE = 36;
+        public const int SIZE = 26;
         private SimiOS.Client.UI.Screens.TS1GameScreen Game;
         private bool Hover;
 
@@ -348,19 +348,19 @@ namespace SimiOS.Client.UI.Panels
                 SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, local, size + new Vector2(20, 10), 10, SimiOS.Client.UI.Model.UIStyle.Current.Bg);
                 DrawLocalString(batch, text, local + new Vector2(10, 5), LabelStyle);
             }
+            //a plain white glyph, as the panel's other small tools (eyedropper, undo): the accent colour while in use
             var style = SimiOS.Client.UI.Model.UIStyle.Current;
-            var r = SIZE / 2;
-            //the disc: white (accent while in use)
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(-r - 2), new Vector2(SIZE + 4), r + 2, SimiOS.Client.UI.Model.UIStyle.Current.Bg);
-            var face = Active ? style.Accent : (Hover ? new Color(255, 255, 255) : new Color(225, 230, 240));
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(-r), new Vector2(SIZE), r, face);
-            //the glyph: a small bulldozer (tracks, body, cab, blade)
-            var ink = new Color(12, 34, 70);
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(-10, 3), new Vector2(17, 6), 3, ink);     //tracks
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(-9, -3), new Vector2(13, 7), 2, ink);    //body
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(-6, -9), new Vector2(7, 7), 2, ink);     //cab
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(8, -6), new Vector2(3, 14), 1, ink);     //blade
-            SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, new Vector2(4, 0), new Vector2(5, 2), 1, ink);        //arm
+            var ink = Active ? style.Accent : (Hover ? Color.Lerp(Color.White, style.Accent, 0.35f) : Color.White);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var o = pass == 0 ? new Vector2(1.5f) : Vector2.Zero; //(a soft shadow first)
+                var c = pass == 0 ? Color.Black * 0.45f : ink;
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, o + new Vector2(-10, 3), new Vector2(17, 6), 3, c);   //tracks
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, o + new Vector2(-9, -3), new Vector2(13, 7), 2, c);  //body
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, o + new Vector2(-6, -9), new Vector2(7, 7), 2, c);   //cab
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, o + new Vector2(8, -6), new Vector2(3, 14), 1, c);   //blade
+                SimiOS.Client.UI.Controls.UIRounded.Draw(this, batch, o + new Vector2(4, 0), new Vector2(5, 2), 1, c);     //arm
+            }
         }
     }
 }

@@ -29,6 +29,8 @@ namespace FSO.HIT
         //non static stuff
 
         private Dictionary<string, HITSound> ActiveEvents; //events that are active are reused for all objects calling that event.
+        /// <summary>SimiOS tests: the events playing now.</summary>
+        public string DebugActive() { lock (ActiveEvents) return string.Join(", ", ActiveEvents.Select(x => x.Key + (x.Value.Dead ? "(dead)" : ""))); }
         private List<HITSound> Sounds;
         private int[] Globals; //SimSpeed 0x64 to CampfireSize 0x87.
         private HITTVOn TVEvent;
@@ -167,10 +169,14 @@ namespace FSO.HIT
             return player;
         }
 
+        /// <summary>SimiOS tests: told of every sound event asked for, and whether the game knows it.</summary>
+        public static System.Action<string, bool> DebugEvent;
+
         public HITSound PlaySoundEvent(string evt)
         {
             if (DISABLE_SOUND) return null;
             evt = evt.ToLowerInvariant();
+            DebugEvent?.Invoke(evt, FSO.Content.Content.Get().Audio.Events?.ContainsKey(evt) == true);
             if (evt.StartsWith("nc_")) NightclubMode = true;
             HITThread InterruptBlocker = null; //the thread we have to wait for to finish before we begin.
             if (ActiveEvents.ContainsKey(evt))
@@ -220,6 +226,17 @@ namespace FSO.HIT
                     TrackID = evtent.TrackID;
                     var track = content.Audio.GetTrack(TrackID, 0, evtent.ResGroup);
                     if (track != null && track.SubroutineID != 0) SubroutinePointer = track.SubroutineID;
+                    //SimiOS: TS1's piano event ("piano_play", kPlayPiano) has no track of its own: it runs the
+                    //sound tables' "PlayPiano" subroutine, on its own track (it was silent)
+                    if (SubroutinePointer == 0 && evtent.EventType == HITEvents.kPlayPiano)
+                    {
+                        var c = evtent.ResGroup?.hsm?.Constants;
+                        if (c != null && c.TryGetValue("playpiano", out var sub))
+                        {
+                            SubroutinePointer = (uint)sub;
+                            if (c.TryGetValue("tkd_playpiano", out var tkd)) TrackID = (uint)tkd;
+                        }
+                    }
                 }
                 else
                 {

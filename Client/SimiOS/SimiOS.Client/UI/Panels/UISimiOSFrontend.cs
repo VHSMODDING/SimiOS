@@ -82,9 +82,9 @@ namespace SimiOS.Client.UI.Panels
                 //the controlled Sim's head on the main button, the household's heads above it
                 SelectedHead = new UISelectedHead(screen);
                 Add(SelectedHead);
-                FamilyHeads = new UIFamilyHeads(screen);
+                FamilyHeads = new UIFamilyHeads(screen) { Bubble = SelectedHead };
                 Add(FamilyHeads);
-                Bulldozer = new UIBulldozerButton(screen);
+                Bulldozer = new UIBulldozerButton(screen) { Visible = false }; //(buy and build modes only)
                 Add(Bulldozer);
                 PlaceHeads();
             }
@@ -126,12 +126,14 @@ namespace SimiOS.Client.UI.Panels
             SelectedHead.Position = DesktopUCP.Position + new Vector2(55, 42);
             FamilyHeads.Position = DesktopUCP.Position + new Vector2(55, -70);
             FamilyHeads.MaxHeight = Math.Max(200, DesktopUCP.Y - 120);
-            //between build mode (179,80) and options (242,165)
-            if (Bulldozer != null) Bulldozer.Position = DesktopUCP.Position + new Vector2(252, 146);
+            //beside the eyedropper and the undo arrow (its centre)
+            if (Bulldozer != null) Bulldozer.Position = DesktopUCP.Position + new Vector2(222, 174);
         }
 
         private void ModeChanged(UIMainPanelMode obj)
         {
+            //the bulldozer only in buy and build modes
+            if (Bulldozer != null) Bulldozer.Visible = obj == UIMainPanelMode.BUY || obj == UIMainPanelMode.BUILD;
             Clock?.SetHidden(obj != UIMainPanelMode.LIVE);
             DesktopUCP?.SetMode(obj);
             var lotType = MainPanel.GetLotType(true);

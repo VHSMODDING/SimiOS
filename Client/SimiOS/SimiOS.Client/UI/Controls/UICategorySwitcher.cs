@@ -34,6 +34,8 @@ namespace SimiOS.Client.UI.Controls
         private const int ROW_RADIUS = 18;
         /// <summary>Size of the row's icons (live mode's are smaller than the catalog's).</summary>
         public float RowScale = 1f;
+        /// <summary>Where the category row's tab ends, in the parent's coordinates (the search tab follows it).</summary>
+        public float RowEnd => X + CatSwitchButtons.Count * ROW_STEP + 12;
         private float ROW_STEP => 78 * RowScale;
         private int ROW_Y => -(int)(65 * RowScale + 13); //(the row sits on the bar)
 

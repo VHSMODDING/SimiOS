@@ -916,6 +916,14 @@ namespace FSO.SimAntics.Engine
                 else if (avatar.IsPet) return null; //not allowed
 
                 var isVisitor = avatar.GetPersonData(VMPersonDataVariable.PersonType) == 1 && avatar.GetPersonData(VMPersonDataVariable.GreetStatus) < 2;
+                //SimiOS: on downtown, vacation and studio lots the game makes every Sim a "visitor" (person main loop),
+                //the player's own too; the played household's Sims are never visitors for their own pie menus (else
+                //Superstar's stage, pool table, socials with the townies... offered them nothing)
+                var played = Context.VM.TS1State?.CurrentFamily?.FamilyGUIDs;
+                if (isVisitor && played != null && System.Array.IndexOf(played, avatar.Object.OBJ.GUID) >= 0) isVisitor = false;
+                //(multiplayer: the other player's Sims, visiting, are played too; they are in the lot's state)
+                var guests = Context.VM.TS1State?.VisitorOf;
+                if (isVisitor && guests != null && guests.ContainsKey(avatar.Object.OBJ.GUID)) isVisitor = false;
                 //avatar.ObjectID != Context.VM.GetGlobalValue(3);
                 var debugTrees = false;
 

@@ -127,6 +127,8 @@ namespace FSO.Content.TS1
                     if (obj.Person) PersonGUIDs.Add(obj.GUID);
                     if (obj.InCatalog)
                     {
+                        var fixedPrice = TSOImport.FixedPrice(obj.Item.GUID);
+                        if (fixedPrice > 0) obj.Item.Price = fixedPrice;
                         ItemsByCategory[obj.Item.Category].Add(obj.Item);
                         ItemsByGUID[obj.GUID] = obj.Item;
                     }
@@ -304,6 +306,13 @@ namespace FSO.Content.TS1
                         TSOCode = true
                     };
                     res.Recache(); //assemble again, now on TSO's primitives
+                    //(the few objects TSO priced at §0-1, as its catalog set their prices elsewhere: the price
+                    //they're bought and sold at)
+                    foreach (var objd in iff.List<FSO.Files.Formats.IFF.Chunks.OBJD>() ?? new List<FSO.Files.Formats.IFF.Chunks.OBJD>())
+                    {
+                        var p = TSOImport.FixedPrice(objd.GUID);
+                        if (p > 0) objd.Price = (ushort)p;
+                    }
                     return res;
                 }
                 return new GameObjectResource(iff, null, null, reference.FileName, ContentManager);

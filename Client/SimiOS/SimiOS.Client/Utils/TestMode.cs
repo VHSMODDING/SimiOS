@@ -1280,6 +1280,41 @@ namespace SimiOS.Client.Utils
                     Log("undo: can=" + BuildUndo.CanUndo);
                     BuildUndo.Undo();
                     break;
+                case "watchtype":
+                    FSO.SimAntics.VMAvatar.DebugPersonType = (a, v) => { if (a.Name != null && a.Name.StartsWith(arg)) Log("persontype " + a.Name + " := " + v + " in " + string.Join(" < ", a.Thread.Stack.AsEnumerable().Reverse().Take(5).Select(f => (f.CodeOwner?.OBJ?.ChunkLabel ?? "?") + ":" + f.Routine?.Rti?.Name + "#" + f.InstructionPointer))); };
+                    break;
+                case "watchsound":
+                    FSO.HIT.HITVM.DebugEvent = (e, known) => Log("sound " + e + (known ? "" : " (unknown)"));
+                    break;
+                case "activesounds":
+                    Log("activesounds " + FSO.HIT.HITVM.Get().DebugActive());
+                    break;
+                case "soundinfo":
+                    {
+                        var au = FSO.Content.Content.Get().Audio;
+                        if (au.Events == null || !au.Events.TryGetValue(arg, out var ev)) { Log("soundinfo " + arg + ": unknown"); break; }
+                        var tr = au.GetTrack(ev.TrackID, 0, ev.ResGroup);
+                        Log("soundinfo " + arg + ": type " + ev.EventType + " track " + ev.TrackID + " -> " + (tr == null ? "none" : ("sub " + tr.SubroutineID + " sound " + tr.SoundID)) + " group " + (ev.ResGroup?.hit != null));
+                    }
+                    break;
+                case "dumpicon": //dumpicon <object>: its action icon, before and after the background is taken off
+                    {
+                        var io = vm.Entities.FirstOrDefault(x => x.ToString().IndexOf(arg, StringComparison.OrdinalIgnoreCase) >= 0);
+                        var ic = io == null ? null : SimiOS.Client.UI.Model.UIIconCache.GetObject(io);
+                        if (ic == null) { Log("dumpicon: none"); break; }
+                        using (var f1 = File.Create(Path.Combine(OutDir, "icon_raw.png"))) ic.SaveAsPng(f1, ic.Width, ic.Height);
+                        var k2 = SimiOS.Client.UI.Controls.UIInteraction.WithoutBackground(ic);
+                        using (var f2 = File.Create(Path.Combine(OutDir, "icon_keyed.png"))) k2.SaveAsPng(f2, k2.Width, k2.Height);
+                        Log("dumpicon " + io + " " + ic.Width + "x" + ic.Height + " keyed=" + (k2 != ic));
+                    }
+                    break;
+                case "simvars": //the selected Sim's id against global 3 (the selected Sim), age, mood
+                    {
+                        var sv = screen.SelectedAvatar;
+                        Log("simvars global3=" + vm.GetGlobalValue(3) + " me=" + sv?.ObjectID + " age=" + sv?.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)58)
+                            + " mood=" + sv?.GetMotiveData(FSO.SimAntics.Model.VMMotive.Mood) + " persontype=" + sv?.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.PersonType));
+                    }
+                    break;
                 case "nbmode": //nbmode <2 downtown, 3 vacation, 4 home, 5 studio, 7 magic>: as the map's dock buttons do
                     screen.NeighSwitcher?.PopMode(ushort.Parse(arg));
                     Log("nbmode " + arg);

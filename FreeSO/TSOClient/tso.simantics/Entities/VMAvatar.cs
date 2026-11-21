@@ -863,10 +863,14 @@ namespace FSO.SimAntics
             }
         }
 
+        /// <summary>SimiOS tests: told when a person type is set (to find who makes a Sim a visitor).</summary>
+        public static Action<VMAvatar, short> DebugPersonType;
+
         public virtual bool SetPersonData(VMPersonDataVariable variable, short value)
         {
             if ((ushort)variable > 100) throw new Exception("Person Data out of bounds!");
             if (!(TSOState is VMTSOAvatarState) && IsTSOOnlyPersonData(variable)) return true; //nowhere to keep it in TS1
+            if (variable == VMPersonDataVariable.PersonType && DebugPersonType != null) DebugPersonType(this, value);
             VMTSOJobInfo jobInfo;
             switch (variable)
             {

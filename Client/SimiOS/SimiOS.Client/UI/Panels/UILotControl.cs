@@ -202,7 +202,9 @@ namespace SimiOS.Client.UI.Panels
                 && info.Title != "SimAntics Exception!" && Parent is TS1GameScreen noteScreen && noteScreen.Notifications != null)
             {
                 TestMode.Log("notification \"" + info.Title + "\": " + (info.Message ?? "").Replace("\n", " "));
-                noteScreen.Notifications.Add(info.Title, info.Message);
+                //the expansions' welcome letters: once per save
+                var helpLetter = info.Caller?.Object?.OBJ != null && ShownNotices.IsHelpSystem(info.Caller.Object.OBJ.GUID);
+                if (!helpLetter || ShownNotices.FirstTime(info.Title, info.Message)) noteScreen.Notifications.Add(info.Title, info.Message);
                 if (info.Block)
                 {
                     LastDialogID = info.DialogID;

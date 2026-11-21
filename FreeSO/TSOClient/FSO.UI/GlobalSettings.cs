@@ -87,6 +87,7 @@ namespace FSO.Client
             { "ElderDays", "30" },
             { "TrafficEnabled", "true" },
             { "TrafficIntervalSeconds", "12" },
+            { "TrafficSound", "true" },
             { "NeighbourhoodCity", "simville" },
             { "CurrentSave", "" },
             { "WeatherMode", "auto" },
@@ -193,6 +194,8 @@ namespace FSO.Client
         public bool TrafficEnabled { get; set; }
         /// <summary>SimiOS: average real seconds (at speed 1) between passing cars.</summary>
         public int TrafficIntervalSeconds { get; set; }
+        /// <summary>SimiOS: the passing cars' engines and horns.</summary>
+        public bool TrafficSound { get; set; }
         /// <summary>SimiOS: map used for the open neighbourhood ("simville" or "sunrisecrater").</summary>
         public string NeighbourhoodCity { get; set; }
         /// <summary>SimiOS: "auto", "off", "rain", "storm", "snow" or "hail".</summary>

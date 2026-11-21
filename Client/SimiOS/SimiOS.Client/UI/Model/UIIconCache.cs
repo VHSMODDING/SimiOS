@@ -128,7 +128,7 @@ namespace SimiOS.Client.UI.Model
             var HeadCamera = new BasicCamera(GameFacade.GraphicsDevice, new Vector3(0.0f, 7.0f, -17.0f), Vector3.Zero, Vector3.Up);
 
             var pos2 = m_Head.Skeleton.GetBone("HEAD").AbsolutePosition;
-            pos2.Y += 0.1f;
+            pos2.Y += 0.2f; //(the head a little lower in the picture: the hair isn't cut at the top)
             HeadCamera.Position = new Vector3(0, pos2.Y, 12.5f);
             HeadCamera.FOV = (float)Math.PI / 3f;
             HeadCamera.Target = pos2;
@@ -140,7 +140,7 @@ namespace SimiOS.Client.UI.Model
             m_Head.Scene = HeadScene;
             m_Head.Scale = new Vector3(1f);
 
-            HeadCamera.Zoom = 13f;
+            HeadCamera.Zoom = 12f;
 
             //rotate camera, similar to pie menu
 
