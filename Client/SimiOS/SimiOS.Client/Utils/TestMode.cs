@@ -394,6 +394,7 @@ namespace SimiOS.Client.Utils
                                 + string.Join(", ", screen.GetChildren().Select(c => c.GetType().Name + (c.Visible ? "" : "(hidden)"))));
                             break;
                         case "playhouse": screen.PlayHouse(short.Parse(arg), null); break;
+                        case "nbmode": screen.NeighSwitcher?.PopMode(ushort.Parse(arg)); Log("nbmode " + arg); break;
                         default: Log("map: unknown command " + name); break;
                     }
                 }
@@ -1274,6 +1275,10 @@ namespace SimiOS.Client.Utils
                                 }
                         Log("placefree " + pf[0] + " -> " + (PlacedTest == null ? "no room" : PlacedTest + " at " + PlacedTest.Position));
                     }
+                    break;
+                case "nbmode": //nbmode <2 downtown, 3 vacation, 4 home, 5 studio, 7 magic>: as the map's dock buttons do
+                    screen.NeighSwitcher?.PopMode(ushort.Parse(arg));
+                    Log("nbmode " + arg);
                     break;
                 case "exitlot": //back to the neighbourhood map, as the game does on leaving
                     screen.ExitLot();

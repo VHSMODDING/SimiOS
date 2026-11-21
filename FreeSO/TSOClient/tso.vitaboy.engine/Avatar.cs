@@ -480,7 +480,8 @@ namespace FSO.Vitaboy
             }
 
             //skip drawing shadows if we're drawing id
-            if (LightPositions == null || effect.CurrentTechnique == effect.Techniques[1]) return;
+            //SimiOS: the head object (the plumbob) shows without the advanced lighting too
+            if (LightPositions == null || effect.CurrentTechnique == effect.Techniques[1]) { DrawHeadObject(device, effect); return; }
 
             if (ShadBuf == null)
             {

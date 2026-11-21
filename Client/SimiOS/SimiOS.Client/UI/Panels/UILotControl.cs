@@ -958,7 +958,9 @@ namespace SimiOS.Client.UI.Panels
 
 
             //update plumbbob
-            var plumb = Content.Get().RCMeshes.Get("arrow.fsom");
+            //the plumbob (SimiOS), coloured by the selected Sim's mood
+            var plumb = SimiOS.Client.Utils.Plumbob.Mesh;
+            if (ActiveEntity is VMAvatar moodSim) SimiOS.Client.Utils.Plumbob.SetMood(moodSim.GetMotiveData(FSO.SimAntics.Model.VMMotive.Mood));
             foreach (VMAvatar avatar in vm.Context.ObjectQueries.Avatars)
             {
                 if (avatar.Avatar == null) continue;

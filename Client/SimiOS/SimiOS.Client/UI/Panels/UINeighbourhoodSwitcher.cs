@@ -40,7 +40,7 @@ namespace SimiOS.Client.UI.Panels
                 });
             });
             AddBtn(LeftBtns, "ngbh_opt.png", (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true));
-            if (mode != 4) AddBtn(LeftBtns, "ngbh_back.png", (btn) => PopMode(4));
+            if (mode != 4) AddBtn(LeftBtns, "ngbh_home.png", (btn) => PopMode(4)); //(back to the home neighbourhood: the game's neighbourhood icon)
 
             if (mode != 2 && !moveIn) AddBtn(RightBtns, "ngbh_downt.png", (btn) => PopMode(2));
             if (mode != 3 && !moveIn) AddBtn(RightBtns, "ngbh_vacat.png", (btn) => PopMode(3));
@@ -104,7 +104,9 @@ namespace SimiOS.Client.UI.Panels
         private UIElasticButton AddBtn(List<UIElasticButton> targ, string imgname, ButtonClickDelegate onClick)
         {
             var ui = Content.Get().CustomUI;
-            var btn = new UIElasticButton(SimiOS.Client.UI.Controls.UITheme.Tint(ui.Get(imgname).Get(GameFacade.GraphicsDevice), imgname)); //(in the theme colour)
+            var tex = ui.Get(imgname)?.Get(GameFacade.GraphicsDevice);
+            if (tex == null) { System.Console.WriteLine("neighbourhood dock: no " + imgname); return null; } //(a missing icon: no button, no crash)
+            var btn = new UIElasticButton(SimiOS.Client.UI.Controls.UITheme.Tint(tex, imgname)); //(in the theme colour)
             btn.OnButtonClick += onClick;
             targ.Add(btn);
             Add(btn);

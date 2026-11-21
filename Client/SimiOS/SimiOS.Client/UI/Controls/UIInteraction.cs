@@ -123,8 +123,18 @@ namespace SimiOS.Client.UI.Controls
         public override void Draw(UISpriteBatch batch)
         {
             base.Draw(batch);
-            DrawLocalTexture(batch, Background, null, new Vector2(-Background.Width, -Background.Height)/2, Vector2.One, SimiOS.Client.UI.Controls.UITheme.Current.ButtonTop); //(the theme's colour)
+            //a square tile with soft corners, in the interface's glass style (the theme's colours), the icon on it
             var iconSize = (Active) ? 74f : 37f;
+            var tile = iconSize + (Active ? 16f : 9f);
+            var th = UITheme.Current;
+            if (Rim != null)
+            {
+                //the action being done: a yellow halo behind the tile (shrinking onto it when it starts)
+                var side = (tile + 10) * RimScale;
+                UIRounded.Draw(this, batch, new Vector2(-side / 2), new Vector2(side), (int)(side * 0.26f), Color.Yellow * (0.9f * (2 - RimScale)));
+            }
+            UIRounded.DrawPanel(this, batch, new Vector2(-tile / 2), new Vector2(tile), (int)(tile * 0.24f), th.ButtonTop, th.ButtonBottom,
+                Color.White * 0.35f, 0.12f, 0.3f);
             if (Icon != null)
             {
                 if (Icon.Width/(float)Icon.Height < 1.1f)
@@ -134,7 +144,6 @@ namespace SimiOS.Client.UI.Controls
                 else DrawLocalTexture(batch, Icon, new Rectangle(0, 0, Icon.Width / 2, Icon.Height), new Vector2(iconSize / -2, iconSize / -2), new Vector2(iconSize / Icon.Height, iconSize / Icon.Height));
             }
             if (Overlay != null) DrawLocalTexture(batch, Overlay, null, new Vector2(Overlay.Width, Overlay.Height) * (OverlayScale/-2), new Vector2(OverlayScale), Color.White * (2 - OverlayScale));
-            if (Rim != null) DrawLocalTexture(batch, Rim, null, new Vector2(Rim.Width, Rim.Height) * (RimScale / -2), new Vector2(RimScale), Color.Yellow * (2-RimScale));
         }
 
         public override Rectangle GetBounds()

@@ -56,6 +56,7 @@ namespace SimiOS.Client.UI.Screens
 
         //for TS1 hybrid mode
         public UINeighborhoodSelectionPanel TS1NeighPanel;
+        public UINeighbourhoodSwitcher NeighSwitcher; //(the map's dock)
         public FAMI ActiveFamily;
         private ushort CurrentNeighborhoodMode = 4; // default to Normal/Old Town
 
@@ -388,6 +389,7 @@ namespace SimiOS.Client.UI.Screens
             var previewPanel = TS1NeighPanel;
             if (!moveInMode) GameThread.NextUpdate((st) => previewPanel.SavePreview(SaveManager.CurrentPreviewPath));
             var switcher = new UINeighbourhoodSwitcher(TS1NeighPanel, neighborhoodMode, moveInMode);
+            NeighSwitcher = switcher;
             TS1NeighPanel.OnHouseSelect += (house) =>
             {
                 //multiplayer: not the other player's lot or household (each player has their own)

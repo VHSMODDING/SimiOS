@@ -58,6 +58,7 @@ namespace SimiOS.Client.UI.Controls
         public int Arrow;
         public int MotiveValue;
         public int OldMotiveValue = -200;
+        private float Shown = -1;
         private Queue<int> ChangeBuffer = new Queue<int>();
 
         public Texture2D ArrowGfx;
@@ -90,7 +91,11 @@ namespace SimiOS.Client.UI.Controls
             if (Arrow > TargetArrow) Arrow--;
             if (Arrow < TargetArrow) Arrow++;
 
-            Value = (MotiveValue+100) / 200f;
+            //the bar glides to the need's value (the game changes it in steps)
+            var target = (MotiveValue + 100) / 200f;
+            if (Shown < 0 || Math.Abs(target - Shown) > 0.5f) Shown = target; //(first value, or another Sim: at once)
+            else Shown += (target - Shown) * Math.Min(1f, (float)state.Time.ElapsedGameTime.TotalSeconds * 5f);
+            Value = Shown;
 
             ArrowCycle += Arrow / 240f;
             if (ArrowCycle < 0) ArrowCycle += 14f;
