@@ -79,6 +79,32 @@ namespace SimiOS.Client
         [DllImport("libSDL2-2.0.0.dylib", CallingConvention = CallingConvention.Cdecl)]
         private static extern void SDL_GL_GetDrawableSize(IntPtr window, out int width, out int height);
 
+        [DllImport("libSDL2-2.0.0.dylib", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int SDL_SetWindowFullscreen(IntPtr window, uint flags);
+        private const uint SDL_WINDOW_FULLSCREEN_DESKTOP = 0x00001001;
+
+        /// <summary>
+        /// Full screen or a window, at once. On the Mac, SDL's own full screen (the desktop's size): MonoGame's toggle
+        /// also resizes the back buffer itself, at odds with the Retina drawable handled here (CheckMacDrawableSize
+        /// follows the new size). Elsewhere, MonoGame's toggle.
+        /// </summary>
+        public static void ApplyFullScreen(bool full)
+        {
+            var game = GameFacade.Game;
+            if (game == null) return;
+            if (OperatingSystem.IsMacOS())
+            {
+                try
+                {
+                    if (game.Window.Handle != IntPtr.Zero) SDL_SetWindowFullscreen(game.Window.Handle, full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+                    return;
+                }
+                catch (Exception) { }
+            }
+            var gdm = GameFacade.GraphicsDeviceManager;
+            if (gdm != null && gdm.IsFullScreen != full) gdm.ToggleFullScreen();
+        }
+
         /// <summary>
         /// MonoGame's macOS window size is expressed in logical points while
         /// the OpenGL drawable can be backed by twice as many Retina pixels.
@@ -318,10 +344,7 @@ namespace SimiOS.Client
                 SetWindowIcon();
             }
 
-            if (!GlobalSettings.Default.Windowed && !GameFacade.GraphicsDeviceManager.IsFullScreen)
-            {
-                GameFacade.GraphicsDeviceManager.ToggleFullScreen();
-            }
+            if (!GlobalSettings.Default.Windowed) ApplyFullScreen(true);
         }
 
         private void SaveGraphicsModePreference(GlobalGraphicsMode obj)

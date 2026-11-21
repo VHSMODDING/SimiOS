@@ -59,6 +59,7 @@ namespace FSO.SimAntics.NetPlay.Model
             { VMCommandType.SM64Event, typeof(VMNetSM64EventCmd) },
             { VMCommandType.SM64AnimData, typeof(VMNetSM64AnimDataCmd) },
             { VMCommandType.Casino, typeof(VMNetCasinoCmd) },
+            { VMCommandType.FreeWill, typeof(VMNetFreeWillCmd) },
         };
         public static Dictionary<Type, VMCommandType> ReverseMap = CmdMap.ToDictionary(x => x.Value, x => x.Key);
 
@@ -172,6 +173,7 @@ namespace FSO.SimAntics.NetPlay.Model
         SM64Position = 46,
         SM64Event = 47,
         SM64AnimData = 48,
-        Casino = 49 //SimiOS casino chips and games
+        Casino = 49, //SimiOS casino chips and games
+        FreeWill = 50 //SimiOS: the host's free will setting, for every player on the lot
     }
 }

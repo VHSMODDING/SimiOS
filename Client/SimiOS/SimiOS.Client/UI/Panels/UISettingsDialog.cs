@@ -88,8 +88,7 @@ namespace SimiOS.Client.UI.Panels
             screenMode.OnButtonClick += (b) =>
             {
                 Settings.Windowed = !Settings.Windowed;
-                var gdm = FSO.Client.GameFacade.GraphicsDeviceManager;
-                if (gdm != null && gdm.IsFullScreen == Settings.Windowed) gdm.ToggleFullScreen();
+                SimiOS.Client.SimiOSGame.ApplyFullScreen(!Settings.Windowed);
                 refreshScreen();
             };
             refreshScreen();
@@ -109,6 +108,15 @@ namespace SimiOS.Client.UI.Panels
             };
             refreshTheme();
             Add(theme);
+            //the pie menu's buttons: in that colour, or the classic dark blue
+            var pieColour = new UIBigButton(false) { Width = COL_W };
+            pieColour.Position = new Vector2(col3, 552);
+            Action refreshPie = () => pieColour.Caption = Settings.PieMenuThemed
+                ? Lang.T("Menu d'actions : couleur de l'interface", "Action menu: interface colour")
+                : Lang.T("Menu d'actions : bleu classique", "Action menu: classic blue");
+            pieColour.OnButtonClick += (b) => { Settings.PieMenuThemed = !Settings.PieMenuThemed; refreshPie(); };
+            refreshPie();
+            Add(pieColour);
 
             restartNote = Text(col2, 650, Lang.T("Au prochain lancement du jeu", "From the next launch"), 18, new Color(200, 238, 245));
             restartNote.Visible = false;
@@ -126,6 +134,10 @@ namespace SimiOS.Client.UI.Panels
             };
             refreshWeather();
             Add(weather);
+
+            //the Sims' free will: they eat, sleep, wash, play and talk on their own when they feel like it
+            Title(col3, 245, Lang.T("Autonomie des Sims", "Sims' free will"));
+            Toggle(col3, 305, () => FSO.SimAntics.VM.FreeWillEnabled, (v) => SimiOS.Client.Utils.FreeWill.Set(v));
 
 
             //installation and language: needs a restart, since all game data is reloaded

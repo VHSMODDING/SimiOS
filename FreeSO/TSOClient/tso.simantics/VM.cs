@@ -322,8 +322,12 @@ namespace FSO.SimAntics
             }
         }
 
+        /// <summary>SimiOS: told of every command this machine sends, before it is sent (build mode undo).</summary>
+        public static Action<VM, VMNetCommandBodyAbstract> OnSendCommand;
+
         public void SendCommand(VMNetCommandBodyAbstract cmd)
         {
+            OnSendCommand?.Invoke(this, cmd);
             cmd.ActorUID = MyUID;
             Driver.SendCommand(cmd);
         }

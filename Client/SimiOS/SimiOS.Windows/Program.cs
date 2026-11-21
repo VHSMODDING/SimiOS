@@ -297,6 +297,23 @@ namespace SimiOS.Windows
 
         public static Tuple<byte[], int, int> BitmapReader(Stream str)
         {
+            //SimiOS: ImageSharp first, as on the Mac (GDI+ refuses some images, such as cursors of the Steam Legacy
+            //Collection); GDI+ only if ImageSharp can't read it. Both give RGBA in memory.
+            var start = str.CanSeek ? str.Position : 0;
+            try
+            {
+                using (var sharp = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(str))
+                {
+                    var pixels = new byte[sharp.Width * sharp.Height * 4];
+                    sharp.CopyPixelDataTo(pixels);
+                    return new Tuple<byte[], int, int>(pixels, sharp.Width, sharp.Height);
+                }
+            }
+            catch (Exception)
+            {
+                if (!str.CanSeek) throw;
+                str.Seek(start, SeekOrigin.Begin);
+            }
             Bitmap image = (Bitmap)Bitmap.FromStream(str);
             try
             {

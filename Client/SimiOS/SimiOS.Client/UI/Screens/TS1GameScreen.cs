@@ -1084,6 +1084,8 @@ namespace SimiOS.Client.UI.Screens
                 if (CityNet.Connected) LotNet.Host(Driver as VMServerDriver);
                 LoadSurrounding(short.Parse(lotName.Substring(lotName.Length - 6, 2)));
                 var gameSettings = GlobalSettings.Default;
+                BuildUndo.Attach(vm, Driver); //(build and buy mode undo: a fresh history for this lot)
+                FreeWill.Apply(this); //(the free will setting, in the lot's state)
                 //TS1's "activate the help system?" question: only at the very first game (not on shared lots, where
                 //both players' VMs must read the same values)
                 FSO.SimAntics.Engine.Utils.VMMemory.HelpQuestionAsked = gameSettings.HelpQuestionAsked && !CityNet.Connected && !RemoteVisit;

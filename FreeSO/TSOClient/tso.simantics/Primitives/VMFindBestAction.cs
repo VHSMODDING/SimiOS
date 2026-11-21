@@ -103,7 +103,10 @@ namespace FSO.SimAntics.Primitives
             // Check if free will is disabled for player family Sims
             // Visitors (PersonType == 1) and pets should still have autonomy
             var visitor = (caller.GetPersonData(VMPersonDataVariable.PersonType) == 1);
-            if (!VM.FreeWillEnabled && !visitor && !caller.IsPet)
+            //SimiOS: the setting is the lot's (the host's, VMNetFreeWillCmd), the same in every player's game
+            var lotState = context.VM.TS1State;
+            var freeWillOff = lotState != null ? lotState.FreeWillOff : !VM.FreeWillEnabled;
+            if (freeWillOff && !visitor && !caller.IsPet)
             {
                 // Free will is disabled and this is a player family Sim (not visitor, not pet)
                 // Return false to indicate no autonomous action was chosen
@@ -124,9 +127,14 @@ namespace FSO.SimAntics.Primitives
 
             // === HAPPY CALCULATION ===
 
-            var newStyle = false;
-            // TODO: new style
-            var weights = newStyle ? new float[9] : new float[9] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }; //TODO: weights from curves for new
+            //SimiOS: each need weighs by how urgent it is, from the game's happy weight curves (a nearly empty bladder
+            //counts far more than a little boredom), instead of all needs weighing the same
+            var weights = new float[9];
+            for (int i = 0; i < 9; i++)
+            {
+                var curve = (happyCurve != null && i < happyCurve.Length) ? happyCurve[i] : null;
+                weights[i] = curve == null ? 1 : Math.Max(0.01f, curve.GetPoint(caller.GetMotiveData(WeightMotives[i])));
+            }
             var totalWeight = weights.Sum();
             for (int i = 0; i < 9; i++) weights[i] /= totalWeight;
             var minScore = (caller.GetPersonData(VMPersonDataVariable.Posture) > 0) ? 1e-6 : 1e-7;
@@ -165,6 +173,9 @@ namespace FSO.SimAntics.Primitives
                 foreach (var entry in obj.TreeTable.AutoInteractions)
                 {
                     var id = entry.TTAIndex;
+                    //SimiOS: an action this Sim chose on their own lately waits a while before being chosen again
+                    if (lotState?.AutoLockout != null && lotState.AutoLockout.TryGetValue(LockoutKey(caller, obj, id), out var until)
+                        && context.VM.Scheduler.CurrentTickID < until) continue;
                     if (inUse && !obj.TreeTable.Interactions.Any(x => x.JoiningIndex == id)) continue;
                     var advertisements = entry.ActiveMotiveEntries; //TODO: cache this
                     if (advertisements.Length == 0) continue; //no ads on this object.
@@ -311,6 +322,15 @@ namespace FSO.SimAntics.Primitives
             var qaction = selection.Callee.GetAction(selection.ID, context.Caller, context.VM.Context, false, new short[] { selection.Param0, 0, 0, 0 });
             if (qaction != null)
             {
+                if (lotState != null)
+                {
+                    //(about two hours of game time)
+                    var now = context.VM.Scheduler.CurrentTickID;
+                    var lockTicks = (uint)Math.Max(1, context.VM.Context.Clock.TicksPerMinute) * LOCKOUT_MINUTES;
+                    var expired = lotState.AutoLockout.Where(x => x.Value <= now).Select(x => x.Key).ToList();
+                    foreach (var key in expired) lotState.AutoLockout.Remove(key);
+                    lotState.AutoLockout[LockoutKey(caller, selection.Callee, selection.ID)] = now + lockTicks;
+                }
                 qaction.Priority = (short)VMQueuePriority.Autonomous;
                 context.Caller.Thread.EnqueueAction(qaction);
                 context.StackObject = selection.Callee;
@@ -321,6 +341,11 @@ namespace FSO.SimAntics.Primitives
             }
             
         }
+
+        private const uint LOCKOUT_MINUTES = 120;
+
+        private static long LockoutKey(VMEntity sim, VMEntity obj, uint interaction) =>
+            ((long)(ushort)sim.ObjectID << 32) | ((long)(ushort)obj.ObjectID << 16) | (interaction & 0xFFFF);
 
         private List<VMPieMenuInteraction> TakeTopActions(List<VMPieMenuInteraction> list, int count)
         {

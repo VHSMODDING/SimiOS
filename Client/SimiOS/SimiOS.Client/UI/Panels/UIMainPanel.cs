@@ -605,9 +605,7 @@ namespace SimiOS.Client.UI.Panels
             var toggleButton = new UICatButton(Content.Get().CustomUI.Get("opt_freewill.png").Get(GameFacade.GraphicsDevice));
             toggleButton.Position = new Vector2(buttonX - 50, 16);
             toggleButton.OnButtonClick += (btn) => {
-                VM.FreeWillEnabled = !VM.FreeWillEnabled;
-                GlobalSettings.Default.TS1FreeWill = VM.FreeWillEnabled;
-                GlobalSettings.Default.Save();
+                SimiOS.Client.Utils.FreeWill.Set(!VM.FreeWillEnabled);
                 updateLabel();
             };
             

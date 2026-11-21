@@ -30,6 +30,7 @@ namespace FSO.SimAntics.Engine
 
         protected void PopulateRoutineFields(BHAV bhav, VMRoutine routine)
         {
+            SimiOSPatches.Apply(bhav);
             routine.Locals = bhav.Locals;
             routine.Arguments = bhav.Args;
             routine.Type = bhav.Type;

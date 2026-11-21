@@ -81,6 +81,7 @@ namespace FSO.Client
             { "SurroundingLotMode", "2" },
             { "AgingEnabled", "true" },
             { "HelpQuestionAsked", "false" },
+            { "PieMenuThemed", "true" },
             { "AdultLifespanDays", "60" },
             { "ChildhoodDays", "20" },
             { "ElderDays", "30" },
@@ -178,6 +179,8 @@ namespace FSO.Client
         public bool AgingEnabled { get; set; }
         /// <summary>SimiOS: TS1's "activate the help system?" question was asked once already (at the first game).</summary>
         public bool HelpQuestionAsked { get; set; }
+        /// <summary>SimiOS: the pie menu's buttons in the interface's colour (or the classic dark blue).</summary>
+        public bool PieMenuThemed { get; set; }
         /// <summary>SimiOS: folder of the save being played (empty: the original UserData).</summary>
         public string CurrentSave { get; set; }
         /// <summary>SimiOS: in-game days a Sim stays a child before growing up.</summary>

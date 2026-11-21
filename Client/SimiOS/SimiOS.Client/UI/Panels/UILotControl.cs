@@ -406,6 +406,19 @@ namespace SimiOS.Client.UI.Panels
                     else sim.Thread.Queue.RemoveAt(i);
                     TestMode.Log("travel: " + sim.Name + " stays behind (" + action.Name + ")");
                 }
+                //the vehicle keeps who it waits for (its "followers") in its own attributes: a Sim who stays behind
+                //is struck off, so the taxi, trolley... leaves with only the Sims chosen
+                foreach (var ent in vm.Entities)
+                {
+                    var label = ent.Object?.OBJ?.ChunkLabel ?? "";
+                    if (!label.StartsWith("Car", StringComparison.OrdinalIgnoreCase)) continue;
+                    for (int a = 0; a < 16; a++)
+                    {
+                        if (ent.GetAttribute(a) != sim.ObjectID) continue;
+                        ent.SetAttribute(a, 0);
+                        TestMode.Log("travel: " + label + " no longer waits for " + sim.Name + " (attribute " + a + ")");
+                    }
+                }
             }
         }
 

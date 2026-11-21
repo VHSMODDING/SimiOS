@@ -1276,6 +1276,10 @@ namespace SimiOS.Client.Utils
                         Log("placefree " + pf[0] + " -> " + (PlacedTest == null ? "no room" : PlacedTest + " at " + PlacedTest.Position));
                     }
                     break;
+                case "undo": //take back the last build/buy change
+                    Log("undo: can=" + BuildUndo.CanUndo);
+                    BuildUndo.Undo();
+                    break;
                 case "nbmode": //nbmode <2 downtown, 3 vacation, 4 home, 5 studio, 7 magic>: as the map's dock buttons do
                     screen.NeighSwitcher?.PopMode(ushort.Parse(arg));
                     Log("nbmode " + arg);

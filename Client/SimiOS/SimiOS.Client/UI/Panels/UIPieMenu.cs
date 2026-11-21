@@ -19,6 +19,26 @@ namespace SimiOS.Client.UI.Panels
 {
     public class UIPieMenu : UIContainer
     {
+        /// <summary>
+        /// SimiOS: the pie menu's buttons in the interface's colour (its theme), or the classic dark blue, as chosen
+        /// in the settings.
+        /// </summary>
+        private static System.Collections.Generic.Dictionary<string, Microsoft.Xna.Framework.Graphics.Texture2D> PieTextures =
+            new System.Collections.Generic.Dictionary<string, Microsoft.Xna.Framework.Graphics.Texture2D>();
+        private static Microsoft.Xna.Framework.Graphics.Texture2D PieButtonTexture()
+        {
+            var gd = GameFacade.GraphicsDevice;
+            if (!FSO.Client.GlobalSettings.Default.PieMenuThemed) return TextureGenerator.GetPieButtonImg(gd);
+            var theme = SimiOS.Client.UI.Controls.UITheme.Current;
+            if (!PieTextures.TryGetValue(theme.Id, out var tex) || tex.IsDisposed)
+            {
+                var c = Color.Lerp(theme.ButtonBottom, Color.Black, 0.25f); //(a little darker: the white text stays easy to read)
+                tex = TextureGenerator.GenerateRoundedRectangle(gd, new Color(c.R, c.G, c.B), 27, 27, 6);
+                PieTextures[theme.Id] = tex;
+            }
+            return tex;
+        }
+
         public UIPieMenuItem m_PieTree;
         public List<UIButton> m_PieButtons;
         public UIPieMenuItem m_CurrentItem;
@@ -220,7 +240,7 @@ namespace SimiOS.Client.UI.Panels
                     Caption = elem.Name, // + ((elem.Category) ? "..." : ""),
                     CaptionStyle = (elem.ColorMod > 0) ? HighlightStyle : ButtonStyle,
                     ImageStates = 1,
-                    Texture = TextureGenerator.GetPieButtonImg(GameFacade.GraphicsDevice)
+                    Texture = PieButtonTexture()
                 };
 
                 double dir = (((double)i) / dirConfig) * Math.PI * 2;
@@ -263,7 +283,7 @@ namespace SimiOS.Client.UI.Panels
                     Caption = elem.Name + ((elem.Category) ? "..." : ""),
                     CaptionStyle = (elem.ColorMod > 0) ? HighlightStyle : ButtonStyle,
                     ImageStates = 1,
-                    Texture = TextureGenerator.GetPieButtonImg(GameFacade.GraphicsDevice)
+                    Texture = PieButtonTexture()
                 };
                 but.AutoMargins = 4;
 
@@ -292,7 +312,7 @@ namespace SimiOS.Client.UI.Panels
                     Caption = m_CurrentItem.Name,
                     CaptionStyle = ButtonStyle.Clone(),
                     ImageStates = 1,
-                    Texture = TextureGenerator.GetPieButtonImg(GameFacade.GraphicsDevice)
+                    Texture = PieButtonTexture()
                 };
 
                 but.CaptionStyle.Color = but.CaptionStyle.SelectedColor;

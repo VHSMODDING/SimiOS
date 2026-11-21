@@ -64,10 +64,7 @@ namespace SimiOS.Client.UI.Controls
                 Background = Content.Get().CustomUI.Get("int_big_bg.png").Get(GameFacade.GraphicsDevice);
                 if (!Active)
                 {
-                    ClickHandler.Region = new Rectangle(-55, -55, 110, 110);
-                    ScaleX = ScaleY = 0.5f;
-                    GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "ScaleX", 1f }, { "ScaleY", 1f } }, TweenQuad.EaseOut);
-
+                    //(the actions waiting are the same size: only the halo marks the one being done)
                     RimScale = 2f;
                     GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "RimScale", 1f } }, TweenQuad.EaseOut);
                 }
@@ -76,19 +73,14 @@ namespace SimiOS.Client.UI.Controls
             {
                 Rim = null;
                 Background = Content.Get().CustomUI.Get("int_small_bg.png").Get(GameFacade.GraphicsDevice);
-                if (Active)
-                {
-                    ClickHandler.Region = new Rectangle(-23, -23, 46, 46);
-                    ScaleX = ScaleY = 2f;
-                    GameFacade.Screens.Tween.To(this, 0.5f, new Dictionary<string, float>() { { "ScaleX", 1f }, { "ScaleY", 1f } }, TweenQuad.EaseOut);
-                }
+
             }
             this.Active = active;
         }
 
         public UIInteraction(bool Active)
         {
-            ClickHandler = ListenForMouse(new Rectangle(-23, -23, 46, 46), new UIMouseEvent(MouseEvt));
+            ClickHandler = ListenForMouse(new Rectangle(-45, -45, 90, 90), new UIMouseEvent(MouseEvt));
             SetActive(Active);
             m_TooltipHandler = UIUtils.GiveTooltip(this);
         }
@@ -124,8 +116,8 @@ namespace SimiOS.Client.UI.Controls
         {
             base.Draw(batch);
             //a square tile with soft corners, in the interface's glass style (the theme's colours), the icon on it
-            var iconSize = (Active) ? 74f : 37f;
-            var tile = iconSize + (Active ? 16f : 9f);
+            const float iconSize = 74f; //(every action the same size, waiting or being done)
+            var tile = iconSize + 16f;
             var th = UITheme.Current;
             if (Rim != null)
             {

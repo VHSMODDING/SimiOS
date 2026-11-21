@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using Microsoft.Xna.Framework.Input;
 using Microsoft.Xna.Framework.Graphics;
@@ -140,14 +141,32 @@ namespace FSO.Common.Rendering.Framework
             return default;
         }
 
+        //SimiOS: a cursor that can't be read (missing, or in a format the image loader refuses, as some of the Steam
+        //Legacy Collection's on Windows) becomes the system arrow instead of stopping the game at launch
         private CursorGroup[] LoadUpgradeCursors(string path, int maxStars)
         {
-            return CurLoader.LoadUpgradeCursors(GD, File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read), maxStars);
+            try
+            {
+                var result = CurLoader.LoadUpgradeCursors(GD, File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read), maxStars);
+                if (result != null && result.Length >= maxStars) return result;
+            }
+            catch (Exception e) { Console.WriteLine("cursor " + Path.GetFileName(path) + ": " + e.Message); }
+            var arrows = new CursorGroup[maxStars];
+            for (int i = 0; i < maxStars; i++) arrows[i] = new CursorGroup(MouseCursor.Arrow);
+            return arrows;
         }
 
         private CursorGroup LoadCustomCursor(string path)
         {
-            return CurLoader.LoadMonoCursor(GD, File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+            try
+            {
+                return CurLoader.LoadMonoCursor(GD, File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("cursor " + Path.GetFileName(path) + ": " + e.Message);
+                return new CursorGroup(MouseCursor.Arrow);
+            }
         }
     }
 }

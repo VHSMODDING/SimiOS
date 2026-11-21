@@ -20,6 +20,13 @@ namespace FSO.SimAntics.Model.TS1Platform
         /// </summary>
         public Dictionary<uint, short> VisitorOf = new Dictionary<uint, short>();
         public Dictionary<short, int> VisitorBudgets = new Dictionary<short, int>();
+        /// <summary>
+        /// SimiOS free will, kept with the lot so every player's game decides the same: whether the household's Sims
+        /// choose actions on their own (the host's setting, see VMNetFreeWillCmd), and the actions they chose on their
+        /// own lately, not chosen again before a while ((sim id &lt;&lt; 32) | (object id &lt;&lt; 16) | interaction -> tick).
+        /// </summary>
+        public bool FreeWillOff;
+        public Dictionary<long, uint> AutoLockout = new Dictionary<long, uint>();
 
         /// <summary>The visiting household this entity spends for, or null for the lot's own household.</summary>
         public short? VisitorKey(VMEntity ent)
@@ -122,6 +129,14 @@ namespace FSO.SimAntics.Model.TS1Platform
                 n = reader.ReadInt32();
                 for (int i = 0; i < n; i++) VisitorBudgets[reader.ReadInt16()] = reader.ReadInt32();
             }
+            FreeWillOff = false;
+            AutoLockout = new Dictionary<long, uint>();
+            if (Version >= 41)
+            {
+                FreeWillOff = reader.ReadBoolean();
+                var n = reader.ReadInt32();
+                for (int i = 0; i < n; i++) AutoLockout[reader.ReadInt64()] = reader.ReadUInt32();
+            }
         }
 
         public override void SerializeInto(BinaryWriter writer)
@@ -139,6 +154,10 @@ namespace FSO.SimAntics.Model.TS1Platform
             var budgets = VisitorBudgets ?? new Dictionary<short, int>();
             writer.Write(budgets.Count);
             foreach (var b in budgets.OrderBy(x => x.Key)) { writer.Write(b.Key); writer.Write(b.Value); }
+            writer.Write(FreeWillOff);
+            var lockout = AutoLockout ?? new Dictionary<long, uint>();
+            writer.Write(lockout.Count);
+            foreach (var l in lockout.OrderBy(x => x.Key)) { writer.Write(l.Key); writer.Write(l.Value); }
         }
 
         public override void Tick(VM vm, object owner)

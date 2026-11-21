@@ -56,6 +56,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
         public UIButton[] SpeedButtons;
 
         private TS1GameScreen Game;
+        private SimiOS.Client.UI.Controls.UIUndoButton UndoButton;
 
         public Func<UIMainPanelMode, bool> OnModeClick;
 
@@ -106,6 +107,10 @@ namespace SimiOS.Client.UI.Panels.Desktop
             Add(LiveButton = new UIButton(UITheme.Tint(ui.Get("d_live_live.png").Get(gd), "d_live_live.png")) { Position = new Vector2(15, 2), Tooltip = SimiOS.Client.Utils.Lang.T("Mode vie", "Live Mode") });
             Add(BuyButton = new UIButton(UITheme.Tint(ui.Get("d_live_buy.png").Get(gd), "d_live_buy.png")) { Position = new Vector2(107, 27), Tooltip = SimiOS.Client.Utils.Lang.T("Mode achat", "Buy Mode") });
             Add(BuildButton = new UIButton(UITheme.Tint(ui.Get("d_live_build.png").Get(gd), "d_live_build.png")) { Position = new Vector2(179, 80), Tooltip = SimiOS.Client.Utils.Lang.T("Mode construction", "Build Mode") });
+            //build and buy mode: undo the last change (up to 5)
+            UndoButton = new SimiOS.Client.UI.Controls.UIUndoButton { Position = new Vector2(184, 162), Visible = false };
+            UndoButton.OnStateChanged += () => Invalidate();
+            Add(UndoButton);
             Add(OptionsButton = new UIButton(UITheme.Tint(ui.Get("d_live_opt.png").Get(gd), "d_live_opt.png")) { Position = new Vector2(242, 165), Tooltip = SimiOS.Client.Utils.Lang.T("Options", "Options") });
 
             Add(FloorUpButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_floorup.png").Get(gd), "d_live_floorup.png")) { Position = new Vector2(16, 150), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Étage supérieur", "Floor Up") });
@@ -436,6 +441,8 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             // Show eyedropper in BUY and BUILD modes
             EyedropperButton.Visible = (mode == UIMainPanelMode.BUY || mode == UIMainPanelMode.BUILD);
+            UndoButton.Visible = EyedropperButton.Visible;
+            Invalidate();
             // Reset selection when changing modes
             if (!EyedropperButton.Visible)
             {

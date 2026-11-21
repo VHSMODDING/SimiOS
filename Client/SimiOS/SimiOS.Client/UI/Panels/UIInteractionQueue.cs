@@ -242,8 +242,8 @@ namespace SimiOS.Client.UI.Panels
         public void TweenToPosition(int pos)
         {
             Vector2 realPos;
-            if (pos == 0) realPos = new Vector2(73, 73);
-            else realPos = new Vector2(37 + 68 + pos*60, 41.5f);
+            //all the same size, in a row: the one being done first
+            realPos = new Vector2(73 + pos * 100, 73);
 
             GameFacade.Screens.Tween.To(UI, 0.5f, new Dictionary<string, float>() { { "X", realPos.X }, { "Y", realPos.Y } }, TweenQuad.EaseOut);
             QueuePosition = pos;

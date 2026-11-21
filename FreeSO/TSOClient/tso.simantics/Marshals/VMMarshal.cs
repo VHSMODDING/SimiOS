@@ -24,7 +24,7 @@ namespace FSO.SimAntics.Marshals
         // 36 - FSO Inventory Token (inventory ops async state has temp list)
         // 37 - Inventory Token Total
         // 38 - Direct Control Frame
-        public static readonly int LATEST_VERSION = 40; //SimiOS 39: casino chips in the TS1 lot state; 40: visitors' own money
+        public static readonly int LATEST_VERSION = 41; //SimiOS 39: casino chips in the TS1 lot state; 40: visitors' own money; 41: free will (setting, lockout)
 
         public int Version = LATEST_VERSION;
         public bool Compressed = true;

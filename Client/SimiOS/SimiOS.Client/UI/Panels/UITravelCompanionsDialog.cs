@@ -3,6 +3,7 @@ using FSO.Client.UI.Framework;
 using FSO.SimAntics;
 using Microsoft.Xna.Framework;
 using SimiOS.Client.UI.Controls;
+using SimiOS.Client.UI.Model;
 using SimiOS.Client.Utils;
 using System;
 using System.Collections.Generic;
@@ -28,26 +29,26 @@ namespace SimiOS.Client.UI.Panels
             Current = this;
             Candidates = candidates;
             Caption = Lang.T("Qui part avec ", "Who goes with ") + leaving.Name + Lang.T(" ?", "?");
-            const int BTN_W = 280, GAP = 20, PER_ROW = 3, ROW_H = 110;
-            var rows = (candidates.Count + PER_ROW - 1) / PER_ROW;
-            var rowW = BTN_W * PER_ROW + GAP * (PER_ROW - 1);
-            var left = (Width - rowW) / 2;
-
+            //the household's heads, in a row (several rows if many): a click picks or unpicks one
+            const float SCALE = 1.4f, STEP = 140, PER_ROW = 6, ROW_H = 150, TOP = 110 + 75;
+            var rows = (int)Math.Ceiling(candidates.Count / PER_ROW);
             for (int i = 0; i < candidates.Count; i++)
             {
                 var sim = candidates[i];
-                var btn = new UIBigButton(false) { Caption = sim.Name, Width = BTN_W };
-                btn.CaptionStyle.Size = 26;
-                btn.Position = new Vector2(left + (i % PER_ROW) * (BTN_W + GAP), 110 + (i / PER_ROW) * ROW_H);
+                var inRow = (int)Math.Min(PER_ROW, candidates.Count - (int)(i / (int)PER_ROW) * (int)PER_ROW);
+                var col = i % (int)PER_ROW;
+                var btn = new UIAvatarSelectButton(UIIconCache.GetObject(sim)) { Tooltip = sim.Name };
+                btn.BaseScale = btn.ScaleX = btn.ScaleY = SCALE;
+                btn.Position = new Vector2(Width / 2 + (col - (inRow - 1) / 2f) * STEP, TOP + (i / (int)PER_ROW) * ROW_H);
                 btn.OnButtonClick += (b) =>
                 {
                     if (!Chosen.Remove(sim)) Chosen.Add(sim);
-                    btn.SetGreen(Chosen.Contains(sim));
+                    btn.Outlined = Chosen.Contains(sim);
                 };
                 Add(btn);
             }
 
-            var y = 110 + rows * ROW_H + 20;
+            var y = (int)(110 + rows * ROW_H + 20);
             var cancel = new UIBigButton(false) { Caption = Lang.T("Annuler", "Cancel"), Width = 280 };
             cancel.Position = new Vector2(Width / 2 - 300, y);
             cancel.OnButtonClick += (b) => Finish(null);
