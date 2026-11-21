@@ -23,7 +23,21 @@ namespace SimiOS.Client.Utils
         private static bool Subscribed;
 
         private static string Label(VMEntity obj) => obj?.MultitileGroup?.BaseObject?.Object?.OBJ?.ChunkLabel ?? obj?.Object?.OBJ?.ChunkLabel ?? "";
-        private static bool IsRegister(VMEntity obj) => Label(obj).IndexOf("Cash Register", StringComparison.OrdinalIgnoreCase) >= 0;
+        //only the casino's cashier (TSO's register, named so in buy mode): the game's own registers sell their shop's goods
+        private static bool IsRegister(VMEntity obj) => (obj?.MultitileGroup?.BaseObject ?? obj)?.Object?.OBJ?.GUID == FSO.Content.TS1.TSOImport.CasinoCashier;
+
+        /// <summary>The casino cashier's name and description, in the game's language (buy mode, object info).</summary>
+        public static bool IsCashier(uint guid) => guid == FSO.Content.TS1.TSOImport.CasinoCashier;
+        public static string CashierName => Lang.Pick("Casino Cashier", "Caisse du casino", "Casino-Kasse", "Caja del casino", "Cassa del casinò", "Casinokassa", "Caixa do casino", "Kasinokassa");
+        public static string CashierDescription => Lang.Pick(
+            "The casino's cash register: Sims buy their chips here, for the roulette and the slot machines. Place it on or next to the casino counter.",
+            "La caisse du casino : les Sims y achètent leurs jetons pour la roulette et les machines à sous. À poser sur le comptoir du casino ou à côté.",
+            "Die Kasse des Casinos: Hier kaufen Sims ihre Jetons für Roulette und Spielautomaten. Auf oder neben die Casino-Theke stellen.",
+            "La caja del casino: los Sims compran aquí sus fichas para la ruleta y las tragaperras. Colócala sobre el mostrador del casino o a su lado.",
+            "La cassa del casinò: qui i Sim comprano le fiches per la roulette e le slot machine. Da mettere sul bancone del casinò o accanto.",
+            "De kassa van het casino: hier kopen Sims hun fiches voor de roulette en de gokautomaten. Zet hem op of naast de casinobalie.",
+            "A caixa do casino: os Sims compram aqui as fichas para a roleta e as slot machines. Coloque-a no balcão do casino ou ao lado.",
+            "Kasinots kassa: här köper simmarna marker till roulette och spelautomater. Ställ den på eller bredvid kasinodisken.");
         private static bool IsCounter(VMEntity obj) => Label(obj).IndexOf("Counter - Casino", StringComparison.OrdinalIgnoreCase) >= 0;
         //only The Sims Online's casino games (imported, they have no game of their own in TS1): the expansions'
         //own slot machines (Superstar...) keep their own interactions, with no chips

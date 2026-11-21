@@ -142,10 +142,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
                     Tooltip = speedTooltips[i]
                 });
                 var speed = i + 1;
-                SpeedButtons[i].OnButtonClick += (btn) =>
-                {
-                    SwitchSpeed(speed);
-                };
+                SpeedButtons[i].OnButtonClick += (btn) => SpeedClicked(speed);
             }
 
             var largeStyle = TextStyle.DefaultLabel.Clone();
@@ -436,8 +433,22 @@ namespace SimiOS.Client.UI.Panels.Desktop
             EyedropperButton.Selected = holder.EyedropperMode;
         }
 
+        private UIMainPanelMode CurrentMode = UIMainPanelMode.LIVE;
+
+        /// <summary>A speed button: in buy or build mode, a play speed goes back to live mode and plays (no need to click live mode first).</summary>
+        public void SpeedClicked(int speed)
+        {
+            if (speed != 4 && (CurrentMode == UIMainPanelMode.BUY || CurrentMode == UIMainPanelMode.BUILD) && !LiveButton.Disabled)
+            {
+                OnModeClick?.Invoke(UIMainPanelMode.LIVE);
+                if (Game.vm.SpeedMultiplier == -1) Game.vm.SpeedMultiplier = 0; //(buy/build mode's lock, lifted: live mode now)
+            }
+            SwitchSpeed(speed);
+        }
+
         public void SetMode(UIMainPanelMode mode)
         {
+            CurrentMode = mode;
             LiveButton.Selected = mode == UIMainPanelMode.LIVE;
             BuyButton.Selected = mode == UIMainPanelMode.BUY;
             BuildButton.Selected = mode == UIMainPanelMode.BUILD;

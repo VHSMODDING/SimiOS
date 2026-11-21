@@ -68,6 +68,9 @@ namespace FSO.SimAntics.Primitives
                     var guids = context.VM.TS1State.CurrentFamily.FamilyGUIDs.ToList();
                     guids.Remove(fneigh.GUID);
                     context.VM.TS1State.CurrentFamily.FamilyGUIDs = guids.ToArray();
+                    //SimiOS: out of the Sims on the lot too, or VerifyFamily brings them back (a Sim who died came back
+                    //at the mailbox)
+                    context.VM.TS1State.CurrentFamily.RuntimeSubset = context.VM.TS1State.CurrentFamily.RuntimeSubset.Where(x => x != fneigh.GUID).ToArray();
                     TryDeleteFamily(context.VM.TS1State.CurrentFamily);
                     return VMPrimitiveExitCode.GOTO_TRUE;
                 /*

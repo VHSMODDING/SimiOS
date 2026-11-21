@@ -132,6 +132,18 @@ namespace FSO.Content.TS1
                         ItemsByCategory[obj.Item.Category].Add(obj.Item);
                         ItemsByGUID[obj.GUID] = obj.Item;
                     }
+                    else if (obj.GUID == TSOImport.CasinoCashier && source == GameObjectSource.Far && TSOImport.IsImported(resourceKey))
+                    {
+                        //the casino's cashier, with the game's registers (Electronics, Miscellaneous)
+                        var item = new ObjectCatalogItem
+                        {
+                            Category = 3, GUID = obj.GUID, Price = TSOImport.FixedPrice(obj.GUID),
+                            Name = "Cash Register - Casino", CatalogName = "Casino Cashier",
+                            Subsort = 128, CommunitySort = 128, DowntownSort = 128, MagictownSort = 128, StudiotownSort = 128, VacationSort = 128
+                        };
+                        ItemsByCategory[item.Category].Add(item);
+                        ItemsByGUID[obj.GUID] = item;
+                    }
                 }
             }
 

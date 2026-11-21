@@ -899,6 +899,7 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
                         elem.DisplayName = ctss?.GetString(0);
                     }
                 }
+                if (elem.Special == null && SimiOS.Client.Utils.Casino.IsCashier(elem.Item.GUID)) elem.DisplayName = SimiOS.Client.Utils.Casino.CashierName;
                 // Fall back to Item.CatalogName or Item.Name when DisplayName is null (handled by ToString)
                 if (string.IsNullOrEmpty(elem.DisplayName) && !string.IsNullOrEmpty(elem.Item.CatalogName)) elem.DisplayName = elem.Item.CatalogName;
             }

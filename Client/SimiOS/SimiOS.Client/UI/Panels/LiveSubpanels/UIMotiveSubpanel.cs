@@ -36,7 +36,7 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
                 l.Alignment = FSO.Client.UI.Framework.TextAlignment.Bottom;
                 l.Size = new Vector2(1);
                 l.Position = new Vector2(17 + (i % 4) * 180, 30 + (i / 4) * 60);
-                l.Caption = GameFacade.Strings.GetString("f102", (i+1).ToString());
+                l.Caption = MotiveName(i);
                 Add(l);
             }
 
@@ -45,6 +45,38 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             DynamicOverlay.Add(Age);
             PlaceAge();
             
+        }
+
+        /// <summary>
+        /// A need's name in the game's language: the game's own words, from its catalog ratings ("Hunger: %d"...,
+        /// in every language it was released in); Social isn't among them.
+        /// </summary>
+        private static FSO.Files.Formats.IFF.Chunks.STR Ratings;
+        private static string MotiveName(int i)
+        {
+            int[] rating = { 0, 1, 2, 3, 4, 5, -1, 6 }; //(the panel's order: hunger, comfort, hygiene, bladder, energy, fun, social, room)
+            if (rating[i] >= 0)
+            {
+                string str = null;
+                try
+                {
+                    //(read from the game's file in the language set now: the client's string tables are read at startup)
+                    if (Ratings == null)
+                    {
+                        var iff = new FSO.Files.Formats.IFF.IffFile(System.IO.Path.Combine(FSO.Content.Content.TS1HybridBasePath, "GameData/UIText.iff"));
+                        Ratings = iff.Get<FSO.Files.Formats.IFF.Chunks.STR>(160);
+                    }
+                    str = Ratings?.GetString(rating[i], FSO.Files.Formats.IFF.Chunks.STRLangCode.Default); //(160 is also an animation table number: ask for the text)
+                }
+                catch (Exception e) { SimiOS.Client.Utils.TestMode.Log("motive names: " + e.Message); }
+                if (!string.IsNullOrEmpty(str) && str != "***MISSING***")
+                {
+                    var name = System.Text.RegularExpressions.Regex.Replace(str, @"\s*:?\s*%d\s*$", "").Trim();
+                    if (name.Length > 0) return name;
+                }
+            }
+            else return SimiOS.Client.Utils.Lang.Pick("Social", "Social", "Sozial", "Social", "Socialità", "Sociaal", "Social", "Socialt");
+            return GameFacade.Strings.GetString("f102", (i + 1).ToString());
         }
 
         private void PlaceAge()

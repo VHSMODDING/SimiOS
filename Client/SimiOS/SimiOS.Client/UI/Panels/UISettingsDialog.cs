@@ -60,8 +60,6 @@ namespace SimiOS.Client.UI.Panels
             //traffic
             Title(col2, 88, Lang.T("Trafic", "Traffic"));
             Toggle(col2, 150, () => Settings.TrafficEnabled, (v) => Settings.TrafficEnabled = v);
-            Text(col2, 255, Lang.T("Bruit des voitures", "Car sounds"), 20);
-            Toggle(col2, 290, () => Settings.TrafficSound, (v) => Settings.TrafficSound = v);
 
             //graphics: FreeSO's experimental 3D (objects rebuilt in 3D from their sprites), from the next launch
             Title(col2, 400, Lang.T("Graphismes", "Graphics"));

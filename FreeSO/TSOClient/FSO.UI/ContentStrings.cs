@@ -136,7 +136,7 @@ namespace FSO.Client.GameContent
                 var tableData = new Dictionary<string, string>();
                 for (int i=0; i<str.Length; i++)
                 {
-                    tableData[i.ToString()] = str.GetString(i); 
+                    tableData[i.ToString()] = str.GetString(i, STRLangCode.Default); //(UI texts: never read as animation tables, see STR.IsAnimationTable) 
                 }
                 table[str.ChunkID.ToString()] = tableData; //overwrites previous.
             }

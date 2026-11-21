@@ -79,7 +79,8 @@ namespace FSO.SimAntics.Model.TS1Platform
             }
             vm.SetGlobalValue(32, 0);
             vm.SetGlobalValue(9, (short)CurrentFamily.ChunkID);
-            var missingMembers = new HashSet<uint>(CurrentFamily.RuntimeSubset);
+            //(SimiOS: only Sims still in the family: one who died or moved out is never brought back)
+            var missingMembers = new HashSet<uint>(CurrentFamily.RuntimeSubset.Where(x => CurrentFamily.FamilyGUIDs.Contains(x)));
             foreach (var avatar in vm.Context.ObjectQueries.Avatars)
             {
                 missingMembers.Remove(avatar.Object.OBJ.GUID);

@@ -175,6 +175,11 @@ namespace SimiOS.Client.UI.Panels
                 Title.Caption = vehicle.Name;
                 Body.Caption = vehicle.Description;
             }
+            else if (SimiOS.Client.Utils.Casino.IsCashier(def.GUID))
+            {
+                Title.Caption = SimiOS.Client.Utils.Casino.CashierName;
+                Body.Caption = SimiOS.Client.Utils.Casino.CashierDescription;
+            }
             else if (catString != null)
             {
                 //some objects (TSO's job objects) have a name but no description: an empty caption, not null

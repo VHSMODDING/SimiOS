@@ -32,7 +32,15 @@ namespace FSO.Content.TS1
             { 0xCDBE5895, 75 },  //Sprinkler - Small
             { 0x6AE71918, 140 }, //Sprinkler - Large
             { 0x36262AB7, 60 },  //Pest Motel
+            { CasinoCashier, 300 }, //Cash Register - Cheap (the casino's cashier)
         };
+
+        /// <summary>
+        /// SimiOS: TSO's cheap cash register, left out of the catalog when importing (it looks like TS1's own registers),
+        /// is brought back as the casino's cashier: the only register selling casino chips (see the client's Casino),
+        /// named so in buy mode so it can't be mistaken for the other registers.
+        /// </summary>
+        public const uint CasinoCashier = 0x72240EDB;
 
         public static uint FixedPrice(uint guid) => PricesByGUID.TryGetValue(guid, out var p) ? p : 0;
         /// <summary>The objects are split over tso_objects1.far, tso_objects2.far... (GitHub's 100 MB file limit).</summary>

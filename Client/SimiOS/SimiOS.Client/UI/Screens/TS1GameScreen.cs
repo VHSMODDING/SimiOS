@@ -1098,7 +1098,8 @@ namespace SimiOS.Client.UI.Screens
                 Traffic = new TrafficController(vm)
                 {
                     Enabled = gameSettings.TrafficEnabled,
-                    Sound = gameSettings.TrafficSound,
+                    //car sounds only in Studio Town (Superstar's town, lots 81-90), where the street is busy: no setting
+                    Sound = vm.GetGlobalValue(10) >= 81 && vm.GetGlobalValue(10) <= 90,
                     MinInterval = Math.Max(1, gameSettings.TrafficIntervalSeconds) * 0.5f,
                     MaxInterval = Math.Max(1, gameSettings.TrafficIntervalSeconds) * 1.5f,
                 };
@@ -1124,7 +1125,6 @@ namespace SimiOS.Client.UI.Screens
             if (Traffic != null)
             {
                 Traffic.Enabled = settings.TrafficEnabled;
-                Traffic.Sound = settings.TrafficSound;
                 Traffic.MinInterval = Math.Max(1, settings.TrafficIntervalSeconds) * 0.5f;
                 Traffic.MaxInterval = Math.Max(1, settings.TrafficIntervalSeconds) * 1.5f;
             }

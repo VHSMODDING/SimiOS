@@ -870,7 +870,7 @@ namespace SimiOS.Client.Utils
                     {
                         var pl = arg.Split(' ');
                         var plGuid = Convert.ToUInt32(pl[0], 16);
-                        var plGroup = vm.Context.CreateObjectInstance(plGuid, FSO.LotView.Model.LotTilePos.FromBigTile(short.Parse(pl[1]), short.Parse(pl[2]), 1), FSO.LotView.Model.Direction.NORTH);
+                        var plGroup = vm.Context.CreateObjectInstance(plGuid, FSO.LotView.Model.LotTilePos.FromBigTile(short.Parse(pl[1]), short.Parse(pl[2]), 1), pl.Length > 3 ? (FSO.LotView.Model.Direction)Enum.Parse(typeof(FSO.LotView.Model.Direction), pl[3], true) : FSO.LotView.Model.Direction.NORTH);
                         Log("place " + pl[0] + " -> " + (plGroup == null ? "refused" : plGroup.BaseObject + " objects=" + plGroup.Objects.Count + " at " + plGroup.BaseObject.Position));
                         if (plGroup != null) PlacedTest = plGroup.BaseObject;
                     }
@@ -1219,6 +1219,20 @@ namespace SimiOS.Client.Utils
                     break;
                 case "walls":
                     screen.LotControl.WallsMode = int.Parse(arg);
+                    break;
+                case "ucpspeed": //ucpspeed N: a click on the panel's speed button N (1-3 play, 4 pause)
+                    screen.Frontend.DesktopUCP?.SpeedClicked(int.Parse(arg));
+                    Log("ucpspeed " + arg + ": mode=" + screen.Frontend.MainPanel.Mode + " speed=" + vm.SpeedMultiplier);
+                    break;
+                case "has": //has <guid hex>: how many of these objects are on the lot, at what game time
+                    {
+                        var hg = Convert.ToUInt32(arg, 16);
+                        var hs = vm.Entities.Where(x => x.Object.OBJ.GUID == hg).ToList();
+                        Log("has " + arg + ": " + hs.Count + " at " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes.ToString("00") + (hs.Count > 0 ? " " + hs[0].Position + " thread=" + string.Join(">", hs[0].Thread?.Stack?.Select(f => f.Routine?.Rti?.Name ?? "?") ?? new string[0]) : ""));
+                    }
+                    break;
+                case "speednow":
+                    Log("speednow mode=" + screen.Frontend.MainPanel.Mode + " speed=" + vm.SpeedMultiplier);
                     break;
                 case "speed":
                     screen.ChangeSpeedTo(int.Parse(arg));
