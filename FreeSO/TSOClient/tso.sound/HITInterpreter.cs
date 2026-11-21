@@ -194,7 +194,17 @@ namespace FSO.HIT
         {
             var read = thread.ReadByte();
 
-            if (read > 15) //literal
+            //SimiOS: in TS1, a small literal call id (eg. 0x103, the voices' shared routine) starts with a byte
+            //under 16 too: it is a literal when the 4 bytes are a known call id (the voices were silent)
+            var literalId = false;
+            if (read <= 15 && Content.Content.Get().TS1 && thread.PC + 3 <= thread.Src.Data.Length)
+            {
+                var d = thread.Src.Data; var at = (int)thread.PC - 1;
+                var id = (uint)(d[at] | (d[at + 1] << 8) | (d[at + 2] << 16) | (d[at + 3] << 24));
+                literalId = (d[at + 1] | d[at + 2] | d[at + 3]) != 0 && thread.ResGroup?.hot?.TrackData?.ContainsKey(id) == true;
+            }
+
+            if (read > 15 || literalId) //literal
             {
                 thread.PC--; //backtraaackkk
                 thread.PC = PCTrans(thread.ReadUInt32(), thread);

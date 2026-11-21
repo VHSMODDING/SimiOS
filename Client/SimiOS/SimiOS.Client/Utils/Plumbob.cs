@@ -15,8 +15,8 @@ namespace SimiOS.Client.Utils
     /// </summary>
     public static class Plumbob
     {
-        private const int SIDES = 8;
-        private const float RADIUS = 0.24f, TOP = 0.46f, BOTTOM = 0.92f; //(head object units, drawn 1.33x)
+        private const int SIDES = 6;
+        private const float RADIUS = 0.2f, TOP = 0.6f, BOTTOM = 0.66f; //(head object units, drawn 1.33x)
         private const float LOWER = 0.7f; //(the head object hangs 3.25 over the head: the plumbob floats just above it)
 
         private static DGRP3DMesh _Mesh;

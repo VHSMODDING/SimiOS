@@ -81,6 +81,14 @@ namespace SimiOS.Client
 
         [DllImport("libSDL2-2.0.0.dylib", CallingConvention = CallingConvention.Cdecl)]
         private static extern int SDL_SetWindowFullscreen(IntPtr window, uint flags);
+        [DllImport("libSDL2-2.0.0.dylib", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void SDL_SetWindowSize(IntPtr window, int w, int h);
+
+        /// <summary>Tests: the window resized, as the player would drag its corner.</summary>
+        public static void TestResize(int w, int h)
+        {
+            try { if (GameFacade.Game?.Window.Handle != IntPtr.Zero) SDL_SetWindowSize(GameFacade.Game.Window.Handle, w, h); } catch (Exception) { }
+        }
         private const uint SDL_WINDOW_FULLSCREEN_DESKTOP = 0x00001001;
 
         /// <summary>
@@ -178,6 +186,7 @@ namespace SimiOS.Client
             if (ApplyMacRetinaDrawable(logical.X, logical.Y, out var w, out var h) && uiLayer?.CurrentUIScreen != null)
             {
                 uiLayer.SpriteBatch.ResizeBuffer(w, h);
+                uiLayer.CurrentUIScreen.ScaleX = uiLayer.CurrentUIScreen.ScaleY = FSOEnvironment.DPIScaleFactor; //(the UI's scale follows the new size)
                 uiLayer.CurrentUIScreen.GameResized();
             }
         }
@@ -198,6 +207,7 @@ namespace SimiOS.Client
                 newChange = false;
                 if (uiLayer?.CurrentUIScreen == null) return;
                 uiLayer.SpriteBatch.ResizeBuffer(drawableWidth, drawableHeight);
+                uiLayer.CurrentUIScreen.ScaleX = uiLayer.CurrentUIScreen.ScaleY = FSOEnvironment.DPIScaleFactor; //(the UI's scale follows the new size)
                 uiLayer.CurrentUIScreen.GameResized();
                 return;
             }
@@ -215,7 +225,8 @@ namespace SimiOS.Client
             uiLayer.SpriteBatch.ResizeBuffer(GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
             GlobalSettings.Default.GraphicsWidth = (int)(width / FSOEnvironment.DPIScaleFactor);
             GlobalSettings.Default.GraphicsHeight = (int)(height / FSOEnvironment.DPIScaleFactor);
-            uiLayer.CurrentUIScreen.GameResized();
+            uiLayer.CurrentUIScreen.ScaleX = uiLayer.CurrentUIScreen.ScaleY = FSOEnvironment.DPIScaleFactor; //(the UI's scale follows the new size)
+                uiLayer.CurrentUIScreen.GameResized();
         }
 
         /// <summary>

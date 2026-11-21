@@ -1285,6 +1285,8 @@ namespace SimiOS.Client.Utils
                     break;
                 case "watchsound":
                     FSO.HIT.HITVM.DebugEvent = (e, known) => Log("sound " + e + (known ? "" : " (unknown)"));
+                    FSO.HIT.HITThread.DebugOp = (n, pc, op) => Log("op " + n + " pc " + pc + " " + op);
+                    FSO.HIT.HITThread.DebugNote = (n, patch, found) => Log("note " + n + " patch " + patch + (found ? "" : " (no sample)"));
                     break;
                 case "activesounds":
                     Log("activesounds " + FSO.HIT.HITVM.Get().DebugActive());
@@ -1307,6 +1309,16 @@ namespace SimiOS.Client.Utils
                         using (var f2 = File.Create(Path.Combine(OutDir, "icon_keyed.png"))) k2.SaveAsPng(f2, k2.Width, k2.Height);
                         Log("dumpicon " + io + " " + ic.Width + "x" + ic.Height + " keyed=" + (k2 != ic));
                     }
+                    break;
+                case "resize": //resize w h: the window, in points
+                    {
+                        var rs = arg.Split(' ');
+                        SimiOS.Client.SimiOSGame.TestResize(int.Parse(rs[0]), int.Parse(rs[1]));
+                        Log("resize " + arg);
+                    }
+                    break;
+                case "uisize":
+                    Log("uisize screen " + screen.ScreenWidth + "x" + screen.ScreenHeight + " client " + FSO.Client.GameFacade.Game.Window.ClientBounds + " backbuffer " + FSO.Client.GameFacade.GraphicsDevice.PresentationParameters.BackBufferWidth + "x" + FSO.Client.GameFacade.GraphicsDevice.PresentationParameters.BackBufferHeight + " ucp " + screen.Frontend?.DesktopUCP?.Position);
                     break;
                 case "simvars": //the selected Sim's id against global 3 (the selected Sim), age, mood
                     {

@@ -161,6 +161,7 @@ namespace FSO.HIT
                         {
                             var opcode = Src.Data[PC++];
                             if (opcode >= HITInterpreter.Instructions.Length) opcode = 0;
+                            if (DebugOp != null && Name != null && Name.StartsWith("vox")) DebugOp(Name, PC - 1, opcode);
                             var result = HITInterpreter.Instructions[opcode](this);
                             if (result == HITResult.HALT) return true;
                             else if (result == HITResult.KILL)
@@ -170,8 +171,9 @@ namespace FSO.HIT
                             }
                         }
                     }
-                    catch (Exception)
+                    catch (Exception e)
                     {
+                        DebugOp?.Invoke(Name + " exception " + e.Message, PC, -1);
                         return false;
                     }
                 }
@@ -302,9 +304,14 @@ namespace FSO.HIT
         /// Plays the current patch.
         /// </summary>
         /// <returns>-1 if unsuccessful, or the id of the note played.</returns>
+        /// <summary>SimiOS tests: told of every note a sound thread plays (its patch, and whether its sample was found).</summary>
+        public static System.Action<string, string, bool> DebugNote;
+        public static System.Action<string, uint, int> DebugOp;
+
         public int NoteOn()
         {
             var sound = audContent.GetSFX(Patch);
+            DebugNote?.Invoke(Name, Patch?.Filename ?? Patch?.Name ?? "(none)", sound != null);
 
             if (sound != null)
             {
