@@ -302,9 +302,8 @@ namespace SimiOS.Client.UI.Panels
             var sim = Game.vm != null && Game.vm.Ready ? Game.SelectedAvatar : null;
             if (sim != Last) { Last = sim; Icon = sim == null ? null : UIIconCache.GetObject(sim); }
             if (Icon == null) return;
-            //(a little smaller than the disc, and a touch lower: the whole head shows, hair included)
-            var s = (size - 10) / Math.Max(Icon.Width, Icon.Height);
-            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) * (s / -2) + new Vector2(0, 3), new Vector2(s));
+            var s = (size - 6) / Math.Max(Icon.Width, Icon.Height);
+            DrawLocalTexture(batch, Icon, null, new Vector2(Icon.Width, Icon.Height) * (s / -2), new Vector2(s));
         }
     }
 }
