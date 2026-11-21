@@ -80,7 +80,7 @@ namespace SimiOS.Client.UI.Panels
             //the neighbourhood behind stops its music and ambience: only the menu's plays (they overlapped)
             (GameFacade.Screens.CurrentUIScreen as SimiOS.Client.UI.Screens.TS1GameScreen)?.TS1NeighPanel?.StopSounds();
             FSO.HIT.HITVM.Get().StopMusic();
-            //The Sims 1's loading music, as when the game opened
+            //A randomly chosen Sims 1 expansion theme for this visit to the menu.
             MenuMusic.Play();
             //This artwork belongs to the start menu only. It is removed with this panel when a
             //neighbourhood or a lot is entered.

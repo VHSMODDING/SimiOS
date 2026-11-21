@@ -73,7 +73,18 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
         /// <summary>Raised on the game thread whenever the state changes.</summary>
         public static event Action Changed;
 
-        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        private static readonly HttpClient Http = MakeClient();
+
+        /// <summary>
+        /// The client says who it is: the server's protection (o2switch's Tiger Protect) answers 429 "too many requests"
+        /// to any request without a User-Agent.
+        /// </summary>
+        private static HttpClient MakeClient()
+        {
+            var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("SimiOS/" + SimiOSVersion.Current);
+            return http;
+        }
 
         private static void Set(UpdateState state, string error = null)
         {

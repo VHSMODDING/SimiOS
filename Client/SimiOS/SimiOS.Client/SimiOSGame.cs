@@ -135,7 +135,10 @@ namespace SimiOS.Client
         /// </summary>
         private void CheckMacDrawableSize()
         {
-            if (!OperatingSystem.IsMacOS() || !GlobalSettings.Default.Windowed || Window.Handle == IntPtr.Zero) return;
+            // macOS creates a new Retina drawable when entering its native full-screen
+            // space too.  It is not just a windowed-mode concern: skipping this check
+            // leaves the UI render target at the old window size in the top-left corner.
+            if (!OperatingSystem.IsMacOS() || Window.Handle == IntPtr.Zero) return;
             int dw, dh;
             try { SDL_GL_GetDrawableSize(Window.Handle, out dw, out dh); }
             catch { return; }
@@ -155,7 +158,10 @@ namespace SimiOS.Client
 
         void Window_ClientSizeChanged(object sender, EventArgs e)
         {
-            if (newChange || !GlobalSettings.Default.Windowed) return;
+            // Full-screen transitions also change ClientBounds on macOS.  Treat them
+            // exactly like a window resize so the logical layout and Retina drawable
+            // stay in sync.
+            if (newChange) return;
             if (Window.ClientBounds.Width == 0 || Window.ClientBounds.Height == 0) return;
             newChange = true;
             var width = Math.Max(1, Window.ClientBounds.Width);
@@ -497,6 +503,7 @@ namespace SimiOS.Client
             CheckMacDrawableSize();
 
             if (HITVM.Get() != null) HITVM.Get().Tick();
+            MenuMusic.Update();
 
             base.Update(gameTime);
             GameThread.UpdateExecuting = false;
