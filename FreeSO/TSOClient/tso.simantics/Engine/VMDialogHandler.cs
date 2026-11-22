@@ -15,7 +15,7 @@ namespace FSO.SimAntics.Engine
         private static string[] valid = {
             "Object", "Me", "TempXL:", "Temp:", "$", "Attribute:", "DynamicStringLocal:", "Local:", "TimeLocal:", "NameLocal:",
             "FixedLocal:", "DynamicObjectName", "MoneyXL:", "JobOffer:", "Job:", "JobDesc:", "Param:", "Neighbor", "\r\n", "ListObject",
-            "CatalogLocal:", "DateLocal:", "ObjectLocal:", "\\n", "Family"
+            "CatalogLocal:", "DateLocal:", "ObjectLocal:", "\\n", "Family", "NeighborLocal:"
         };
 
         public static void ShowDialog(VMStackFrame context, VMDialogOperand operand, STR source)
@@ -262,6 +262,16 @@ namespace FSO.SimAntics.Engine
                                     var gobj = Content.Content.Get().WorldObjects.Get(guid);
                                     if (gobj == null) output.Append("Unknown");
                                     else output.Append(gobj.Resource.Get<FSO.Files.Formats.IFF.Chunks.CTSS>(gobj.OBJ.CatalogStringsID)?.GetString(0) ?? "Unknown");
+                                    break;
+                                case "NeighborLocal:":
+                                    //SimiOS: the name of the neighbour whose id is in this local (Superstar's star chart letters)
+                                    if (!context.VM.TS1) break;
+                                    {
+                                        var nid = (short)VMMemory.GetVariable(context, Scopes.VMVariableScope.Local, values[0]);
+                                        var nguid = Content.Content.Get().Neighborhood.GetNeighborByID(nid)?.GUID ?? 0;
+                                        var nobj = Content.Content.Get().WorldObjects.Get(nguid);
+                                        output.Append(nobj?.Resource.Get<FSO.Files.Formats.IFF.Chunks.CTSS>(nobj.OBJ.CatalogStringsID)?.GetString(0) ?? "");
+                                    }
                                     break;
                                 case "Family":
                                     //family name of the neighbour in stack object id

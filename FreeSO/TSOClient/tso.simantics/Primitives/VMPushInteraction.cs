@@ -39,6 +39,16 @@ namespace FSO.SimAntics.Engine.Primitives
                     priority = (short)VMQueuePriority.Idle; mode = VMQueueMode.Idle; break;
             }
 
+            //SimiOS: Hot Date's pedestrian markers manage the passers-by (walk through, leave downtown); the household's
+            //Sims on a trip are not theirs to send away ("Leave Downtown" on a companion took the whole trip home)
+            if (context.VM.TS1 && interactionSource != null && context.StackObject is VMAvatar target && context.Caller != target
+                && FSO.SimAntics.Primitives.VMFindBestAction.PedMarkers.Contains(interactionSource.Object.OBJ.GUID))
+            {
+                var family = context.VM.TS1State?.CurrentFamily;
+                if (family != null && target.GetPersonData(Model.VMPersonDataVariable.TS1FamilyNumber) == (short)family.ChunkID)
+                    return VMPrimitiveExitCode.GOTO_TRUE;
+            }
+
             var action = interactionSource.GetAction(operand.Interaction, context.StackObject, context.VM.Context, false);
             if (action == null) return VMPrimitiveExitCode.GOTO_FALSE;
             if (operand.UseCustomIcon) action.IconOwner = context.VM.GetObjectById((short)context.Locals[operand.IconLocation]);

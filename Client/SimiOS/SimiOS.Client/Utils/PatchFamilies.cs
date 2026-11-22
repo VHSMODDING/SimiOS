@@ -27,6 +27,7 @@ namespace SimiOS.Client.Utils
             var neigh = Content.Get().Neighborhood;
             var userPath = neigh?.UserPath;
             if (userPath == null) return;
+            FixNames(userPath);
             var patch = Path.Combine(userPath, "Patch");
             if (!Directory.Exists(patch)) return;
             FixPets(userPath);
@@ -91,6 +92,14 @@ namespace SimiOS.Client.Utils
         private static Dictionary<uint, (string name, string bio)> PatchNames(string userPath)
         {
             var result = new Dictionary<uint, (string, string)>();
+            foreach (var t in PatchTables(userPath)) result[t.Key] = (t.Value.GetString(0) ?? "", t.Value.GetString(1) ?? "");
+            return result;
+        }
+
+        /// <summary>Every Sim's name table (all languages) in the save's family files, by GUID.</summary>
+        private static Dictionary<uint, CTSS> PatchTables(string userPath)
+        {
+            var result = new Dictionary<uint, CTSS>();
             try
             {
                 foreach (var file in Directory.GetFiles(Path.Combine(userPath, "Patch"), "*.FAM"))
@@ -110,7 +119,7 @@ namespace SimiOS.Client.Utils
                         else if (ids.Count > 0) id = ids[0];
                         ids.Remove(id);
                         var t = NameTable(iff, id);
-                        if (t != null) result[guid] = (t.GetString(0) ?? "", t.GetString(1) ?? "");
+                        if (t != null) result[guid] = t;
                     }
                 }
             }
@@ -156,6 +165,80 @@ namespace SimiOS.Client.Utils
                 template.OBJ.GUID = templateGuid;
                 template.OBJ.ChunkLabel = savedLabel;
             }
+        }
+
+        private const string NAME_FIX_FILE = "SimiOSNameFix.txt";
+
+        /// <summary>
+        /// Pets made before SimiOS 1.1.2 had their name written in the game's language only: the other languages kept
+        /// the cat and dog templates' name, "Luna" (every household pet was "Luna" once the game was in another
+        /// language). The languages still on the template's name get the Sim's name from the language that has it;
+        /// real translations, and a pet really called Luna, are left alone. Once per save.
+        /// </summary>
+        private static void FixNames(string userPath)
+        {
+            var marker = Path.Combine(userPath, NAME_FIX_FILE);
+            var folder = Path.Combine(userPath, "Characters");
+            if (File.Exists(marker) || !Directory.Exists(folder)) return;
+            //the templates' own names, read from the game (TS1's are "Luna" in every language)
+            var templateNames = new HashSet<string>();
+            foreach (var t in new[] { CAT_TEMPLATE, DOG_TEMPLATE })
+            {
+                var tobj = Content.Get().WorldObjects.Get(t);
+                var tctss = tobj?.Resource.Get<CTSS>(tobj.OBJ.CatalogStringsID);
+                if (tctss == null) continue;
+                foreach (var set in tctss.LanguageSets)
+                    if (set?.Strings != null && set.Strings.Length > 0 && !string.IsNullOrEmpty(set.Strings[0].Value)) templateNames.Add(set.Strings[0].Value);
+            }
+            //the family files' names, with their accents (saved as "?" before SimiOS 1.1.2)
+            var patchTables = Directory.Exists(Path.Combine(userPath, "Patch")) ? PatchTables(userPath) : new Dictionary<uint, CTSS>();
+            bool LostAccents(string broken, string real) => broken != null && real != null && broken.Contains('?') && broken.Length == real.Length
+                && broken.Zip(real, (a, b) => a == b || (a == '?' && b > 127)).All(x => x);
+            //the family file's name (and description) this "?" name was, in whichever language it is
+            (string name, string bio) Accented(uint guid, string broken)
+            {
+                if (broken == null || !broken.Contains('?') || !patchTables.TryGetValue(guid, out var table)) return (null, null);
+                foreach (var set in table.LanguageSets)
+                    if (set?.Strings != null && set.Strings.Length > 0 && LostAccents(broken, set.Strings[0].Value))
+                        return (set.Strings[0].Value, set.Strings.Length > 1 ? set.Strings[1].Value : null);
+                return (null, null);
+            }
+            var fixedNames = new List<string>();
+            foreach (var file in Directory.GetFiles(folder, "*.iff"))
+            {
+                try
+                {
+                    var iff = new IffFile(file, true);
+                    var objd = iff.List<OBJD>()?.FirstOrDefault();
+                    var ctss = objd == null ? null : iff.Get<CTSS>(objd.CatalogStringsID);
+                    if (ctss == null) continue;
+                    var sets = ctss.LanguageSets.Where(x => x?.Strings != null && x.Strings.Length > 0).ToList();
+                    var stale = sets.Where(x => templateNames.Contains(x.Strings[0].Value)).ToList();
+                    var right = sets.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.Strings[0].Value) && !templateNames.Contains(x.Strings[0].Value));
+                    var accents = sets.Where(x => Accented(objd.GUID, x.Strings[0].Value).name != null).ToList();
+                    if ((stale.Count == 0 || right == null) && accents.Count == 0) continue;
+                    if (right != null)
+                        foreach (var set in stale)
+                            for (int i = 0; i < set.Strings.Length && i < right.Strings.Length; i++) set.Strings[i].Value = right.Strings[i].Value;
+                    foreach (var set in sets)
+                    {
+                        var real = Accented(objd.GUID, set.Strings[0].Value);
+                        if (real.name == null) continue;
+                        set.Strings[0].Value = real.name;
+                        if (set.Strings.Length > 1 && LostAccents(set.Strings[1].Value, real.bio)) set.Strings[1].Value = real.bio;
+                    }
+                    right = sets.First();
+                    var temp = file + ".tmp";
+                    using (var stream = new FileStream(temp, FileMode.Create)) iff.Write(stream);
+                    File.Copy(temp, file, true);
+                    File.Delete(temp);
+                    fixedNames.Add(right.Strings[0].Value);
+                }
+                catch (Exception e) { TestMode.Log("name fix " + Path.GetFileName(file) + " failed: " + e.Message); }
+            }
+            TestMode.Log("name fix: " + fixedNames.Count + " Sims (" + string.Join(", ", fixedNames) + ")");
+            if (fixedNames.Count > 0) Content.Get().Neighborhood.LoadCharacters(true);
+            try { File.WriteAllText(marker, fixedNames.Count + " names fixed\n" + string.Join("\n", fixedNames) + "\n"); } catch { }
         }
 
         private const string PET_FIX_FILE = "SimiOSPetFix.txt";

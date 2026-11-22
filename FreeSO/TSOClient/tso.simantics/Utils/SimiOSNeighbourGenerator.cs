@@ -50,8 +50,8 @@ namespace FSO.SimAntics.Utils
                 ctss.InsertString(0, new STRItem() { Value = "", Comment = "" });
                 ctss.InsertString(0, new STRItem() { Value = "", Comment = "" });
             }
-            ctss.SetString(0, info.Name);
-            ctss.SetString(1, info.Bio);
+            ctss.SetStringAllLanguages(0, info.Name);
+            ctss.SetStringAllLanguages(1, info.Bio);
             tempObj.OBJ.CatalogStringsID = 2000;
 
             var bodyStrings = tempObj.Resource.Get<STR>(200);

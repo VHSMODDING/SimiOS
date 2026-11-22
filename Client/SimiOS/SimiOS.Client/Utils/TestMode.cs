@@ -1095,6 +1095,69 @@ namespace SimiOS.Client.Utils
                     Log("companions " + arg + ": " + (compChoice == null ? "cancelled" : string.Join(", ", compChoice.Select(x => x.Name))));
                     compDialog.Finish(compChoice);
                     break;
+                case "golot": //golot N: the household on the lot leaves for lot N (-1: home), as a trip does
+                    {
+                        var fam = vm.TS1State?.CurrentFamily;
+                        var goers = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
+                            .Where(x => fam != null && fam.FamilyGUIDs.Contains(x.Object.OBJ.GUID)).ToList();
+                        var sel = screen.SelectedAvatar;
+                        if (sel != null && goers.Remove(sel)) goers.Insert(0, sel);
+                        Log("golot " + arg + ": " + string.Join(", ", goers.Select(x => x.Name)));
+                        FSO.SimAntics.Utils.VMTS1Travel.Depart(vm, short.Parse(arg), goers);
+                    }
+                    break;
+                case "fame": //fame N: TS1's "Adjust Stack Object's Fame" (global 484) on the selected Sim, by N
+                    {
+                        var fs = screen.SelectedAvatar;
+                        if (fs == null) { Log("fame: no Sim"); break; }
+                        string FameOf() => "job " + fs.GetPersonData(VMPersonDataVariable.JobType) + " score " + fs.GetPersonData(VMPersonDataVariable.TS1FameScore) + " stars " + fs.GetPersonData(VMPersonDataVariable.TS1FameStarPower)
+                            + " best " + fs.GetPersonData(VMPersonDataVariable.TS1FameStarHighWatermark);
+                        //(signed with the talent agency: on the fame track with its first point)
+                        if (fs.GetPersonData(VMPersonDataVariable.TS1FameScore) == 0) fs.SetPersonData(VMPersonDataVariable.TS1FameScore, 1);
+                        var was = FameOf();
+                        var fr = fs.GetRoutineWithOwner(484, vm.Context);
+                        var res = fr == null ? "no routine" : FSO.SimAntics.Engine.VMThread.EvaluateCheck(vm.Context, fs, new FSO.SimAntics.Engine.VMStackFrame
+                        {
+                            Caller = fs, Callee = fs, CodeOwner = fr.owner, StackObject = fs, Routine = fr.routine, Args = new short[] { short.Parse(arg), 0, 0, 0 }
+                        }).ToString();
+                        Log("fame " + fs.Name + " " + arg + ": " + was + " -> " + FameOf() + " (" + res + ")");
+                    }
+                    break;
+                case "famequeue": //famequeue N: the same script queued on the selected Sim as an action (its dialogs show)
+                    {
+                        var fq = screen.SelectedAvatar;
+                        var fqr = fq?.GetRoutineWithOwner(484, vm.Context);
+                        if (fqr?.routine == null) { Log("famequeue: no Sim or routine"); break; }
+                        if (fq.GetPersonData(VMPersonDataVariable.TS1FameScore) == 0) fq.SetPersonData(VMPersonDataVariable.TS1FameScore, 1);
+                        var fargs = new short[Math.Max(1, (int)fqr.routine.Arguments)];
+                        fargs[0] = short.Parse(arg);
+                        fq.Thread.EnqueueAction(new FSO.SimAntics.Engine.VMQueuedAction
+                        {
+                            Callee = fq, StackObject = fq, CodeOwner = fqr.owner, ActionRoutine = fqr.routine, Name = "Fame test", Args = fargs,
+                            Priority = (short)FSO.SimAntics.Engine.VMQueuePriority.Maximum, Flags = FSO.Files.Formats.IFF.Chunks.TTABFlags.FSOSkipPermissions, Mode = FSO.SimAntics.Engine.VMQueueMode.Normal
+                        });
+                        Log("famequeue " + fq.Name + " " + arg);
+                    }
+                    break;
+                case "famestate":
+                    {
+                        Log("famestate " + string.Join(", ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().Where(x => x.GetPersonData(VMPersonDataVariable.TS1FamilyNumber) > 0)
+                            .Select(f => f.Name + "#" + f.ObjectID + (f == screen.SelectedAvatar ? "*" : "") + " score " + f.GetPersonData(VMPersonDataVariable.TS1FameScore)
+                            + " stars " + f.GetPersonData(VMPersonDataVariable.TS1FameStarPower) + " best " + f.GetPersonData(VMPersonDataVariable.TS1FameStarHighWatermark)
+                            + " doing " + (f.Thread.ActiveAction?.Name ?? "-") + " at " + f.Position + " fam " + f.GetPersonData(VMPersonDataVariable.TS1FamilyNumber) + " type " + f.GetPersonData(VMPersonDataVariable.PersonType) + " lotfam " + vm.TS1State?.CurrentFamily?.ChunkID)));
+                    }
+                    break;
+                case "stackof": //stackof Name: where this Sim's script is (routine and instruction of each frame)
+                    {
+                        var so = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().FirstOrDefault(x => x.Name.StartsWith(arg, StringComparison.OrdinalIgnoreCase));
+                        Log("stackof " + arg + ": " + (so == null ? "none" : string.Join(" > ", so.Thread.Stack.Select(f => (f.Routine?.Rti?.Name ?? "?") + ":" + f.InstructionPointer)))
+                            + " clock " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes + " speed " + vm.SpeedMultiplier);
+                    }
+                    break;
+                case "vacstate":
+                    Log("vacstate lot=" + vm.GetGlobalValue(10) + " family=" + screen.ActiveFamily?.ChunkID + " stay=" + SimiOS.Client.Utils.VacationStay.LotOf(screen.ActiveFamily)
+                        + " available=" + SimiOS.Client.Utils.VacationStay.Available(screen.ActiveFamily));
+                    break;
                 case "travel":
                     //who is on the lot, and the subset waiting to travel
                     Log("travel lot=" + vm.GetGlobalValue(10) + " family=" + vm.TS1State?.CurrentFamily?.ChunkID + " global9=" + vm.GetGlobalValue(9) + " mine=" + screen.ActiveFamily?.ChunkID

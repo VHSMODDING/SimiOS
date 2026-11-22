@@ -740,6 +740,7 @@ namespace SimiOS.Client.UI.Panels
 
         private void DrawPicture(UISpriteBatch batch)
         {
+            if (HouseTex == null) return; //(a house file without its map picture)
             var yOff = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
             var yOff2 = yOff;
             yOff2.Y -= Offsets.AddYOff / (HouseScale);

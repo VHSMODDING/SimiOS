@@ -14,6 +14,9 @@ namespace FSO.SimAntics.Primitives
 {
     public class VMGenericTS1Call : VMPrimitiveHandler
     {
+        /// <summary>SimiOS: the vacation lots not taken by another household staying there (9 when unset).</summary>
+        public static System.Func<short> AvailableVacationLots;
+
         public override VMPrimitiveExitCode Execute(VMStackFrame context, VMPrimitiveOperand args)
         {
             var operand = (VMGenericTS1CallOperand)args;
@@ -167,6 +170,10 @@ namespace FSO.SimAntics.Primitives
                     //spawn downtown sim out of world
 
                     var crossDataDT = Content.Content.Get().Neighborhood.GameState;
+                    //SimiOS: a trip with companions already made the household's travellers on arrival; the lot builds
+                    //its downtown Sim itself (and places it), so that first copy would stay as a double
+                    foreach (var early in context.VM.Context.ObjectQueries.GetObjectsByGUID(crossDataDT.DowntownSimGUID)?.ToList() ?? new List<VMEntity>())
+                        if (early is VMAvatar) early.Delete(true, context.VM.Context);
 
                     var control = context.VM.Context.CreateObjectInstance(crossDataDT.DowntownSimGUID, LotTilePos.OUT_OF_WORLD, Direction.NORTH)?.BaseObject;
                     ((VMAvatar)control).AvatarState.Permissions = Model.TSOPlatform.VMTSOAvatarPermissions.Owner;
@@ -282,8 +289,8 @@ namespace FSO.SimAntics.Primitives
                     context.Thread.TempRegisters[1] = (short)((crossData2.LotTransitInfo == 1) ? 1 : 0);
                     break;
                 case VMGenericTS1CallMode.ReturnNumberOfAvaiableVacationLotsInTemp0: //27
-                    //TODO: vacation lots are disabled when other people have saved the game there! that's what this primitive checks.
-                    context.Thread.TempRegisters[0] = 9;
+                    //vacation lots are disabled when other households have saved the game there (SimiOS: VacationStay)
+                    context.Thread.TempRegisters[0] = AvailableVacationLots?.Invoke() ?? 9;
                     break;
                 case VMGenericTS1CallMode.ReturnZoningTypeOfLotInTemp0: //28
                     var zones = Content.Content.Get().Neighborhood.ZoningDictionary;
@@ -319,11 +326,25 @@ namespace FSO.SimAntics.Primitives
                     if (fneigh == null) return VMPrimitiveExitCode.GOTO_FALSE;
                     AddToFamily(context.VM.TS1State.CurrentFamily, fneigh, context.VM);
                     return VMPrimitiveExitCode.GOTO_TRUE;
-                // 34. PromoteFameIfNeeded
+                case VMGenericTS1CallMode.PromoteFameIfNeeded: //34
+                case VMGenericTS1CallMode.DemoteFameIfNeeded: //36
+                    {
+                        //SimiOS: Superstar's star power (0-10 half stars) follows the fame score, as TS1's engine did.
+                        //True when the stars changed, which the game's scripts use to announce it.
+                        var famous = (context.StackObject as VMAvatar) ?? (context.Caller as VMAvatar);
+                        if (famous == null) return VMPrimitiveExitCode.GOTO_FALSE;
+                        var before = famous.GetPersonData(VMPersonDataVariable.TS1FameStarPower);
+                        var after = VMTS1Fame.StarsAfter(before, famous.GetPersonData(VMPersonDataVariable.TS1FameScore),
+                            operand.Call == VMGenericTS1CallMode.PromoteFameIfNeeded);
+                        if (after == before) return VMPrimitiveExitCode.GOTO_FALSE;
+                        famous.SetPersonData(VMPersonDataVariable.TS1FameStarPower, after);
+                        if (after > famous.GetPersonData(VMPersonDataVariable.TS1FameStarHighWatermark))
+                            famous.SetPersonData(VMPersonDataVariable.TS1FameStarHighWatermark, after);
+                        return VMPrimitiveExitCode.GOTO_TRUE;
+                    }
                 case VMGenericTS1CallMode.TakeTaxiHook: //35
                     //not sure where this one is called, seems to have been added for studiotown
                     break;
-                // 36. DemoteFameIfNeeded
                 // 37. CancelPieMenu
                 // 38. GetTokensFromString (MM)
                 // 39. ChildToAdult (let's make this at least keep their skin colour, maybe)

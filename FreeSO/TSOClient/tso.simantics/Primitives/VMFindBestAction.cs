@@ -45,6 +45,13 @@ namespace FSO.SimAntics.Primitives
 
     public class VMFindBestAction : VMPrimitiveHandler
     {
+        /// <summary>The pedestrian markers (top, middle, bottom, cab stop) of Downtown, Studio Town and Magic Town.</summary>
+        public static readonly HashSet<uint> PedMarkers = new HashSet<uint> {
+            0x02171B7B, 0xBC17335C, 0xA7247E8F, 0xEA1B8926, //Hot Date
+            0x8DA0E519, 0x8DC6AD13, 0x8A75FD8E, 0x8A8B82B4, //Superstar
+            0x12C90029, 0x12E84823, 0x12F818BE, 0x13076784, //Makin' Magic
+        };
+
         public static VMPersonDataVariable[] VaryByTypes = new VMPersonDataVariable[]
         {
             VMPersonDataVariable.UnusedAndDoNotUse, //0
@@ -123,6 +130,12 @@ namespace FSO.SimAntics.Primitives
             var interactionCurve = child ? global.InteractionScoreChild : global.InteractionScore;
             var happyCurve = child ? global.HappyWeightChild : global.HappyWeight;
 
+            //SimiOS: the household's Sims who came along on a trip are not passers-by: the pedestrian markers' actions
+            //(walk through, window shop, "Leave Downtown", which also sends the Sim they came with home) are not theirs
+            //(on community lots the game marks every Sim a visitor, the household's too: the family number tells them apart)
+            var household = context.VM.TS1 && lotState?.CurrentFamily != null
+                && caller.GetPersonData(VMPersonDataVariable.TS1FamilyNumber) == (short)lotState.CurrentFamily.ChunkID;
+
             var isStray = caller.IsPet && context.VM.TS1 && caller.GetPersonData(VMPersonDataVariable.GreetStatus) == 0 && caller.GetPersonData(VMPersonDataVariable.PersonType) == 1;
 
             // === HAPPY CALCULATION ===
@@ -154,6 +167,7 @@ namespace FSO.SimAntics.Primitives
                 var obj = iobj.MultitileGroup.GetInteractionGroupLeader(iobj);
                 if (processed.Contains(obj.ObjectID) || (obj is VMGameObject && ((VMGameObject)obj).Disabled > 0)) continue;
                 processed.Add(obj.ObjectID);
+                if (household && PedMarkers.Contains(obj.Object.OBJ.GUID)) continue;
 
                 if (isStray)
                 {

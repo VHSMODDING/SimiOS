@@ -159,6 +159,16 @@ namespace FSO.Files.Formats.IFF.Chunks
             }
         }
 
+        /// <summary>
+        /// SimiOS: sets the string in every language the chunk has. A Sim's name set in the game's language only left
+        /// the template's name in the others (the pets made from TS1's cat template were all "Luna" in English).
+        /// </summary>
+        public void SetStringAllLanguages(int index, string value)
+        {
+            foreach (var languageSet in LanguageSets)
+                if (languageSet?.Strings != null && index < languageSet.Strings.Length) languageSet.Strings[index].Value = value;
+        }
+
         public void SwapString(int srcindex, int dstindex)
         {
             foreach (var languageSet in LanguageSets)

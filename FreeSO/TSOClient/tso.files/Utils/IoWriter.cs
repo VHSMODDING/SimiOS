@@ -184,7 +184,8 @@ namespace FSO.Files.Utils
         /// </summary>
         public void WriteNullTerminatedString(string value)
         {
-            if (value != null) WriteBytes(Encoding.ASCII.GetBytes(value));
+            //SimiOS: Latin-1, as ReadNullTerminatedString reads it back (ASCII turned "Hécube" into "H?cube")
+            if (value != null) WriteBytes(Encoding.Latin1.GetBytes(value));
             WriteByte(0);
         }
 

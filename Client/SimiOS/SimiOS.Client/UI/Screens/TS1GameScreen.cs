@@ -446,7 +446,9 @@ namespace SimiOS.Client.UI.Screens
             //this household is the player's now (the map shows "Foyer de ..." over it)
             if (ActiveFamily != null && ActiveFamily.FamilyGUIDs.Length > 0) SaveManager.SetOwner((int)ActiveFamily.ChunkID, CityNet.PlayerName);
             CurrentNeighborhoodMode = GetNeighborhoodModeFromHouse(house);
-            InitializeLot(Content.Get().Neighborhood.GetHousePath(house), false);// "UserData/Houses/House21.iff"
+            FSO.SimAntics.Primitives.VMGenericTS1Call.AvailableVacationLots = () => VacationStay.Available(ActiveFamily);
+            if (!ResumeVacation(house))
+                InitializeLot(Content.Get().Neighborhood.GetHousePath(house), false);// "UserData/Houses/House21.iff"
             Remove(TS1NeighPanel);
             if (switcher != null) Remove(switcher);
         }
@@ -670,6 +672,7 @@ namespace SimiOS.Client.UI.Screens
                 Traffic.Update((float)state.Time.ElapsedGameTime.TotalSeconds, speed == 0);
             }
             if (!RemoteVisit) Aging?.Update();
+            if (Downtown && !RemoteVisit && ++StrandedCheck % 30 == 0) PlaceStrandedTravellers();
 
             if (state.NewKeys.Contains(Microsoft.Xna.Framework.Input.Keys.F12) && GraphicsModeControl.Mode != GlobalGraphicsMode.Full2D)
             {
@@ -705,6 +708,7 @@ namespace SimiOS.Client.UI.Screens
             if (SwitchLot > 0)
             {
                 if (!Downtown) SavedLot = vm.Save();
+                else LeaveVacationLot();
                 if (SwitchLot == ActiveFamily.HouseNumber && SavedLot != null)
                 {
                     Downtown = false;
@@ -1007,6 +1011,8 @@ namespace SimiOS.Client.UI.Screens
                     {
                         if (tripScreen.vm != null)
                         {
+                            var strangers = VacationStay.RemoveStrangers(tripScreen.vm, ActiveFamily);
+                            if (strangers > 0) TestMode.Log("vacation: removed " + strangers + " Sims of other households from the hotel");
                             tripScreen.vm.TS1State.VerifyFamily(tripScreen.vm);
                             //the travellers arrive with the motives they left with
                             if (arriving != null)
@@ -1312,6 +1318,32 @@ namespace SimiOS.Client.UI.Screens
             File.WriteAllBytes(Path.Combine(FSOEnvironment.UserDir, "LocalHouse/cas.weather"), BitConverter.GetBytes(weatherData));
         }
 
+        private int StrandedCheck;
+
+        /// <summary>
+        /// The Sims who came along on a trip are made on arrival next to the lot's mailbox; Studio Town's and some
+        /// Downtown lots have none, and they stayed outside the lot. Once the lot has placed the Sim who led the
+        /// trip, they join them.
+        /// </summary>
+        private void PlaceStrandedTravellers()
+        {
+            var subset = Content.Get().Neighborhood?.GameState?.TravelSubset;
+            if (vm == null || !vm.Ready || subset == null || subset.Length < 2) return;
+            //(a change made here, outside the lot's commands: not while another player's game shares this lot)
+            if (LotNet.HasVisitors) return;
+            var leader = SelectedAvatar;
+            if (leader == null || leader.Position == LotTilePos.OUT_OF_WORLD) return;
+            foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+            {
+                if (sim == leader || sim.Dead || sim.Position != LotTilePos.OUT_OF_WORLD || Array.IndexOf(subset, sim.Object.OBJ.GUID) < 0) continue;
+                if (FSO.SimAntics.Primitives.VMFindLocationFor.FindLocationFor(sim, leader, vm.Context, FSO.SimAntics.Model.VMPlaceRequestFlags.Default))
+                {
+                    vm.Scheduler.RescheduleInterrupt(sim);
+                    TestMode.Log("trip: " + sim.Name + " joins " + leader.Name + " at " + sim.Position);
+                }
+            }
+        }
+
         private UIMobileAlert CloseAlert;
         public override bool CloseAttempt()
         {
@@ -1366,6 +1398,38 @@ namespace SimiOS.Client.UI.Screens
 
         public void Save()
         {
+            var lotHouse = vm?.GetGlobalValue(10) ?? 0;
+            var onVacation = Downtown && !RemoteVisit && VisitTravel.VisitedHouse == 0 && VacationStay.IsVacationLot(lotHouse) && ActiveFamily != null;
+            if (onVacation && CityNet.Connected)
+            {
+                //multiplayer: the other player's game would not know the household stays at this hotel (and a guest
+                //would send the hotel, with the family in it, into the host's city): saved back home, as on a visit
+                UIMobileAlert mpAlert = null;
+                mpAlert = new UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
+                {
+                    Title = Lang.T("Enregistrer", "Save"),
+                    Message = Lang.T("En multijoueur, on n'enregistre pas en vacances : la partie s'enregistrera de retour à la maison.",
+                                     "In multiplayer, the game isn't saved on vacation: it will be saved back home."),
+                    Buttons = FSO.Client.UI.Controls.UIAlertButton.Ok((b) => mpAlert.Close())
+                });
+                UIScreen.GlobalShowDialog(mpAlert, true);
+                return;
+            }
+            if (Downtown && !onVacation && !VisitTravel.Visiting && VisitTravel.VisitedHouse == 0)
+            {
+                //as in TS1: Downtown, Studio Town, Magic Town and Old Town's shops can't be saved (the Sim would be
+                //saved into the community lot, and found there by every household after); only home and vacation
+                UIMobileAlert awayAlert = null;
+                awayAlert = new UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
+                {
+                    Title = Lang.T("Enregistrer", "Save"),
+                    Message = Lang.T("On ne peut pas enregistrer sur un terrain communautaire : la partie s'enregistrera de retour à la maison (ou en vacances).",
+                                     "Community lots can't be saved: the game will be saved back home (or on vacation)."),
+                    Buttons = FSO.Client.UI.Controls.UIAlertButton.Ok((b) => awayAlert.Close())
+                });
+                UIScreen.GlobalShowDialog(awayAlert, true);
+                return;
+            }
             if (VisitTravel.Visiting || Downtown && VisitTravel.VisitedHouse != 0)
             {
                 //this is another household's house: the visitors must not be saved into it
@@ -1416,6 +1480,12 @@ namespace SimiOS.Client.UI.Screens
             iff.AddChunk(rPNG);
 
             Content.Get().Neighborhood.SaveHouse(vm.GetGlobalValue(10), iff);
+            if (onVacation)
+            {
+                //the household stays at its hotel; its home, kept as it was left, is saved too
+                if (SavedLot != null) SaveLotFile(ActiveFamily.HouseNumber, SavedLot);
+                VacationStay.Set(ActiveFamily, lotHouse);
+            }
             Content.Get().Neighborhood.SaveNeighbourhood(true);
             WorldClock.Save(vm);
             //multiplayer guest: our household goes into the host's city save too
@@ -1427,6 +1497,77 @@ namespace SimiOS.Client.UI.Screens
             Directory.CreateDirectory(Path.Combine(FSOEnvironment.UserDir, "LocalHouse/"));
             File.WriteAllBytes(Path.Combine(FSOEnvironment.UserDir, "LocalHouse/cas.weather"), BitConverter.GetBytes(weatherData));
             SaveManager.AskNameIfNeeded(); //first save of a new game: the player names it
+        }
+
+        /// <summary>
+        /// Writes a lot that isn't the one on screen (a household's home, kept while it is away) into its house file;
+        /// its pictures and simulation info stay those of the file.
+        /// </summary>
+        private void SaveLotFile(int house, FSO.SimAntics.Marshals.VMMarshal lot)
+        {
+            try
+            {
+                var path = Content.Get().Neighborhood.GetHousePath(house);
+                var old = File.Exists(path) ? new IffFile(path, true) : null; //(kept data: THMB has no writer)
+                var iff = new IffFile();
+                var fsov = new FSOV { ChunkLabel = "SimiOS Lot Data", ChunkID = 1, ChunkProcessed = true, ChunkType = "FSOV", AddedByPatch = true };
+                using (var stream = new MemoryStream())
+                {
+                    lot.SerializeInto(new BinaryWriter(stream));
+                    fsov.Data = stream.ToArray();
+                }
+                iff.AddChunk(fsov);
+                var simi = (lot.PlatformState as FSO.SimAntics.Model.TS1Platform.VMTS1LotState)?.SimulationInfo ?? old?.List<SIMI>()?.FirstOrDefault();
+                if (simi != null) { simi.ChunkProcessed = true; simi.AddedByPatch = true; iff.AddChunk(simi); }
+                //the map's pictures: SimiOS's (PNG) or TS1's own (BMP with their THMB offsets)
+                var pictures = new List<IffChunk>();
+                if (old != null)
+                {
+                    pictures.AddRange(old.List<PNG>() ?? new List<PNG>());
+                    pictures.AddRange(old.List<BMP>() ?? new List<BMP>());
+                    pictures.AddRange(old.List<THMB>() ?? new List<THMB>());
+                }
+                foreach (var picture in pictures) { picture.AddedByPatch = true; iff.AddChunk(picture); }
+                Content.Get().Neighborhood.SaveHouse(house, iff);
+            }
+            catch (Exception e)
+            {
+                TestMode.Log("vacation: could not save house " + house + ": " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// The household goes home from the hotel it was saved in: the hotel is saved again without it, and is free.
+        /// </summary>
+        private void LeaveVacationLot()
+        {
+            if (vm == null || ActiveFamily == null) return;
+            var hotel = vm.GetGlobalValue(10);
+            if (!VacationStay.IsVacationLot(hotel) || VacationStay.LotOf(ActiveFamily) != hotel) return;
+            foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().ToList())
+                if (ActiveFamily.FamilyGUIDs.Contains(sim.Object.OBJ.GUID)) sim.Delete(true, vm.Context);
+            SaveLotFile(hotel, vm.Save());
+            VacationStay.Clear(ActiveFamily);
+            TestMode.Log("vacation: " + ActiveFamily.ChunkID + " left hotel " + hotel);
+        }
+
+        /// <summary>The household was saved on vacation: it plays on at its hotel (its home waits in SavedLot).</summary>
+        private bool ResumeVacation(short house)
+        {
+            var hotel = VacationStay.LotOf(ActiveFamily);
+            if (hotel == null) return false;
+            if (!File.Exists(Content.Get().Neighborhood.GetHousePath(hotel.Value))) { VacationStay.Clear(ActiveFamily); return false; }
+            var cross = Content.Get().Neighborhood.GameState;
+            cross.ActiveFamily = ActiveFamily;
+            cross.DowntownSimGUID = ActiveFamily.FamilyGUIDs.FirstOrDefault();
+            cross.LotTransitInfo = 1; //the whole household (see InitializeLot)
+            cross.TravelSubset = null;
+            SavedLot = VacationStay.ReadLot(house);
+            Downtown = true;
+            VisitTravel.VisitedHouse = 0;
+            TestMode.Log("vacation: " + ActiveFamily.ChunkID + " resumes at hotel " + hotel.Value + (SavedLot == null ? " (no saved home)" : ""));
+            InitializeLot(Content.Get().Neighborhood.GetHousePath(hotel.Value), false);
+            return true;
         }
 
         public PNG GeneratePNG(Texture2D data)

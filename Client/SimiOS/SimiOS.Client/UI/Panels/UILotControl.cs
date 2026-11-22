@@ -108,6 +108,19 @@ namespace SimiOS.Client.UI.Panels
         private UIMobileDialog BlockingDialog;
         private UINeighborhoodSelectionPanel TS1NeighSelector;
         private ulong LastDialogID;
+        /// <summary>
+        /// The tick a dialog was answered at once (a letter made a notification, a phone answer): the same dialog can
+        /// come again while the answer is on its way, then it is a new one (two star promotions in a row come from
+        /// the same line of the same script; the second was ignored and the game waited for it forever). 0: shown,
+        /// waiting for the player.
+        /// </summary>
+        private uint LastDialogTick;
+
+        private void AnsweredAtOnce(ulong dialogID)
+        {
+            LastDialogID = dialogID;
+            LastDialogTick = Math.Max(1u, vm.Scheduler.CurrentTickID);
+        }
 
         private static uint GOTO_GUID = 0x000007C4;
         public VMEntity GotoObject;
@@ -195,7 +208,8 @@ namespace SimiOS.Client.UI.Panels
         public static bool ShowSimanticsExceptions = true;
         void vm_OnDialog(FSO.SimAntics.Model.VMDialogInfo info)
         {
-            if (info != null && ((info.DialogID == LastDialogID && info.DialogID != 0 && info.Block))) return;
+            if (info != null && info.DialogID == LastDialogID && info.DialogID != 0 && info.Block
+                && (LastDialogTick == 0 || vm.Scheduler.CurrentTickID - LastDialogTick < 30)) return;
             if (info != null && info.Block && info.IsTravel && vm.TS1 && AskTravelCompanions(info)) return;
             //simple messages (OK only) become notifications on the side: the game goes on
             if (info != null && vm.TS1 && (info.Operand == null || info.Operand.Type == VMDialogType.Message)
@@ -207,7 +221,7 @@ namespace SimiOS.Client.UI.Panels
                 if (!helpLetter || ShownNotices.FirstTime(info.Title, info.Message)) noteScreen.Notifications.Add(info.Title, info.Message);
                 if (info.Block)
                 {
-                    LastDialogID = info.DialogID;
+                    AnsweredAtOnce(info.DialogID);
                     vm.SendCommand(new VMNetDialogResponseCmd { ResponseCode = 0, ResponseText = "" });
                 }
                 return;
@@ -216,11 +230,11 @@ namespace SimiOS.Client.UI.Panels
             {
                 //"Invite a Sim…": the Sim was already picked in our window
                 TestMode.Log("invite: phone book answered with neighbour " + invitedNow);
-                LastDialogID = info.DialogID;
+                AnsweredAtOnce(info.DialogID);
                 vm.SendCommand(new VMNetDialogResponseCmd { ActorUID = info.Caller.PersistID, ResponseCode = 1, ResponseText = invitedNow.ToString() });
                 return;
             }
-            if (info != null && vm.TS1 && PhoneInvite.HandleDialog(vm, info)) { LastDialogID = info.DialogID; return; }
+            if (info != null && vm.TS1 && PhoneInvite.HandleDialog(vm, info)) { AnsweredAtOnce(info.DialogID); return; }
             if (info != null && TestMode.HandleDialog(vm, info)) return;
             //return if same dialog as before, or not ours
             if ((info == null || info.Block) && BlockingDialog != null)
@@ -341,6 +355,7 @@ namespace SimiOS.Client.UI.Panels
             {
                 BlockingDialog = alert;
                 LastDialogID = info.DialogID;
+                LastDialogTick = 0;
             }
 
             var entity = info.Icon;
@@ -371,6 +386,9 @@ namespace SimiOS.Client.UI.Panels
         private void HouseSelected(int house)
         {
             if (ActiveEntity == null || TS1NeighSelector == null) return;
+            //a hotel where another household was saved on vacation is taken (SimiOS.Client.Utils.VacationStay)
+            var taken = SimiOS.Client.Utils.VacationStay.Taken(house, vm.TS1State?.CurrentFamily);
+            if (taken != null) { SimiOS.Client.Utils.HouseRules.Explain(taken); return; }
             vm.SendCommand(new VMNetDialogResponseCmd
             {
                 ActorUID = ActiveEntity.PersistID,
@@ -430,6 +448,7 @@ namespace SimiOS.Client.UI.Panels
             var family = vm.TS1State?.CurrentFamily;
             if (leaving == null || family == null) return false;
             LastDialogID = info.DialogID;
+            LastDialogTick = 0;
             var cross = Content.Get().Neighborhood.GameState;
             var candidates = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
                 .Where(x => x != leaving && !x.IsPet && family.FamilyGUIDs.Contains(x.Object.OBJ.GUID)
