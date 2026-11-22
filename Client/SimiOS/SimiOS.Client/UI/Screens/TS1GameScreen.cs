@@ -383,6 +383,7 @@ namespace SimiOS.Client.UI.Screens
         {
             CityNet.SetPresence(0);
             Content.Get().Neighborhood.PreparePersonDataFromObject = PersonGeneratorHelper.PreparePersonDataFromObject;
+            PatchFamilies.Import(); //(the expansions' households, once per save)
             Content.Get().Neighborhood.AddMissingNeighbors();
             TS1NeighPanel = new UINeighborhoodSelectionPanel(neighborhoodMode);
             //the saves screen shows the neighbourhood as it was last seen

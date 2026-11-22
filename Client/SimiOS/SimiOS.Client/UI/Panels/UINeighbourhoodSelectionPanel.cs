@@ -671,9 +671,76 @@ namespace SimiOS.Client.UI.Panels
             catch (Exception) { return false; }
         }
 
+        private Texture2D OutlineTex;
+
+        /// <summary>A lot no family lives on, that a family can move into (not a community lot).</summary>
+        private bool Vacant()
+        {
+            var hood = Content.Get().Neighborhood;
+            if (hood.GetFamilyForHouse((short)HouseNumber) != null) return false;
+            short zone = 0;
+            if (hood.ZoningDictionary != null && hood.ZoningDictionary.TryGetValue((short)HouseNumber, out zone) && zone == 1) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The lot's outline, from its picture's edge (an empty lot's picture is its ground): empty lots would
+        /// otherwise look the same hovered or not, and can't be told from the map around them.
+        /// </summary>
+        private Texture2D Outline()
+        {
+            if (OutlineTex != null || HouseTex == null) return OutlineTex;
+            try
+            {
+                int w = HouseTex.Width, h = HouseTex.Height;
+                var px = new Color[w * h];
+                HouseTex.GetData(px);
+                var r = Math.Max(2, (int)Math.Ceiling(HouseScale * 1.2f));
+                var outPx = new Color[w * h];
+                Func<int, int, bool> solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && px[y * w + x].A > 100;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        if (!solid(x, y)) continue;
+                        bool edge = false;
+                        for (int d = 1; d <= r && !edge; d++)
+                            edge = !solid(x - d, y) || !solid(x + d, y) || !solid(x, y - d) || !solid(x, y + d);
+                        outPx[y * w + x] = edge ? Color.White : Color.White * 0.18f;
+                    }
+                OutlineTex = new Texture2D(GameFacade.GraphicsDevice, w, h);
+                OutlineTex.SetData(outPx);
+            }
+            catch (Exception) { }
+            return OutlineTex;
+        }
+
         public override void Draw(UISpriteBatch batch)
         {
+            //empty lots a family can move into: outlined while choosing a lot to move into, and when hovered
+            if (!GeneratedParcel && HouseTex != null && Vacant())
+            {
+                var moveIn = (UIScreen.Current as Screens.TS1GameScreen)?.MoveInFamily != null;
+                if (moveIn || Hovered)
+                {
+                    var outline = Outline();
+                    if (outline != null)
+                    {
+                        var pulse = 0.75f + 0.25f * (float)Math.Sin(DateTime.Now.TimeOfDay.TotalSeconds * 4);
+                        var col = Hovered ? Color.White : Color.Lerp(Color.White, SimiOS.Client.UI.Model.UIStyle.Current.Accent, 0.5f) * pulse;
+                        var yOffO = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
+                        if (!HidePicture) DrawPicture(batch);
+                        DrawLocalTexture(batch, outline, null, new Vector2(-Offsets.Width, -Offsets.Height) / HouseScale + yOffO, new Vector2(1f / HouseScale, 1f / HouseScale), col);
+                        if (moveIn) Invalidate(); //(the pulse)
+                        return;
+                    }
+                }
+            }
             if (HidePicture) return;
+            DrawPicture(batch);
+        }
+
+        private void DrawPicture(UISpriteBatch batch)
+        {
             var yOff = new Vector2(Offsets.XOff, -Offsets.BaseYOff) / HouseScale;
             var yOff2 = yOff;
             yOff2.Y -= Offsets.AddYOff / (HouseScale);
@@ -698,6 +765,7 @@ namespace SimiOS.Client.UI.Panels
             UIHouseHover.Hide();
             HouseTex?.Dispose();
             HouseOpenTex?.Dispose();
+            OutlineTex?.Dispose();
         }
     }
 }

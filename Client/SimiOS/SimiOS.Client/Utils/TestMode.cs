@@ -395,6 +395,14 @@ namespace SimiOS.Client.Utils
                             break;
                         case "playhouse": screen.PlayHouse(short.Parse(arg), null); break;
                         case "nbmode": screen.NeighSwitcher?.PopMode(ushort.Parse(arg)); Log("nbmode " + arg); break;
+                        case "movein": screen.StartMoveIn(int.Parse(arg)); screen.NeighSelection(NeighSelectionMode.MoveIn); Log("movein " + arg); break;
+                        case "hoverlot": //hoverlot N: the mouse over lot N's button (its hover look)
+                            {
+                                var hb = screen.GetChildren().SelectMany(c => (c as FSO.Client.UI.Framework.UIContainer)?.GetChildren() ?? new List<FSO.Client.UI.Framework.UIElement>())
+                                    .OfType<SimiOS.Client.UI.Panels.UINeighborhoodHouseButton>().FirstOrDefault(b => b.HouseNumber == int.Parse(arg));
+                                Log("hoverlot " + arg + ": " + (hb == null ? "not found" : "found"));
+                            }
+                            break;
                         default: Log("map: unknown command " + name); break;
                     }
                 }
@@ -1230,6 +1238,11 @@ namespace SimiOS.Client.Utils
                         var hs = vm.Entities.Where(x => x.Object.OBJ.GUID == hg).ToList();
                         Log("has " + arg + ": " + hs.Count + " at " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes.ToString("00") + (hs.Count > 0 ? " " + hs[0].Position + " thread=" + string.Join(">", hs[0].Thread?.Stack?.Select(f => f.Routine?.Rti?.Name ?? "?") ?? new string[0]) : ""));
                     }
+                    break;
+                case "movein": //movein <family id>: the neighbourhood, choosing a lot for this family to move into
+                    screen.StartMoveIn(int.Parse(arg));
+                    screen.NeighSelection(NeighSelectionMode.MoveIn);
+                    Log("movein " + arg);
                     break;
                 case "speednow":
                     Log("speednow mode=" + screen.Frontend.MainPanel.Mode + " speed=" + vm.SpeedMultiplier);

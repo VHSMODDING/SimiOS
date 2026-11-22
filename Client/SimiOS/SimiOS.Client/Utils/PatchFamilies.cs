@@ -1,0 +1,240 @@
+using FSO.Content;
+using FSO.Files.Formats.IFF;
+using FSO.Files.Formats.IFF.Chunks;
+using FSO.SimAntics.Utils;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace SimiOS.Client.Utils
+{
+    /// <summary>
+    /// The households an expansion adds to the neighbourhood (Unleashed: the Goths' parents Cornelia and Gunther,
+    /// the Burbs, the Charmings, the Hicks, the Kats and the stray pets). They come as family files (.FAM, the game's
+    /// family export format) in the save's Patch folder, which the original game takes in when it loads the
+    /// neighbourhood. SimiOS does the same, once per file and save: each Sim gets a character file (their looks, name
+    /// and description), their personality, skills and relationships with the Sims already there (Mortimer...),
+    /// and the household moves into its house if no one lives there, otherwise waits in the family bin.
+    /// </summary>
+    public static class PatchFamilies
+    {
+        private const string DONE_FILE = "SimiOSPatchFamilies.txt";
+
+        public static void Import()
+        {
+            var neigh = Content.Get().Neighborhood;
+            var userPath = neigh?.UserPath;
+            if (userPath == null) return;
+            var patch = Path.Combine(userPath, "Patch");
+            if (!Directory.Exists(patch)) return;
+            var donePath = Path.Combine(userPath, DONE_FILE);
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { if (File.Exists(donePath)) foreach (var l in File.ReadAllLines(donePath)) done.Add(l.Trim()); } catch { }
+
+            var changed = false;
+            foreach (var file in Directory.GetFiles(patch, "*.FAM").Concat(Directory.GetFiles(patch, "*.fam")).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x))
+            {
+                var name = Path.GetFileName(file);
+                if (done.Contains(name)) continue;
+                try
+                {
+                    var result = ImportFile(file);
+                    TestMode.Log("patch family " + name + ": " + result);
+                    Console.WriteLine("patch family " + name + ": " + result);
+                    changed = true;
+                }
+                catch (Exception e)
+                {
+                    TestMode.Log("patch family " + name + " failed: " + e);
+                    Console.WriteLine("patch family " + name + " failed: " + e.Message);
+                }
+                done.Add(name); //(once, even if it failed: never a half household twice)
+                try { File.WriteAllLines(donePath, done.OrderBy(x => x)); } catch { }
+            }
+            if (changed) neigh.SaveNeighbourhood(true);
+        }
+
+        /// <summary>The file's chunks the engine doesn't read (uChr: a Sim's body strings), raw.</summary>
+        private static Dictionary<ushort, byte[]> RawChunks(byte[] data, string type)
+        {
+            var result = new Dictionary<ushort, byte[]>();
+            int p = 64;
+            while (p + 76 <= data.Length)
+            {
+                var t = Encoding.ASCII.GetString(data, p, 4);
+                var size = (data[p + 4] << 24) | (data[p + 5] << 16) | (data[p + 6] << 8) | data[p + 7];
+                var id = (ushort)((data[p + 8] << 8) | data[p + 9]);
+                if (size < 76 || p + size > data.Length) break;
+                if (t == type)
+                {
+                    var body = new byte[size - 76];
+                    Array.Copy(data, p + 76, body, 0, body.Length);
+                    result[id] = body;
+                }
+                p += size;
+            }
+            return result;
+        }
+
+        private static string ImportFile(string path)
+        {
+            var neigh = Content.Get().Neighborhood;
+            var data = File.ReadAllBytes(path);
+            var iff = new IffFile(path);
+            var srcFam = iff.List<FAMI>()?.FirstOrDefault();
+            if (srcFam == null) return "no household in it";
+            var srcNames = iff.Get<FAMs>(srcFam.ChunkID);
+            var srcNbrs = iff.List<NBRS>()?.FirstOrDefault();
+            var bodies = RawChunks(data, "uChr");
+
+            var families = neigh.MainResource.List<FAMI>() ?? new List<FAMI>();
+            //already there (a save that came with it, or a household of this name): nothing to do
+            var familyName = srcNames?.GetString(0) ?? Path.GetFileNameWithoutExtension(path);
+            if (srcFam.FamilyGUIDs.Any(g => neigh.Neighbors.Entries.Any(n => n.GUID == g)))
+                return "already in the neighbourhood";
+
+            //each member: its body strings (uChr), name and description (CTSS), by the number of its character file
+            var members = new List<(uint guid, ushort id, Neighbour src)>();
+            var freeIds = bodies.Keys.OrderBy(x => x).ToList();
+            foreach (var guid in srcFam.FamilyGUIDs)
+            {
+                var src = srcNbrs?.Entries.FirstOrDefault(n => n.GUID == guid);
+                ushort id = 0;
+                var digits = new string((src?.Name ?? "").Where(char.IsDigit).ToArray());
+                if (digits.Length > 0 && ushort.TryParse(digits, out var n2) && bodies.ContainsKey(n2)) id = n2;
+                else if (freeIds.Count > 0) id = freeIds[0];
+                freeIds.Remove(id);
+                members.Add((guid, id, src));
+            }
+            if (members.Count == 0 || members.Any(m => !bodies.ContainsKey(m.id))) return "members without looks";
+
+            //the household (its own number if free)
+            var used = new HashSet<ushort>(families.Select(x => x.ChunkID));
+            ushort famID = srcFam.ChunkID;
+            if (used.Contains(famID)) { famID = Math.Max((ushort)1, SimiOSNeighbourGenerator.FamilyIDFloor); while (used.Contains(famID)) famID++; }
+
+            //the Sims keep their own GUIDs, unless one is taken
+            var objects = Content.Get().WorldObjects;
+            var guids = new List<uint>();
+            foreach (var m in members)
+            {
+                var g = m.guid;
+                if (objects.Entries.ContainsKey(g) || guids.Contains(g)) g = SimiOSNeighbourGenerator.GenerateGUID(guids.ToArray());
+                guids.Add(g);
+            }
+
+            var fami = new FAMI
+            {
+                ChunkLabel = "", ChunkID = famID, ChunkProcessed = true, ChunkType = "FAMI", ChunkParent = neigh.MainResource, AddedByPatch = true,
+                FamilyGUIDs = guids.ToArray(),
+                FamilyNumber = (families.Count == 0 ? 0 : families.Max(x => x.FamilyNumber)) + 1,
+                Unknown = srcFam.Unknown,
+                Budget = srcFam.Budget,
+                ValueInArch = srcFam.ValueInArch,
+                FamilyFriends = srcFam.FamilyFriends,
+            };
+            neigh.MainResource.AddChunk(fami);
+            var fams = new FAMs { ChunkLabel = "", ChunkID = famID, ChunkProcessed = true, ChunkType = "FAMs", ChunkParent = neigh.MainResource, AddedByPatch = true };
+            if (srcNames != null) fams.LanguageSets = srcNames.LanguageSets;
+            else fams.InsertString(0, new STRItem { Comment = "", Value = familyName });
+            neigh.MainResource.AddChunk(fams);
+
+            //the Sims: a character file each, and their neighbour data
+            var added = new List<Neighbour>();
+            for (int i = 0; i < members.Count; i++)
+            {
+                var m = members[i];
+                var body = new STR();
+                using (var ms = new MemoryStream(bodies[m.id])) body.Read(null, ms);
+                var ctss = iff.Get<CTSS>(m.id);
+                var info = new SimTemplateCreateInfo("adult", false)
+                {
+                    Name = ctss?.GetString(0) ?? ("Sim " + (i + 1)),
+                    Bio = ctss?.GetString(1) ?? "",
+                    FamilyID = (short)famID,
+                    BodyStringReplace = new Dictionary<int, string>()
+                };
+                for (int s = 0; s < body.Length; s++)
+                {
+                    var v = body.GetString(s, STRLangCode.EnglishUS);
+                    if (v != null) info.BodyStringReplace[s] = v;
+                }
+                //(the template Sim is shared with Create-a-Sim: its body strings put back as they were afterwards)
+                var template = Content.Get().WorldObjects.Get(SimiOSNeighbourGenerator.TEMPLATE_GUID);
+                var templateBody = template?.Resource.Get<STR>(200);
+                var saved = templateBody?.LanguageSets.Select(set => set?.Strings?.Select(x => x.Value).ToArray()).ToArray();
+                var savedGuid = template?.OBJ.GUID ?? SimiOSNeighbourGenerator.TEMPLATE_GUID;
+                var savedLabel = template?.OBJ.ChunkLabel;
+                try
+                {
+                    SimiOSNeighbourGenerator.PrepareTemplatePerson(guids[i], info);
+                }
+                finally
+                {
+                    if (templateBody != null && saved != null)
+                        for (int l = 0; l < saved.Length && l < templateBody.LanguageSets.Length; l++)
+                        {
+                            var set = templateBody.LanguageSets[l];
+                            if (set?.Strings == null || saved[l] == null) continue;
+                            for (int s = 0; s < set.Strings.Length && s < saved[l].Length; s++) set.Strings[s].Value = saved[l][s];
+                        }
+                    if (template != null) { template.OBJ.GUID = savedGuid; template.OBJ.ChunkLabel = savedLabel; }
+                }
+                var pd = m.src?.PersonData?.ToArray() ?? info.MakePersonData();
+                if (pd.Length > 61) pd[61] = (short)famID;
+                var n = SimiOSNeighbourGenerator.AddNeighbor(guids[i], m.src?.PersonMode ?? 9, pd);
+                added.Add(n);
+            }
+
+            //relationships, with the Sims there are here too (by GUID): theirs and the others' towards them
+            if (srcNbrs != null)
+            {
+                Func<short, short?> mapId = (srcId) =>
+                {
+                    if (!srcNbrs.NeighbourByID.TryGetValue(srcId, out var sn)) return null;
+                    var idx = members.FindIndex(x => x.guid == sn.GUID);
+                    if (idx >= 0) return added[idx].NeighbourID;
+                    var here = neigh.Neighbors.Entries.FirstOrDefault(x => x.GUID == sn.GUID);
+                    return here?.NeighbourID;
+                };
+                for (int i = 0; i < members.Count; i++)
+                {
+                    var src = members[i].src;
+                    if (src?.Relationships == null) continue;
+                    foreach (var rel in src.Relationships)
+                    {
+                        var to = mapId((short)rel.Key);
+                        if (to != null) added[i].Relationships[to.Value] = rel.Value.ToList();
+                    }
+                }
+                foreach (var sn in srcNbrs.Entries)
+                {
+                    if (sn.Relationships == null || members.Any(x => x.guid == sn.GUID)) continue;
+                    var here = neigh.Neighbors.Entries.FirstOrDefault(x => x.GUID == sn.GUID);
+                    if (here == null) continue;
+                    foreach (var rel in sn.Relationships)
+                    {
+                        var idx = srcNbrs.NeighbourByID.TryGetValue((short)rel.Key, out var target) ? members.FindIndex(x => x.guid == target.GUID) : -1;
+                        if (idx < 0) continue;
+                        if (here.Relationships == null) here.Relationships = new Dictionary<int, List<short>>();
+                        here.Relationships[added[idx].NeighbourID] = rel.Value.ToList();
+                    }
+                }
+            }
+
+            //home: their house if it is free and residential, otherwise the family bin
+            var house = (short)srcFam.HouseNumber;
+            string where = "family bin";
+            if (house > 0 && neigh.GetFamilyForHouse(house) == null && neigh.GetHouse(house) != null
+                && !(neigh.ZoningDictionary.TryGetValue(house, out var zone) && zone == 1))
+            {
+                neigh.SetFamilyForHouse(house, fami, false);
+                where = "house " + house;
+            }
+            else if (house < 0 || famID >= 1000) { fami.HouseNumber = srcFam.HouseNumber; where = "townies (" + srcFam.HouseNumber + ")"; }
+            return familyName + " (" + members.Count + " Sims) -> " + where;
+        }
+    }
+}
