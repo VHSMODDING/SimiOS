@@ -29,6 +29,8 @@ namespace SimiOS.Client.UI.Panels
         private UIContainer Home;
         /// <summary>Bottom right: SimiOS updates (UpdateService).</summary>
         private UIUpdateButton UpdateButton;
+        /// <summary>Bottom left: "SimiOS is a fork of Simitone", with Simitone's icon (a link to its page).</summary>
+        private UIForkCredit ForkCredit;
         private UIGamesPage Games;
         private UIMenuBubbleButton ContinueButton, PlayButton, SettingsButton, MultiButton, CreditsButton, QuitButton;
         private UILabel ContinueLabel, Greeting, CurrentName;
@@ -90,6 +92,7 @@ namespace SimiOS.Client.UI.Panels
             Add(Logo);
             Home = new UIContainer();
             UpdateButton = new UIUpdateButton();
+            ForkCredit = new UIForkCredit();
             Add(Home);
             //(no box behind the main buttons any more: they stand on the wall by themselves)
             HomeCard = new UIMenuCard() { Visible = false };
@@ -218,6 +221,9 @@ namespace SimiOS.Client.UI.Panels
             if (UpdateButton.Parent == null) Add(UpdateButton);
             UpdateButton.Position = new Vector2(w - UIUpdateButton.SIZE - 32, h - UIUpdateButton.SIZE - 32);
             UpdateButton.Visible = Games == null;
+            if (ForkCredit.Parent == null) Add(ForkCredit);
+            ForkCredit.Position = new Vector2(32, h - UIUpdateButton.SIZE / 2 - UIForkCredit.ICON / 2 - 32);
+            ForkCredit.Visible = Games == null;
             Greeting.Size = new Vector2(w, 34);
             Greeting.Visible = Games == null && Greeting.Caption != "";
             Logo.Visible = true;

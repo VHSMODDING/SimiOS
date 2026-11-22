@@ -63,6 +63,14 @@ namespace SimiOS.Client.Utils
             public float Center => Along + CenterOffset;
         }
 
+        /// <summary>A car of the traffic (driving by): it offers nothing when clicked, only the household's own cars do.</summary>
+        public bool Owns(FSO.SimAntics.VMEntity obj)
+        {
+            if (obj == null) return false;
+            var group = obj.MultitileGroup;
+            return Active.Any(c => c.Group == group);
+        }
+
         public TrafficController(VM vm)
         {
             VM = vm;
