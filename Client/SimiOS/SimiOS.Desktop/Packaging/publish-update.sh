@@ -48,7 +48,7 @@ if [ "$win_zip" = "1" ]; then
     "$dotnet" publish "$repo_root/Client/SimiOS/SimiOS.Windows/SimiOS.Windows.csproj" -c Release -r win-x64 --self-contained true \
         -p:EnableWindowsTargeting=true -p:RestoreIgnoreFailedSources=true -o "$win_out" >/dev/null
     # what SimiOS never uses (TSO online data, other platforms, translations of the .NET libraries), as the Windows release does
-    for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes \
+    for d in Content/Objects Content/Patch Content/Avatar Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes \
              ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do rm -rf "${win_out:?}/$d"; done
     if [ -d "$win_out/runtimes" ]; then
         for r in "$win_out"/runtimes/*; do case "$(basename "$r")" in win|win-x64) ;; *) rm -rf "$r" ;; esac; done

@@ -75,7 +75,6 @@ jobs:
           "release/SimiOS-Windows/lib/Content/Objects",
           "release/SimiOS-Windows/lib/Content/Patch",
           "release/SimiOS-Windows/lib/Content/Avatar",
-          "release/SimiOS-Windows/lib/Content/MeshReplace",
           "release/SimiOS-Windows/lib/Content/iOS",
           "release/SimiOS-Windows/lib/Content/Cities",
           "release/SimiOS-Windows/lib/Content/Blueprints",
@@ -171,7 +170,7 @@ jobs:
         chmod +x release/SimiOS-Linux-x64/SimiOS
         cp -r publish/linux-x64/* release/SimiOS-Linux-x64/lib/
         # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
-        for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
+        for d in Content/Objects Content/Patch Content/Avatar Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
           rm -rf "release/SimiOS-Linux-x64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do
@@ -258,7 +257,7 @@ jobs:
         chmod +x release/SimiOS-macOS-x64/SimiOS
         cp -r publish/osx-x64/* release/SimiOS-macOS-x64/lib/
         # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
-        for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
+        for d in Content/Objects Content/Patch Content/Avatar Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
           rm -rf "release/SimiOS-macOS-x64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do
@@ -278,7 +277,7 @@ jobs:
         chmod +x release/SimiOS-macOS-arm64/SimiOS
         cp -r publish/osx-arm64/* release/SimiOS-macOS-arm64/lib/
         # Remove unused TSO/server content (not needed in TS1/SimiOS mode)
-        for d in Content/Objects Content/Patch Content/Avatar Content/MeshReplace Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
+        for d in Content/Objects Content/Patch Content/Avatar Content/iOS Content/Cities Content/Blueprints DatabaseScripts MailTemplates IDERes; do
           rm -rf "release/SimiOS-macOS-arm64/lib/$d"
         done
         for locale in ru ja fr de it pl ko es pt-BR tr cs zh-Hans zh-Hant sv ro hu; do

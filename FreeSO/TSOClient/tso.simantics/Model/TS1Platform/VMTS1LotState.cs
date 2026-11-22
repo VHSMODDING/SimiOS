@@ -26,6 +26,8 @@ namespace FSO.SimAntics.Model.TS1Platform
         /// own lately, not chosen again before a while ((sim id &lt;&lt; 32) | (object id &lt;&lt; 16) | interaction -> tick).
         /// </summary>
         public bool FreeWillOff;
+        /// <summary>SimiOS: the needs drop at 2/3 of the speed (the host's setting, sent with VMNetFreeWillCmd).</summary>
+        public bool SlowNeeds;
         public Dictionary<long, uint> AutoLockout = new Dictionary<long, uint>();
 
         /// <summary>The visiting household this entity spends for, or null for the lot's own household.</summary>
@@ -138,6 +140,7 @@ namespace FSO.SimAntics.Model.TS1Platform
                 var n = reader.ReadInt32();
                 for (int i = 0; i < n; i++) AutoLockout[reader.ReadInt64()] = reader.ReadUInt32();
             }
+            SlowNeeds = Version >= 42 && reader.ReadBoolean();
         }
 
         public override void SerializeInto(BinaryWriter writer)
@@ -159,6 +162,7 @@ namespace FSO.SimAntics.Model.TS1Platform
             var lockout = AutoLockout ?? new Dictionary<long, uint>();
             writer.Write(lockout.Count);
             foreach (var l in lockout.OrderBy(x => x.Key)) { writer.Write(l.Key); writer.Write(l.Value); }
+            writer.Write(SlowNeeds);
         }
 
         public override void Tick(VM vm, object owner)

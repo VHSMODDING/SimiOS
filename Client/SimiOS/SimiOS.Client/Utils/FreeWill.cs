@@ -8,7 +8,8 @@ namespace SimiOS.Client.Utils
 {
     /// <summary>
     /// The household Sims' free will: the player's setting, sent to the lot as a command so it lives in the lot's
-    /// state and every player's game on a shared lot decides the same (the host's setting wins).
+    /// state and every player's game on a shared lot decides the same (the host's setting wins). The command also
+    /// carries the needs' speed (GlobalSettings.TS1SlowNeeds, changed from the start menu only).
     /// </summary>
     public static class FreeWill
     {
@@ -26,7 +27,7 @@ namespace SimiOS.Client.Utils
         public static void Apply(TS1GameScreen screen)
         {
             if (screen?.vm == null || screen.RemoteVisit || !(screen.Driver is VMServerDriver)) return;
-            screen.vm.SendCommand(new VMNetFreeWillCmd { Enabled = VM.FreeWillEnabled });
+            screen.vm.SendCommand(new VMNetFreeWillCmd { Enabled = VM.FreeWillEnabled, SlowNeeds = GlobalSettings.Default.TS1SlowNeeds });
             TestMode.Log("free will: " + (VM.FreeWillEnabled ? "on" : "off") + " for the lot");
         }
     }

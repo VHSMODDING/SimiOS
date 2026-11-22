@@ -50,6 +50,10 @@ namespace FSO.SimAntics.Entities
             LastMinute = minutes/2;
             var sleeping = (avatar.GetMotiveData(VMMotive.SleepState) != 0);
             int moodSum = 0;
+            //SimiOS slow needs (a setting, kept in the lot's state): the needs drop at 2/3 of TS1's speed (they last 1.5 times
+            //as long): less harsh, as in the later games, without being too easy.
+            //(what restores them, sleep included, keeps its speed)
+            var slow = context.VM.TS1State?.SlowNeeds ?? false;
 
             for (int i = 0; i < 7; i++)
             {
@@ -108,6 +112,7 @@ namespace FSO.SimAntics.Entities
                         break;
                 }
 
+                if (slow && frac > 0) frac = frac * 2 / 3;
                 MotiveFractions[i] += (short)frac;
                 if (MotiveFractions[i] >= 1000)
                 {

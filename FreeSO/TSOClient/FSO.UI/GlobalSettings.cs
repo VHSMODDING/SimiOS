@@ -136,6 +136,7 @@ namespace FSO.Client
             { "ArchiveServerGUID", "" },
             { "ArchiveClientGUID", "" },
             { "TS1FreeWill", "true" },
+            { "TS1SlowNeeds", "false" },
         };
 
         public override Dictionary<string, string> DefaultValues
@@ -242,6 +243,8 @@ namespace FSO.Client
         public string ArchiveClientGUID { get; set; }
 
         public bool TS1FreeWill { get; set; }
+        /// <summary>SimiOS: needs drop at 2/3 of the speed (less harsh, as in the later games), see VMTS1MotiveDecay.</summary>
+        public bool TS1SlowNeeds { get; set; }
 
         public static int TARGET_COMPAT_STATE = 2;
     }

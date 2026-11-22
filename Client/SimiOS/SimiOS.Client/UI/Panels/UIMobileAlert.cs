@@ -45,7 +45,7 @@ namespace SimiOS.Client.UI.Panels
             this.m_Options = options;
 
             m_TextStyle = TextStyle.DefaultLabel.Clone();
-            m_TextStyle.Size = 19;
+            m_TextStyle.Size = options.TextSize != 10 ? options.TextSize : 19; //(10: the options' default, TSO's size)
             m_TextStyle.Color = Color.White;
 
             Caption = options.Title;
@@ -112,6 +112,9 @@ namespace SimiOS.Client.UI.Panels
                 this.Add(TextBox);
             }
 
+            //something under the message (the credits' links)
+            if (options.GenericAddition != null) this.Add(options.GenericAddition);
+
             /** Position buttons **/
             RefreshSize();
         }
@@ -131,6 +134,16 @@ namespace SimiOS.Client.UI.Panels
 
             //between the message and the buttons (it used to be placed under the first button).
             //the message's measured height falls short of its last line, so leave about a line's height.
+            if (m_Options.GenericAddition != null)
+            {
+                //centred under the message
+                var row = m_Options.GenericAddition as UILinkRow;
+                m_Options.GenericAddition.X = 0;
+                row?.Layout(w); //(centred in the dialog's width)
+                m_Options.GenericAddition.Y = h + 20;
+                h += (row != null ? row.RowHeight : 50) + 30;
+            }
+
             if (m_Options.TextEntry)
             {
                 TextBox.X = 80;

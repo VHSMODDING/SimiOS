@@ -27,8 +27,12 @@ namespace SimiOS.Client.UI.Panels
         //everything below the title goes in the scaled body
         public new void Add(UIElement child) { if (Body == null) base.Add(child); else Body.Add(child); }
 
-        public UISettingsDialog() : base(true) //a window in The Sims Online's style, not the full-width band
+        /// <summary>Opened from the start menu (not during a game): the settings kept in each lot can change.</summary>
+        private readonly bool FromMenu;
+
+        public UISettingsDialog(bool fromMenu = false) : base(true) //a window in The Sims Online's style, not the full-width band
         {
+            FromMenu = fromMenu;
             this.Width = Math.Min(1500, ScrWidth - 80); //(three columns)
             Caption = Lang.T("Réglages", "Settings");
             //the SimiOS controls are sized for phones: scale the content to the window
@@ -60,6 +64,17 @@ namespace SimiOS.Client.UI.Panels
             //traffic
             Title(col2, 88, Lang.T("Trafic", "Traffic"));
             Toggle(col2, 150, () => Settings.TrafficEnabled, (v) => Settings.TrafficEnabled = v);
+
+            //needs: TS1's speed, or slow (2/3 of it, as in the later games). Kept in each lot's state for multiplayer,
+            //so it only changes from the start menu, between games.
+            Title(col2, 245, Lang.T("Besoins", "Needs"));
+            var needs = new UIBigButton(false) { Width = COL_W };
+            needs.Position = new Vector2(col2, 305);
+            Action refreshNeeds = () => needs.Caption = Settings.TS1SlowNeeds ? Lang.T("Lents", "Slow") : Lang.T("Par défaut", "Default");
+            needs.OnButtonClick += (b) => { Settings.TS1SlowNeeds = !Settings.TS1SlowNeeds; refreshNeeds(); };
+            refreshNeeds();
+            MenuOnly(needs);
+            Add(needs);
 
             //graphics: FreeSO's experimental 3D (objects rebuilt in 3D from their sprites), from the next launch
             Title(col2, 400, Lang.T("Graphismes", "Graphics"));
@@ -105,6 +120,7 @@ namespace SimiOS.Client.UI.Panels
                 refreshTheme();
             };
             refreshTheme();
+            MenuOnly(theme);
             Add(theme);
             //the pie menu's buttons: in that colour, or the classic dark blue
             var pieColour = new UIBigButton(false) { Width = COL_W };
@@ -171,6 +187,18 @@ namespace SimiOS.Client.UI.Panels
                 Close();
             };
             Add(close);
+        }
+
+        /// <summary>
+        /// A setting changed from the start menu only: greyed out during a game, its tooltip says where to change it.
+        /// </summary>
+        public static UIBigButton LastMenuOnly; //(tests: the mouse over it)
+        private void MenuOnly(UIBigButton btn)
+        {
+            if (FromMenu) return;
+            LastMenuOnly = btn;
+            btn.Disabled = true;
+            btn.Tooltip = Lang.T("Revenez au menu principal pour modifier ce réglage", "Go back to the main menu to change this setting");
         }
 
         private UILabel Text(int x, int y, string text, int size, Color? color = null)

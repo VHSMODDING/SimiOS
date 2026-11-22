@@ -116,7 +116,7 @@ namespace SimiOS.Client.UI.Panels
             Home.Add(MultiButton);
 
             SettingsButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Réglages", "Settings"), Width = BUTTON_W };
-            SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(), true);
+            SettingsButton.OnButtonClick += (btn) => UIScreen.GlobalShowDialog(new UISettingsDialog(true), true);
             Home.Add(SettingsButton);
 
             CreditsButton = new UIMenuBubbleButton(false) { Caption = Lang.T("Crédits", "Credits"), Width = BUTTON_W };
@@ -150,7 +150,32 @@ namespace SimiOS.Client.UI.Panels
         };
         private static readonly string[] SimitoneContributors = { "riperiperi", "alexjyong", "sithtoast", "SegerEnd", "JDrocks450", "simptomo" };
 
-        private void ShowCredits()
+        private const string RemeshGitHub = "https://github.com/riperiperi/FSO.Remeshes";
+        private const string RemeshForum = "https://forum.freeso.org/threads/fso-remeshes-official-repository.6775/";
+
+        /// <summary>
+        /// The 3D remeshes' section: the creators of the FreeSO community's hand-made 3D models (FSO.Remeshes) the
+        /// game uses in 3D mode, from Content/MeshReplace/remesh_credits.json (written by Tools/import-remeshes.py).
+        /// </summary>
+        private static string RemeshCredits()
+        {
+            var names = new List<string>();
+            try
+            {
+                var path = Path.Combine(FSO.Common.FSOEnvironment.ContentDir, "MeshReplace", "remesh_credits.json");
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
+                    foreach (var creator in doc.RootElement.GetProperty("creators").EnumerateArray())
+                        names.Add(creator.GetProperty("name").GetString());
+            }
+            catch (Exception e) { Console.WriteLine("remesh credits: " + e.Message); }
+            if (names.Count == 0) return "";
+            return Lang.T("\n\nRemeshes 3D\nLes modèles 3D faits à la main par la communauté FreeSO (FSO.Remeshes), pour le mode 3D. Merci à leurs créateurs :\n",
+                          "\n\n3D Remeshes\nThe FreeSO community's hand-made 3D models (FSO.Remeshes), for the 3D mode. Thank you to their creators:\n")
+                + string.Join(" · ", names);
+        }
+
+        public static UIMobileAlert LastCredits; //(tests)
+        public void ShowCredits()
         {
             UIMobileAlert credits = null;
             credits = new UIMobileAlert(new UIAlertOptions
@@ -160,9 +185,15 @@ namespace SimiOS.Client.UI.Panels
                                  "Thank you to everyone who worked on FreeSO and Simitone: without them, this work could never have been done.")
                     + "\n\nFreeSO\n" + string.Join(" · ", FreeSOContributors)
                     + "\n\nSimitone\n" + string.Join(" · ", SimitoneContributors)
-                    + Lang.T("\n\nLes Sims et Les Sims Online sont des marques d'Electronic Arts.", "\n\nThe Sims and The Sims Online are trademarks of Electronic Arts."),
+                    + RemeshCredits(),
+                TextSize = 15, //(the list is long: it must fit on the screen)
+                //the links to the remeshes, then the trademarks in small at the very bottom
+                GenericAddition = new UILinkRow(
+                    Lang.T("Les Sims et Les Sims Online sont des marques d'Electronic Arts.", "The Sims and The Sims Online are trademarks of Electronic Arts."),
+                    ("GitHub · FSO.Remeshes", RemeshGitHub), (Lang.T("Forum FreeSO", "FreeSO forum"), RemeshForum)),
                 Buttons = UIAlertButton.Ok((b) => credits.Close())
             });
+            LastCredits = credits;
             UIScreen.GlobalShowDialog(credits, true);
         }
 

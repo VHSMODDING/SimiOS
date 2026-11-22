@@ -308,10 +308,35 @@ namespace SimiOS.Client.Utils
             MenuFrames++;
             if (CasTest && MenuFrames == 862) { GameController.EnterCAS(); return; }
             if (CasTest && MenuFrames > 862) return;
+            if (Environment.GetEnvironmentVariable("SIMIOS_TEST_CREDITS") == "1")
+            {
+                //the credits (3D remeshes and their links), then the settings as during a game (greyed, tooltip)
+                if (MenuFrames == 300) SimiOS.Client.UI.Panels.UIMainMenu.Current?.ShowCredits();
+                if (MenuFrames == 380) PendingShot = Path.Combine(OutDir, "credits.png");
+                if (MenuFrames == 390) SimiOS.Client.UI.Panels.UIMainMenu.LastCredits?.Close();
+                if (MenuFrames == 420) { MenuDialog = new SimiOS.Client.UI.Panels.UISettingsDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
+                if (MenuFrames == 500)
+                {
+                    var btn = SimiOS.Client.UI.Panels.UISettingsDialog.LastMenuOnly;
+                    if (btn != null)
+                    {
+                        var at = btn.LocalPoint(new Microsoft.Xna.Framework.Vector2(40, 30));
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState((int)at.X, (int)at.Y, 0,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                    }
+                }
+                if (MenuFrames == 560) PendingShot = Path.Combine(OutDir, "settings_ingame.png");
+                if (MenuFrames == 570) { FSO.Common.Rendering.Framework.GameScreen.TestMouse = null; MenuDialog?.Close(); }
+                if (MenuFrames == 600) { MenuDialog = new SimiOS.Client.UI.Panels.UISettingsDialog(true); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
+                if (MenuFrames == 680) PendingShot = Path.Combine(OutDir, "settings_menu.png");
+                if (MenuFrames == 700) { Quitting = true; FSO.Client.GameFacade.Game.Exit(); }
+                return;
+            }
             if (MenuFrames == 300) PendingShot = Path.Combine(OutDir, "menu.png");
             if (MenuFrames == 310) SimiOS.Client.UI.Panels.UIMainMenu.Current?.NextCity();
             if (MenuFrames == 360) PendingShot = Path.Combine(OutDir, "menu2.png");
-            if (MenuFrames == 370) { MenuDialog = new SimiOS.Client.UI.Panels.UISettingsDialog(); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
+            if (MenuFrames == 370) { MenuDialog = new SimiOS.Client.UI.Panels.UISettingsDialog(true); FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(MenuDialog, true); }
             if (MenuFrames == 470) PendingShot = Path.Combine(OutDir, "settings.png");
             if (MenuFrames == 480) { MenuDialog?.Close(); SimiOS.Client.UI.Panels.UIMainMenu.Current?.NextCity(); }
             if (MenuFrames == 500) SimiOS.Client.UI.Panels.UIMainMenu.Current?.ShowSaves();
@@ -1153,6 +1178,13 @@ namespace SimiOS.Client.Utils
                         Log("stackof " + arg + ": " + (so == null ? "none" : string.Join(" > ", so.Thread.Stack.Select(f => (f.Routine?.Rti?.Name ?? "?") + ":" + f.InstructionPointer)))
                             + " clock " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes + " speed " + vm.SpeedMultiplier);
                     }
+                    break;
+                case "motives": //the household's needs (and the lot's needs speed)
+                    Log("motives slow=" + vm.TS1State?.SlowNeeds + " time=" + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes + " "
+                        + string.Join(" | ", vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
+                            .Where(x => !x.IsPet && vm.TS1State.CurrentFamily?.RuntimeSubset.Contains(x.Object.OBJ.GUID) == true)
+                            .Select(x => x.Name + " " + string.Join(",", new[] { VMMotive.Hunger, VMMotive.Comfort, VMMotive.Hygiene, VMMotive.Bladder, VMMotive.Energy, VMMotive.Fun, VMMotive.Social }
+                                .Select(m => x.GetMotiveData(m))))));
                     break;
                 case "vacstate":
                     Log("vacstate lot=" + vm.GetGlobalValue(10) + " family=" + screen.ActiveFamily?.ChunkID + " stay=" + SimiOS.Client.Utils.VacationStay.LotOf(screen.ActiveFamily)

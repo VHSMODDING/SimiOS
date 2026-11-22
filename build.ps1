@@ -241,8 +241,7 @@ if ($Publish) {
         "$finalDir\lib\Content\Patch",
         # TSO avatar IFFs — TS1 avatar data comes from game FAR files
         "$finalDir\lib\Content\Avatar",
-        # FreeSO mesh overrides for TSO objects
-        "$finalDir\lib\Content\MeshReplace",
+        # (Content\MeshReplace stays: the 3D remeshes, FSO.Remeshes)
         # OpenGL ES2 shaders — desktop always uses GLVer 3+
         "$finalDir\lib\Content\iOS",
         # TSO online city data
