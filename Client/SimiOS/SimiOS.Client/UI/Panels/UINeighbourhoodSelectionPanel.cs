@@ -716,11 +716,10 @@ namespace SimiOS.Client.UI.Panels
 
         public override void Draw(UISpriteBatch batch)
         {
-            //empty lots a family can move into: outlined while choosing a lot to move into, and when hovered
-            if (!GeneratedParcel && HouseTex != null && Vacant())
+            //empty lots a family can move into: outlined only while choosing a lot to move into (brighter when hovered)
+            if (!GeneratedParcel && HouseTex != null && (UIScreen.Current as Screens.TS1GameScreen)?.MoveInFamily != null && Vacant())
             {
-                var moveIn = (UIScreen.Current as Screens.TS1GameScreen)?.MoveInFamily != null;
-                if (moveIn || Hovered)
+                var moveIn = true;
                 {
                     var outline = Outline();
                     if (outline != null)
