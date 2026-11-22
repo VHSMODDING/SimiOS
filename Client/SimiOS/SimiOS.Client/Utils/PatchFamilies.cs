@@ -29,6 +29,7 @@ namespace SimiOS.Client.Utils
             if (userPath == null) return;
             var patch = Path.Combine(userPath, "Patch");
             if (!Directory.Exists(patch)) return;
+            FixPets(userPath);
             var donePath = Path.Combine(userPath, DONE_FILE);
             var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try { if (File.Exists(donePath)) foreach (var l in File.ReadAllLines(donePath)) done.Add(l.Trim()); } catch { }
@@ -76,6 +77,129 @@ namespace SimiOS.Client.Utils
                 p += size;
             }
             return result;
+        }
+
+        /// <summary>A Sim's name and description in the family file: the translated table (2000 + n) first, else the short one.</summary>
+        private static CTSS NameTable(IffFile iff, ushort id)
+        {
+            var full = iff.Get<CTSS>((ushort)(2000 + id));
+            if (!string.IsNullOrWhiteSpace(full?.GetString(0))) return full;
+            return iff.Get<CTSS>(id);
+        }
+
+        /// <summary>Names and descriptions of every Sim in the save's family files, by GUID.</summary>
+        private static Dictionary<uint, (string name, string bio)> PatchNames(string userPath)
+        {
+            var result = new Dictionary<uint, (string, string)>();
+            try
+            {
+                foreach (var file in Directory.GetFiles(Path.Combine(userPath, "Patch"), "*.FAM"))
+                {
+                    var data = File.ReadAllBytes(file);
+                    var iff = new IffFile(file);
+                    var fam = iff.List<FAMI>()?.FirstOrDefault();
+                    var nbrs = iff.List<NBRS>()?.FirstOrDefault();
+                    var ids = RawChunks(data, "uChr").Keys.OrderBy(x => x).ToList();
+                    if (fam == null) continue;
+                    foreach (var guid in fam.FamilyGUIDs)
+                    {
+                        var src = nbrs?.Entries.FirstOrDefault(n => n.GUID == guid);
+                        var digits = new string((src?.Name ?? "").Where(char.IsDigit).ToArray());
+                        ushort id = 0;
+                        if (digits.Length > 0 && ushort.TryParse(digits, out var n2) && ids.Contains(n2)) id = n2;
+                        else if (ids.Count > 0) id = ids[0];
+                        ids.Remove(id);
+                        var t = NameTable(iff, id);
+                        if (t != null) result[guid] = (t.GetString(0) ?? "", t.GetString(1) ?? "");
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        public const uint CAT_TEMPLATE = 0x7BEA0977, DOG_TEMPLATE = 0x4A70DF92;
+
+        /// <summary>The template a Sim is made from: TS1's cat and dog templates for pets (they walk on four legs, eat
+        /// from bowls...), the person template for everyone else.</summary>
+        private static uint TemplateFor(Dictionary<int, string> body)
+        {
+            var kind = body.TryGetValue(0, out var k) ? (k ?? "").Trim().ToLowerInvariant() : "";
+            if (kind == "kat" || kind == "cat") return CAT_TEMPLATE;
+            if (kind == "dog") return DOG_TEMPLATE;
+            return SimiOSNeighbourGenerator.TEMPLATE_GUID;
+        }
+
+        /// <summary>A character file for this Sim, from the right template (left as it was: it is shared with Create-a-Sim).</summary>
+        private static void BuildCharacter(uint guid, SimTemplateCreateInfo info)
+        {
+            var templateGuid = TemplateFor(info.BodyStringReplace);
+            info.CustomGUID = templateGuid;
+            var template = Content.Get().WorldObjects.Get(templateGuid);
+            if (template == null) throw new Exception("no template " + templateGuid.ToString("X8"));
+            var templateBody = template.Resource.Get<STR>(200);
+            var saved = templateBody?.LanguageSets.Select(set => set?.Strings?.Select(x => x.Value).ToArray()).ToArray();
+            var savedLabel = template.OBJ.ChunkLabel;
+            try
+            {
+                SimiOSNeighbourGenerator.PrepareTemplatePerson(guid, info);
+            }
+            finally
+            {
+                if (templateBody != null && saved != null)
+                    for (int l = 0; l < saved.Length && l < templateBody.LanguageSets.Length; l++)
+                    {
+                        var set = templateBody.LanguageSets[l];
+                        if (set?.Strings == null || saved[l] == null) continue;
+                        for (int s = 0; s < set.Strings.Length && s < saved[l].Length; s++) set.Strings[s].Value = saved[l][s];
+                    }
+                template.OBJ.GUID = templateGuid;
+                template.OBJ.ChunkLabel = savedLabel;
+            }
+        }
+
+        private const string PET_FIX_FILE = "SimiOSPetFix.txt";
+
+        /// <summary>
+        /// SimiOS 1.0.9-1.1.0 made the households' pets from the person template (cats walking upright): they are made
+        /// again from the cat or dog template, with the same GUID, name, description and looks. Once per save.
+        /// </summary>
+        private static void FixPets(string userPath)
+        {
+            var marker = Path.Combine(userPath, PET_FIX_FILE);
+            if (File.Exists(marker) || !File.Exists(Path.Combine(userPath, DONE_FILE))) return;
+            var fixedCount = 0;
+            var names = PatchNames(userPath);
+            foreach (var file in Directory.GetFiles(Path.Combine(userPath, "Characters"), "*.iff"))
+            {
+                try
+                {
+                    var iff = new IffFile(file);
+                    var body = iff.Get<STR>(200);
+                    var kind = body?.GetString(0, STRLangCode.EnglishUS)?.Trim().ToLowerInvariant() ?? "";
+                    if (kind != "kat" && kind != "cat" && kind != "dog") continue;
+                    var glob = iff.List<GLOB>()?.FirstOrDefault()?.Name ?? "";
+                    if (glob.IndexOf("Cat", StringComparison.OrdinalIgnoreCase) >= 0 || glob.IndexOf("Dog", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    var objd = iff.List<OBJD>()?.FirstOrDefault();
+                    if (objd == null) continue;
+                    var ctss = iff.Get<CTSS>(2000);
+                    var info = new SimTemplateCreateInfo("adult", false)
+                    {
+                        Name = ctss?.GetString(0) ?? "",
+                        Bio = ctss?.GetString(1) ?? "",
+                        BodyStringReplace = new Dictionary<int, string>()
+                    };
+                    if (names.TryGetValue(objd.GUID, out var nb) && !string.IsNullOrWhiteSpace(nb.name)) { info.Name = nb.name; if (!string.IsNullOrWhiteSpace(nb.bio)) info.Bio = nb.bio; }
+                    for (int i = 0; i < body.Length; i++) { var v = body.GetString(i, STRLangCode.EnglishUS); if (v != null) info.BodyStringReplace[i] = v; }
+                    BuildCharacter(objd.GUID, info);
+                    File.Delete(file);
+                    fixedCount++;
+                    TestMode.Log("pet fix: " + info.Name + " (" + Path.GetFileName(file) + ") made again as a " + kind);
+                }
+                catch (Exception e) { TestMode.Log("pet fix " + Path.GetFileName(file) + " failed: " + e.Message); }
+            }
+            if (fixedCount > 0) Content.Get().Neighborhood.LoadCharacters(true);
+            try { File.WriteAllText(marker, fixedCount + " pets made again\n"); } catch { }
         }
 
         private static string ImportFile(string path)
@@ -148,7 +272,7 @@ namespace SimiOS.Client.Utils
                 var m = members[i];
                 var body = new STR();
                 using (var ms = new MemoryStream(bodies[m.id])) body.Read(null, ms);
-                var ctss = iff.Get<CTSS>(m.id);
+                var ctss = NameTable(iff, m.id);
                 var info = new SimTemplateCreateInfo("adult", false)
                 {
                     Name = ctss?.GetString(0) ?? ("Sim " + (i + 1)),
@@ -161,27 +285,7 @@ namespace SimiOS.Client.Utils
                     var v = body.GetString(s, STRLangCode.EnglishUS);
                     if (v != null) info.BodyStringReplace[s] = v;
                 }
-                //(the template Sim is shared with Create-a-Sim: its body strings put back as they were afterwards)
-                var template = Content.Get().WorldObjects.Get(SimiOSNeighbourGenerator.TEMPLATE_GUID);
-                var templateBody = template?.Resource.Get<STR>(200);
-                var saved = templateBody?.LanguageSets.Select(set => set?.Strings?.Select(x => x.Value).ToArray()).ToArray();
-                var savedGuid = template?.OBJ.GUID ?? SimiOSNeighbourGenerator.TEMPLATE_GUID;
-                var savedLabel = template?.OBJ.ChunkLabel;
-                try
-                {
-                    SimiOSNeighbourGenerator.PrepareTemplatePerson(guids[i], info);
-                }
-                finally
-                {
-                    if (templateBody != null && saved != null)
-                        for (int l = 0; l < saved.Length && l < templateBody.LanguageSets.Length; l++)
-                        {
-                            var set = templateBody.LanguageSets[l];
-                            if (set?.Strings == null || saved[l] == null) continue;
-                            for (int s = 0; s < set.Strings.Length && s < saved[l].Length; s++) set.Strings[s].Value = saved[l][s];
-                        }
-                    if (template != null) { template.OBJ.GUID = savedGuid; template.OBJ.ChunkLabel = savedLabel; }
-                }
+                BuildCharacter(guids[i], info);
                 var pd = m.src?.PersonData?.ToArray() ?? info.MakePersonData();
                 if (pd.Length > 61) pd[61] = (short)famID;
                 var n = SimiOSNeighbourGenerator.AddNeighbor(guids[i], m.src?.PersonMode ?? 9, pd);
