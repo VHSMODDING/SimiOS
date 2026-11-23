@@ -1,6 +1,7 @@
 using FSO.Content;
 using FSO.Files.Formats.IFF;
 using FSO.Files.Formats.IFF.Chunks;
+using FSO.SimAntics.Model;
 using FSO.SimAntics.Utils;
 using System;
 using System.Collections.Generic;
@@ -31,6 +32,7 @@ namespace SimiOS.Client.Utils
             var patch = Path.Combine(userPath, "Patch");
             if (!Directory.Exists(patch)) return;
             FixPets(userPath);
+            FixPetJobs(userPath);
             var donePath = Path.Combine(userPath, DONE_FILE);
             var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try { if (File.Exists(donePath)) foreach (var l in File.ReadAllLines(donePath)) done.Add(l.Trim()); } catch { }
@@ -285,6 +287,61 @@ namespace SimiOS.Client.Utils
             try { File.WriteAllText(marker, fixedCount + " pets made again\n"); } catch { }
         }
 
+        private const string PET_JOB_FIX_FILE = "SimiOSPetJobFix.txt";
+
+        /// <summary>A Sim's career in PersonData: the job data, its track, its level and its performance.</summary>
+        private static readonly int[] JobFields =
+        {
+            (int)VMPersonDataVariable.JobData,       //24
+            (int)VMPersonDataVariable.JobType,       //56
+            (int)VMPersonDataVariable.JobPromotionLevel, //57
+            (int)VMPersonDataVariable.JobPerformance,    //63
+        };
+
+        /// <summary>Clears a Sim's career; true if it had one.</summary>
+        private static bool ClearJob(short[] pd)
+        {
+            if (pd == null) return false;
+            var had = false;
+            foreach (var i in JobFields)
+                if (i < pd.Length && pd[i] != 0) { pd[i] = 0; had = true; }
+            return had;
+        }
+
+        /// <summary>
+        /// The Unleashed households' pets were imported with their owner's job: the family file writes a career into
+        /// the pet's neighbour data (the Kat family's cat held the lady's job), which a cat or dog must never have.
+        /// Every pet's career is cleared. Once per save.
+        /// </summary>
+        private static void FixPetJobs(string userPath)
+        {
+            var marker = Path.Combine(userPath, PET_JOB_FIX_FILE);
+            if (File.Exists(marker) || !File.Exists(Path.Combine(userPath, DONE_FILE))) return;
+            var neigh = Content.Get().Neighborhood;
+            var folder = Path.Combine(userPath, "Characters");
+            if (neigh?.Neighbors == null || !Directory.Exists(folder)) return;
+            //the GUID of every pet (its character's body says "kat", "cat" or "dog")
+            var pets = new HashSet<uint>();
+            foreach (var file in Directory.GetFiles(folder, "*.iff"))
+            {
+                try
+                {
+                    var iff = new IffFile(file);
+                    var kind = iff.Get<STR>(200)?.GetString(0, STRLangCode.EnglishUS)?.Trim().ToLowerInvariant() ?? "";
+                    if (kind != "kat" && kind != "cat" && kind != "dog") continue;
+                    var objd = iff.List<OBJD>()?.FirstOrDefault();
+                    if (objd != null) pets.Add(objd.GUID);
+                }
+                catch { }
+            }
+            var fixedCount = 0;
+            foreach (var nb in neigh.Neighbors.Entries)
+                if (pets.Contains(nb.GUID) && ClearJob(nb.PersonData)) fixedCount++;
+            if (fixedCount > 0) neigh.SaveNeighbourhood(true);
+            TestMode.Log("pet job fix: " + fixedCount + " pets");
+            try { File.WriteAllText(marker, fixedCount + " pet jobs cleared\n"); } catch { }
+        }
+
         private static string ImportFile(string path)
         {
             var neigh = Content.Get().Neighborhood;
@@ -371,6 +428,8 @@ namespace SimiOS.Client.Utils
                 BuildCharacter(guids[i], info);
                 var pd = m.src?.PersonData?.ToArray() ?? info.MakePersonData();
                 if (pd.Length > 61) pd[61] = (short)famID;
+                //a pet never keeps the career the family file copied onto it (the cat with its owner's job)
+                if (TemplateFor(info.BodyStringReplace) != SimiOSNeighbourGenerator.TEMPLATE_GUID) ClearJob(pd);
                 var n = SimiOSNeighbourGenerator.AddNeighbor(guids[i], m.src?.PersonMode ?? 9, pd);
                 added.Add(n);
             }
