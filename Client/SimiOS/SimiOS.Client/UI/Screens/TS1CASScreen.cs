@@ -541,8 +541,8 @@ namespace SimiOS.Client.UI.Screens
             if (AcceptButton is UIThemedIconButton accept) accept.Circular = familyList;
             BackButton.ScaleX = BackButton.ScaleY = familyList ? 0.8f : 1f;
             AcceptButton.ScaleX = AcceptButton.ScaleY = familyList ? 0.8f : 1f;
-            BackButton.Position = familyList ? new Vector2(w / 2 - 311, h - 118) : new Vector2(25, h - 140);
-            AcceptButton.Position = familyList ? new Vector2(w / 2 + 219, h - 118) : new Vector2(w - 140, h - 140);
+            BackButton.Position = familyList ? new Vector2(w / 2 - 364, h - 118) : new Vector2(25, h - 140);
+            AcceptButton.Position = familyList ? new Vector2(w / 2 + 272, h - 118) : new Vector2(w - 140, h - 140);
             var single = Mode == UICASMode.SimEdit;
             var size = single ? new Vector2(Math.Min(w * 0.5f, 760), h * 0.86f) : new Vector2(w * 0.9f, h * 0.62f);
             if (Preview.Size != size) Preview.SetSize(size);

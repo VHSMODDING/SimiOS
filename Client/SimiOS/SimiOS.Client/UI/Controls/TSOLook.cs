@@ -167,7 +167,7 @@ namespace SimiOS.Client.UI.Controls
         /// retaining their dark outlines and light highlights on every theme.</summary>
         public static Microsoft.Xna.Framework.Graphics.Texture2D TintNeighbourhoodIcon(Microsoft.Xna.Framework.Graphics.Texture2D src, string key)
         {
-            var cacheKey = Current.Id + "/neighbourhood-menu-white/" + key;
+            var cacheKey = Current.Id + "/neighbourhood-menu-tinted/" + key;
             if (TintCache.TryGetValue(cacheKey, out var cached) && !cached.IsDisposed) return cached;
             var data = new Color[src.Width * src.Height];
             src.GetData(data);
@@ -178,11 +178,11 @@ namespace SimiOS.Client.UI.Controls
                 float alpha = c.A / 255f;
                 float r = Math.Min(1f, c.R / 255f / alpha), g = Math.Min(1f, c.G / 255f / alpha), b = Math.Min(1f, c.B / 255f / alpha);
                 float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
-                // The same light glyphs used by the menus, while retaining the
-                // dark outlines and internal strokes of the existing HD artwork.
+                // Keep the dark contours and restore the theme colour to the
+                // artwork, retaining a little white in the brightest highlights.
                 if (max < 0.26f) continue;
-                float light = MathHelper.Clamp(0.66f + max * 0.34f, 0f, 1f);
-                var ink = Color.Lerp(Color.White, Current.ButtonRim, 0.10f) * light;
+                float highlight = MathHelper.Clamp((max - 0.40f) * 0.48f, 0.10f, 0.30f);
+                var ink = Color.Lerp(Current.PrimaryTop, Color.White, highlight);
                 data[i] = new Color(ink.R, ink.G, ink.B, (byte)255) * alpha;
             }
             var result = new Microsoft.Xna.Framework.Graphics.Texture2D(src.GraphicsDevice, src.Width, src.Height);

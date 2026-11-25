@@ -365,9 +365,12 @@ namespace SimiOS.Client.Utils
             var bodies = RawChunks(data, "uChr");
 
             var families = neigh.MainResource.List<FAMI>() ?? new List<FAMI>();
-            //already there (a save that came with it, or a household of this name): nothing to do
+            // Deleted families leave their former members in NBRS. For an explicit import,
+            // only membership in an extant family means that the household is still present.
             var familyName = srcNames?.GetString(0) ?? Path.GetFileNameWithoutExtension(path);
-            if (srcFam.FamilyGUIDs.Any(g => neigh.Neighbors.Entries.Any(n => n.GUID == g)))
+            if (familyBin
+                ? families.Any(f => f.FamilyGUIDs.Any(g => srcFam.FamilyGUIDs.Contains(g)))
+                : srcFam.FamilyGUIDs.Any(g => neigh.Neighbors.Entries.Any(n => n.GUID == g)))
                 return "already in the neighbourhood";
 
             //each member: its body strings (uChr), name and description (CTSS), by the number of its character file
@@ -402,7 +405,11 @@ namespace SimiOS.Client.Utils
             foreach (var m in members)
             {
                 var g = m.guid;
-                if (objects.Entries.ContainsKey(g) || guids.Contains(g)) g = SimiOSNeighbourGenerator.GenerateGUID(guids.ToArray());
+                if (objects.Entries.ContainsKey(g) || neigh.Neighbors.Entries.Any(n => n.GUID == g) || guids.Contains(g))
+                {
+                    do { g = SimiOSNeighbourGenerator.GenerateGUID(guids.ToArray()); }
+                    while (neigh.Neighbors.Entries.Any(n => n.GUID == g));
+                }
                 guids.Add(g);
             }
 
