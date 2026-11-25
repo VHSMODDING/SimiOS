@@ -29,6 +29,8 @@ jobs:
     if: ${{ inputs.build_windows }}
     runs-on: windows-latest
     name: Build Windows
+    permissions:
+      contents: write
 
     steps:
     - name: Checkout code
@@ -97,7 +99,10 @@ jobs:
             ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
         }
 
+    # Non-fatal: the Actions artifact storage quota may be full. The installer is
+    # delivered as a GitHub Release asset below, which is not counted against it.
     - name: Upload Windows artifacts
+      continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: SimiOS-Windows-${{ inputs.configuration || 'Release' }}
@@ -115,11 +120,27 @@ jobs:
         & $iscc "/DSourceDir=$PWD\release\SimiOS-Windows" "/DAppVersion=$version" "Client\SimiOS\SimiOS.Windows\Installer\SimiOS.iss"
 
     - name: Upload Windows installer
+      continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: SimiOS-Setup
         path: Client/SimiOS/SimiOS.Windows/Installer/Output/SimiOS-Setup-*.exe
         if-no-files-found: error
+
+    # The installer as a GitHub Release asset (release storage is not subject to the
+    # Actions artifact quota), so it can always be downloaded for the update server.
+    - name: Publish installer to GitHub Release
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $version = ([regex]::Match((Get-Content "Client\SimiOS\SimiOS.Client\SimiOSVersion.cs" -Raw), 'Current = "([^"]+)"')).Groups[1].Value
+        $tag = "v$version"
+        $exe = Get-ChildItem "Client\SimiOS\SimiOS.Windows\Installer\Output\SimiOS-Setup-*.exe" | Select-Object -First 1
+        if (-not $exe) { throw "installer not found" }
+        gh release view $tag 2>$null
+        if ($LASTEXITCODE -ne 0) { gh release create $tag --title "SimiOS $version" --notes "SimiOS $version" }
+        gh release upload $tag "$($exe.FullName)" --clobber
 
   build-linux:
     if: ${{ inputs.build_linux }}
