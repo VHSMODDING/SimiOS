@@ -26,18 +26,25 @@ namespace SimiOS.Client.UI.Panels
         private UILabel PathLabel, Hint;
         private UIBigButton ChooseButton;
         private int Page;
+        private readonly bool AnyFolder;
+        private readonly bool FamilyFile;
+        private string SelectedFile;
         private const int ROWS = 7, ROW_H = 52;
 
-        public UIFolderBrowser(string start) : base(true)
+        public UIFolderBrowser(string start, bool anyFolder = false, bool familyFile = false) : base(true)
         {
-            Caption = Lang.T("Où sont Les Sims 1 ?", "Where is The Sims 1?");
+            AnyFolder = anyFolder;
+            FamilyFile = familyFile;
+            Caption = familyFile ? Lang.T("Choisissez une famille à importer", "Choose a family to import") : anyFolder ? Lang.T("Où enregistrer la famille ?", "Where should the family be saved?") : Lang.T("Où sont Les Sims 1 ?", "Where is The Sims 1?");
             var x = 50;
             //shortcuts
             var shortcuts = new List<Tuple<string, string>>();
-            foreach (var found in GameSetup.Detected) shortcuts.Add(Tuple.Create(Lang.T("Trouvé : ", "Found: ") + Path.GetFileName(found.TrimEnd('/')), found));
-            shortcuts.Add(Tuple.Create("Applications", "/Applications"));
+            if (!anyFolder) foreach (var found in GameSetup.Detected) shortcuts.Add(Tuple.Create(Lang.T("Trouvé : ", "Found: ") + Path.GetFileName(found.TrimEnd('/')), found));
+            if (!OperatingSystem.IsWindows()) shortcuts.Add(Tuple.Create("Applications", "/Applications"));
             shortcuts.Add(Tuple.Create(Lang.T("Départ", "Home"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
-            shortcuts.Add(Tuple.Create(Lang.T("Disques", "Disks"), "/Volumes"));
+            if (OperatingSystem.IsWindows())
+                foreach (var drive in Directory.GetLogicalDrives()) shortcuts.Add(Tuple.Create(drive, drive));
+            else shortcuts.Add(Tuple.Create(Lang.T("Disques", "Disks"), "/Volumes"));
             var sx = x;
             foreach (var sc in shortcuts.Take(5))
             {
@@ -56,7 +63,7 @@ namespace SimiOS.Client.UI.Panels
             up.CaptionStyle.Size = 20;
             up.ScaleX = up.ScaleY = 0.7f;
             up.Position = new Vector2(Width - 50 - 300 * 0.7f, 160);
-            up.OnButtonClick += (b) => { var parent = Directory.GetParent(Current.TrimEnd('/')); if (parent != null) Go(parent.FullName); };
+            up.OnButtonClick += (b) => { var parent = Directory.GetParent(Current); if (parent != null) Go(parent.FullName); };
             Add(up);
             List = new UIContainer();
             List.Position = new Vector2(x, 225);
@@ -77,13 +84,13 @@ namespace SimiOS.Client.UI.Panels
             cancel.Position = new Vector2(x, y);
             cancel.OnButtonClick += (b) => Close();
             Add(cancel);
-            ChooseButton = new UIBigButton(true) { Caption = Lang.T("Choisir ce dossier", "Choose this folder"), Width = 420 };
+            ChooseButton = new UIBigButton(true) { Caption = familyFile ? Lang.T("Importer ce fichier", "Import this file") : Lang.T("Choisir ce dossier", "Choose this folder"), Width = 420 };
             ChooseButton.CaptionStyle.Size = 24;
             ChooseButton.Position = new Vector2(Width - 50 - 420, y);
-            ChooseButton.OnButtonClick += (b) => { if (GameSetup.IsGameFolder(Current)) { Close(); OnChosen?.Invoke(GameSetup.Normalize(Current)); } };
+            ChooseButton.OnButtonClick += (b) => { if (FamilyFile ? File.Exists(SelectedFile) : Directory.Exists(Current) && (AnyFolder || GameSetup.IsGameFolder(Current))) { var chosen = FamilyFile ? SelectedFile : Current; Close(); OnChosen?.Invoke(chosen); } };
             Add(ChooseButton);
             SetHeight(y + 130);
-            Go(Directory.Exists(start ?? "") ? start : "/Applications");
+            Go(Directory.Exists(start ?? "") ? start : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }
 
         private UILabel Label(int size, Color color, float x, float y)
@@ -101,6 +108,7 @@ namespace SimiOS.Client.UI.Panels
         {
             if (!Directory.Exists(path)) return;
             Current = path;
+            SelectedFile = null;
             Page = 0;
             Refresh();
         }
@@ -118,6 +126,11 @@ namespace SimiOS.Client.UI.Panels
                     .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase).ToList();
             }
             catch (Exception) { dirs = new List<string>(); }
+            if (FamilyFile)
+            {
+                try { dirs.AddRange(Directory.GetFiles(Current).Where(f => string.Equals(Path.GetExtension(f), ".fam", StringComparison.OrdinalIgnoreCase)).OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)); }
+                catch (Exception) { }
+            }
             var pages = Math.Max(1, (dirs.Count + ROWS - 1) / ROWS);
             Page = Math.Min(Page, pages - 1);
             for (int i = 0; i < ROWS; i++)
@@ -125,14 +138,15 @@ namespace SimiOS.Client.UI.Panels
                 var index = Page * ROWS + i;
                 if (index >= dirs.Count) break;
                 var dir = dirs[index];
-                var row = new UIFolderRow(Path.GetFileName(dir), GameSetup.IsGameFolder(dir), Width - 100, ROW_H - 6);
+                var isFile = File.Exists(dir);
+                var row = new UIFolderRow(Path.GetFileName(dir), isFile ? dir == SelectedFile : GameSetup.IsGameFolder(dir), Width - 100, ROW_H - 6);
                 row.Position = new Vector2(0, i * ROW_H);
-                row.OnClick += () => Go(dir);
+                row.OnClick += () => { if (isFile) { SelectedFile = dir; Refresh(); } else Go(dir); };
                 List.Add(row);
             }
-            var ok = GameSetup.IsGameFolder(Current);
+            var ok = FamilyFile ? File.Exists(SelectedFile) : AnyFolder || GameSetup.IsGameFolder(Current);
             ChooseButton.Disabled = !ok;
-            Hint.Caption = ok ? Lang.T("C'est bien le dossier des Sims 1.", "This is The Sims 1 folder.")
+            Hint.Caption = FamilyFile ? (SelectedFile == null ? Lang.T("Sélectionnez un fichier .FAM.", "Select a .FAM file.") : Path.GetFileName(SelectedFile)) + (pages > 1 ? "   " + (Page + 1) + "/" + pages : "") : AnyFolder ? Lang.T("Choisissez le dossier de destination.", "Choose the destination folder.") + (pages > 1 ? "   " + (Page + 1) + "/" + pages : "") : ok ? Lang.T("C'est bien le dossier des Sims 1.", "This is The Sims 1 folder.")
                 : Lang.T("Ouvrez le dossier principal du jeu (celui qui contient GameData).", "Open the game's main folder (the one with GameData).") + (pages > 1 ? "   " + (Page + 1) + "/" + pages : "");
         }
     }

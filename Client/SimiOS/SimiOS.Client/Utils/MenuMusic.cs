@@ -16,8 +16,7 @@ namespace SimiOS.Client.Utils
         private static readonly string[] Tracks =
         {
             Path.Combine("Music", "Modes", "Superstar", "sep6_bb1.mp3"),
-            Path.Combine("Music", "Modes", "Vacation", "SimsVac1.mp3"),
-            Path.Combine("Music", "Modes", "MakinMagic", "sep7_bb1.mp3")
+            Path.Combine("Music", "Modes", "Vacation", "SimsVac1.mp3")
         };
 
         private static readonly Random Random = new Random(Environment.TickCount ^ Guid.NewGuid().GetHashCode());

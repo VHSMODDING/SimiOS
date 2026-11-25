@@ -52,14 +52,20 @@ namespace SimiOS.Client.UI.Panels
             Body.Add(Rows);
 
             var y = 110 + ROWS * ROW_H + 60;
-            var ip = new UIBigButton(false) { Caption = Lang.T("Adresse IP…", "IP address…"), Width = 320 };
-            ip.CaptionStyle.Size = 30;
-            ip.Position = new Vector2(Left, y);
-            ip.OnButtonClick += (b) => AskAddress();
-            Body.Add(ip);
+            var lanIp = new UIBigButton(false) { Caption = "LAN", Width = 360 };
+            lanIp.CaptionStyle.Size = 30;
+            lanIp.Position = new Vector2(Left, y);
+            lanIp.OnButtonClick += (b) => AskAddress(online: false);
+            Body.Add(lanIp);
 
-            var close = new UIBigButton(false) { Caption = Lang.T("Fermer", "Close"), Width = 300 };
-            close.Position = new Vector2(Left + CONTENT_W - 300, y);
+            var onlineIp = new UIBigButton(false) { Caption = "ONLINE", Width = 360 };
+            onlineIp.CaptionStyle.Size = 30;
+            onlineIp.Position = new Vector2(Left + 380, y);
+            onlineIp.OnButtonClick += (b) => AskAddress(online: true);
+            Body.Add(onlineIp);
+
+            var close = new UIBigButton(false) { Caption = Lang.T("Fermer", "Close"), Width = 240 };
+            close.Position = new Vector2(Left + CONTENT_W - 240, y);
             close.OnButtonClick += (b) => { if (CityNet.Mode == CityNet.NetMode.Guest && !CityNet.Connected) CityNet.Stop(); Close(); };
             Body.Add(close);
 
@@ -124,13 +130,17 @@ namespace SimiOS.Client.UI.Panels
             }
         }
 
-        private void AskAddress()
+        private void AskAddress(bool online)
         {
             UIMobileAlert ask = null;
             ask = new UIMobileAlert(new UIAlertOptions()
             {
-                Title = Lang.T("Adresse IP de l'hôte", "Host IP address"),
-                Message = Lang.T("L'adresse de l'hôte se trouve chez lui dans Réglages système > Réseau (par exemple 192.168.1.20).", "The host finds their address in System Settings > Network (for example 192.168.1.20)."),
+                Title = online
+                    ? Lang.T("Adresse de l'hôte (en ligne)", "Host address (online)")
+                    : Lang.T("IP locale de l'hôte (LAN)", "Host's local IP (LAN)"),
+                Message = online
+                    ? Lang.T("Tape l'IP publique ou le nom de domaine de l'hôte. Il doit avoir ouvert le port côté box, ou utiliser un VPN type Tailscale.", "Type the host's public IP or domain name. They must have forwarded the port on their router, or use a VPN like Tailscale.")
+                    : Lang.T("Tape l'IP locale de l'hôte sur le même réseau WiFi/câble (par exemple 192.168.1.20). Il la trouve dans Réglages système > Réseau.", "Type the host's local IP on the same WiFi/wired network (for example 192.168.1.20). They find it in System Settings > Network."),
                 TextEntry = true,
                 Buttons = UIAlertButton.Ok((b) =>
                 {

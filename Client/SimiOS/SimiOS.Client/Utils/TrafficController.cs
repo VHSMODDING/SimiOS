@@ -270,6 +270,20 @@ namespace SimiOS.Client.Utils
             if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
             FindObstacles();
 
+            //a scripted vehicle (real taxi, trolley, school bus...) overlapping an ambient car wins:
+            //it moves on tile jumps and would otherwise drive straight through. Clear the ambient one.
+            foreach (var car in Active.ToList())
+            {
+                var lo = car.Center - car.HalfLength;
+                var hi = car.Center + car.HalfLength;
+                foreach (var o in Obstacles)
+                {
+                    if (o.Car != null || o.Sim) continue; //only scripted vehicles here
+                    if (!SameLane(o, car.Lane)) continue;
+                    if (o.Hi > lo && o.Lo < hi) { Remove(car); break; }
+                }
+            }
+
             if (Enabled)
             {
                 NextSpawn -= seconds;

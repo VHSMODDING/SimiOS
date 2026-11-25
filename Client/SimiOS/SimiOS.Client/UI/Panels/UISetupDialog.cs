@@ -143,7 +143,11 @@ namespace SimiOS.Client.UI.Panels
             var language = GameSetup.Languages[LanguageIndex].Item2;
             var folderChanged = Step != SetupStep.Name && GameSetup.Normalize(Folder) != GameSetup.Normalize(GameSetup.CurrentPath);
             var languageChanged = Step != SetupStep.Folder && language != GameSetup.CurrentLanguage;
-            if (!folderChanged && !languageChanged)
+            // The very first setup has no running game data to compare with yet. Still
+            // relaunch after choosing the language, so the content loaders start with
+            // that language from process creation rather than retaining their default.
+            var firstLanguageSetup = Step == SetupStep.Name && !GameSetup.FolderConfirmed;
+            if (!folderChanged && !languageChanged && !firstLanguageSetup)
             {
                 Close();
                 if (Step == SetupStep.Folder)
@@ -164,12 +168,11 @@ namespace SimiOS.Client.UI.Panels
                 Title = Lang.T("Redémarrage", "Restart"),
                 Message = Lang.T("SimiOS va redémarrer pour charger la nouvelle langue ou installation. Pensez à sauvegarder votre partie.",
                                  "SimiOS will restart to load the new language or installation. Remember to save your game."),
-                Buttons = UIAlertButton.OkCancel((b) =>
+                Buttons = UIAlertButton.Ok((b) =>
                 {
                     confirm.Close();
                     GameSetup.ApplyAndRestart(Folder, language);
-                },
-                (b) => confirm.Close())
+                })
             });
             UIScreen.GlobalShowDialog(confirm, true);
         }

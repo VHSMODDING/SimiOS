@@ -58,7 +58,10 @@ namespace SimiOS.Client.UI.Panels
         }
 
         //SimiOS: every button in a dock hanging from the top of the screen
-        private const float BTN_SCALE = 0.6f, STEP = 72, GROUP_GAP = 26, PAD = 22, BTN_Y = 50;
+        // The dock art is supplied at 2x for Retina displays. Keep its logical footprint at
+        // 96 px so the dock and its hit targets do not grow with the source texture.
+        private const float BTN_SCALE = 0.3f, BTN_TEXTURE_SIZE = 192, STEP = 82, GROUP_GAP = 18, PAD = 22, BTN_Y = 50;
+        private const float BTN_SIZE = BTN_TEXTURE_SIZE * BTN_SCALE;
         private Microsoft.Xna.Framework.Vector2 DockPos, DockSize;
         private float SeparatorX;
 
@@ -66,13 +69,15 @@ namespace SimiOS.Client.UI.Panels
         {
             var all = LeftBtns.Concat(RightBtns).ToList();
             var gap = (LeftBtns.Count > 0 && RightBtns.Count > 0) ? GROUP_GAP : 0;
-            var width = all.Count * STEP + gap + PAD * 2 - (STEP - 96 * BTN_SCALE);
-            var x = (UIScreen.Current.ScreenWidth - width) / 2 + PAD + 48 * BTN_SCALE;
+            var width = all.Count * STEP + gap + PAD * 2 - (STEP - BTN_SIZE);
+            var x = (UIScreen.Current.ScreenWidth - width) / 2 + PAD + BTN_SIZE / 2;
             DockPos = new Microsoft.Xna.Framework.Vector2((UIScreen.Current.ScreenWidth - width) / 2, -40);
-            DockSize = new Microsoft.Xna.Framework.Vector2(width, 40 + BTN_Y + 48 * BTN_SCALE + 16);
+            DockSize = new Microsoft.Xna.Framework.Vector2(width, 40 + BTN_Y + BTN_SIZE / 2 + 16);
             foreach (var btn in all)
             {
-                btn.BaseScale = btn.ScaleX = btn.ScaleY = BTN_SCALE;
+                btn.SetBaseScale(BTN_SCALE);
+                btn.HoverMultiplier = 1.14f;
+                btn.PressMultiplier = 0.92f;
                 btn.Position = new Microsoft.Xna.Framework.Vector2(x, BTN_Y);
                 x += STEP;
                 if (btn == LeftBtns.LastOrDefault() && gap > 0)
@@ -93,11 +98,6 @@ namespace SimiOS.Client.UI.Panels
         public override void Draw(FSO.Client.UI.Framework.UISpriteBatch batch)
         {
             if (!Visible) return;
-            UIRounded.DrawPanel(this, batch, DockPos, DockSize, 34,
-                SimiOS.Client.UI.Controls.UITheme.Current.PanelTop * 0.94f, SimiOS.Client.UI.Controls.UITheme.Current.PanelBottom * 0.96f, //the interface theme
-                Microsoft.Xna.Framework.Color.White * 0.14f, 0.05f, 0.40f);
-            if (SeparatorX > 0)
-                UIRounded.Draw(this, batch, new Microsoft.Xna.Framework.Vector2(SeparatorX, BTN_Y - 26), new Microsoft.Xna.Framework.Vector2(2, 52), 1, Microsoft.Xna.Framework.Color.White * 0.22f);
             base.Draw(batch);
         }
 
@@ -106,7 +106,10 @@ namespace SimiOS.Client.UI.Panels
             var ui = Content.Get().CustomUI;
             var tex = ui.Get(imgname)?.Get(GameFacade.GraphicsDevice);
             if (tex == null) { System.Console.WriteLine("neighbourhood dock: no " + imgname); return null; } //(a missing icon: no button, no crash)
-            var btn = new UIElasticButton(SimiOS.Client.UI.Controls.UITheme.Tint(tex, imgname)); //(in the theme colour)
+            // These restored HD sources retain their black contours and highlights.
+            // Tint only their coloured areas, so the icon follows the current theme
+            // without losing the fine strokes that define the drawing.
+            var btn = new UIElasticButton(UITheme.TintNeighbourhoodIcon(tex, imgname)) { GlassBubble = true };
             btn.OnButtonClick += onClick;
             targ.Add(btn);
             Add(btn);

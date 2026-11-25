@@ -670,6 +670,8 @@ namespace SimiOS.Client.UI.Panels
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
                             VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); Casino.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if ((Parent as TS1GameScreen)?.Traffic?.Owns(obj) == true) menu.Clear(); //(a car driving by: not ours)
+                            //a pet is selectable to see its needs, but the player never orders it around: it lives on its own
+                            if ((ActiveEntity as VMAvatar)?.IsPet == true) menu.Clear();
                             if (TestMode.Enabled) TestMode.Log("pie for " + obj + " by " + ActiveEntity + ": " + menu.Count + " entries");
                             if (menu.Count != 0)
                             {
@@ -753,6 +755,7 @@ namespace SimiOS.Client.UI.Panels
                                 var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
                                 VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); Casino.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if ((Parent as TS1GameScreen)?.Traffic?.Owns(obj) == true) menu.Clear(); //(a car driving by: not ours)
+                                if ((ActiveEntity as VMAvatar)?.IsPet == true) menu.Clear();
                                 InteractionsAvailable = (menu.Count > 0);
                             }
                         }

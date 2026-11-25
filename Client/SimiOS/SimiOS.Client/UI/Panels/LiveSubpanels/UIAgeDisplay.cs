@@ -40,9 +40,11 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             Game = game;
             var ui = Content.Get().CustomUI;
             var gd = GameFacade.GraphicsDevice;
-            Child = ui.Get("cas_child.png").Get(gd);
-            Adult = ui.Get("cas_adult.png").Get(gd);
-            Elder = ui.Get("age_elder.png").Get(gd);
+            // These dedicated, smoothly upsampled copies retain the original CAS
+            // pictograms and the elder's cane without changing the CAS controls.
+            Child = ui.Get("age_child_hd.png").Get(gd);
+            Adult = ui.Get("age_adult_hd.png").Get(gd);
+            Elder = ui.Get("age_elder_hd.png").Get(gd);
             Px = TextureGenerator.GetPxWhite(gd);
 
             Title = new UILabel();
@@ -110,7 +112,7 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             var now = Stage == 0 ? Child : Stage == 1 ? Adult : Elder;
             var next = Stage == 0 ? Adult : Stage == 1 ? Elder : null;
             DrawIcon(batch, now, new Vector2(0, top), icon, 1f);
-            if (next != null) DrawIcon(batch, next, new Vector2(WIDTH - icon, top), icon, 0.55f);
+            if (next != null) DrawIcon(batch, next, new Vector2(WIDTH - icon, top), icon, 0.78f);
 
             //the days lived at this age: a progress bar between the icons, filling day after day
             var left = icon + 8;
@@ -132,7 +134,8 @@ namespace SimiOS.Client.UI.Panels.LiveSubpanels
             if (tex == null) return;
             var scale = size / Math.Max(tex.Width, tex.Height);
             var offset = new Vector2(size - tex.Width * scale, size - tex.Height * scale) / 2;
-            DrawLocalTexture(batch, tex, null, pos + offset, new Vector2(scale), Color.White * (alpha * Opacity));
+            var tint = Color.Lerp(Color.White, UITheme.Current.ButtonRim, 0.18f);
+            DrawLocalTexture(batch, tex, null, pos + offset, new Vector2(scale), tint * (alpha * Opacity));
         }
     }
 }

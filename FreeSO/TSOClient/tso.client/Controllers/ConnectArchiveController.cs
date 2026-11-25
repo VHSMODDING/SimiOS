@@ -19,7 +19,9 @@ namespace FSO.Client.Controllers
     {
         Landing,
         Create,
-        Join
+        Join,
+        JoinLan,
+        JoinOnline
     }
 
     public class ConnectArchiveController : IDisposable
@@ -57,7 +59,13 @@ namespace FSO.Client.Controllers
             switch (mode)
             {
                 case ConnectArchiveMode.Join:
-                    ShowMainDialog(new UIArchiveJoinDialog());
+                    ShowMainDialog(new UIArchiveJoinDialog(UIArchiveJoinKind.Online));
+                    break;
+                case ConnectArchiveMode.JoinLan:
+                    ShowMainDialog(new UIArchiveJoinDialog(UIArchiveJoinKind.Lan));
+                    break;
+                case ConnectArchiveMode.JoinOnline:
+                    ShowMainDialog(new UIArchiveJoinDialog(UIArchiveJoinKind.Online));
                     break;
                 case ConnectArchiveMode.Landing:
                     sandboxVisible = true;

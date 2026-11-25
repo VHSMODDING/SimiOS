@@ -28,14 +28,18 @@ namespace SimiOS.Client.UI.Panels.CAS
         public UIFamiliesCASPanel FParent;
         public List<UIAvatarSelectButton> Btns = new List<UIAvatarSelectButton>();
 
-        public int MaxWidth = 810;
+        public int MaxWidth = 300;
         public int Width;
         public int TitleWidth;
         public float SelectPct { get; set; }
+        private UICASPreview FamilyPreview;
+        private readonly List<VMAvatar> PreviewAvatars = new List<VMAvatar>();
+        private readonly VM PreviewVM;
 
         public UIFamilyCASItem(UIFamiliesCASPanel parent, FAMI family, VM vm)
         {
             FParent = parent;
+            PreviewVM = vm;
             var ui = Content.Get().CustomUI;
             var gd = GameFacade.GraphicsDevice;
 
@@ -56,11 +60,11 @@ namespace SimiOS.Client.UI.Panels.CAS
             FamilyTitle = new UILabel();
             FamilyTitle.CaptionStyle = FamilyTitle.CaptionStyle.Clone();
             FamilyTitle.CaptionStyle.Color = SimiOS.Client.UI.Controls.TSOLook.Title;
-            FamilyTitle.CaptionStyle.Size = 21;
+            FamilyTitle.CaptionStyle.Size = 17;
             FamilyTitle.CaptionStyle.Shadow = true;
-            FamilyTitle.Size = new Vector2(MaxWidth, 40);
+            FamilyTitle.Size = new Vector2(MaxWidth, 32);
             FamilyTitle.Alignment = TextAlignment.Center | TextAlignment.Middle;
-            FamilyTitle.Caption = fams?.GetString(0) ?? "";
+            FamilyTitle.Caption = FamilyTitle.CaptionStyle.TruncateToWidth(fams?.GetString(0) ?? "", MaxWidth - 12);
             Add(FamilyTitle);
 
             TitleWidth = (int)FamilyTitle.CaptionStyle.MeasureString(FamilyTitle.Caption).X + 30;
@@ -74,9 +78,8 @@ namespace SimiOS.Client.UI.Panels.CAS
         {
             //one card per family, in the interface's style: its name on top, its Sims below; the chosen one
             //takes the bright (primary) shade
-            var cardW = Math.Max(Width, TitleWidth + 20) + 20;
-            var pos = new Vector2((MaxWidth - cardW) / 2, 0);
-            var size = new Vector2(cardW, 168);
+            var pos = new Vector2(4, 34);
+            var size = new Vector2(MaxWidth - 12, 190);
             SimiOS.Client.UI.Controls.TSOLook.Panel(this, batch, pos, size, Opacity, 16);
             if (SelectPct > 0.01f)
                 SimiOS.Client.UI.Controls.TSOLook.Button(this, batch, pos, size, true, false, false, false, SelectPct * Opacity);
@@ -93,23 +96,24 @@ namespace SimiOS.Client.UI.Panels.CAS
             }
             Btns.Clear();
 
-            i = 0;
-            var baseX = MaxWidth / 2 - (guids.Length-1) * 50;
+            FamilyPreview = new UICASPreview(new Vector2(MaxWidth - 20, 180)) { Interactive = false, Single = false, Position = new Vector2(10, 38) };
+            FamilyPreview.SetSize(new Vector2(MaxWidth - 20, 180));
+            Add(FamilyPreview);
             foreach (var sim in guids)
             {
                 var fam = vm.Context.CreateObjectInstance(sim, LotTilePos.OUT_OF_WORLD, Direction.NORTH).BaseObject;
                 fam.Tick();
-                var btn = new UIAvatarSelectButton(UIIconCache.GetObject(fam));
-                btn.Opacity = 1f;
-                var id = i;
-                btn.Name = fam.Name;
-                btn.X = baseX + (i++) * 100;
-                btn.Y = 88;
-                btn.DeregisterHandler();
-                Btns.Add(btn);
-                Add(btn);
-                fam.Delete(true, vm.Context);
+                if (fam is VMAvatar avatar) PreviewAvatars.Add(avatar);
+                else fam.Delete(true, vm.Context);
             }
+            FamilyPreview.SetAvatars(PreviewAvatars);
+        }
+
+        public override void Removed()
+        {
+            base.Removed();
+            foreach (var avatar in PreviewAvatars) avatar.Delete(true, PreviewVM.Context);
+            PreviewAvatars.Clear();
         }
 
         public override void Selected()

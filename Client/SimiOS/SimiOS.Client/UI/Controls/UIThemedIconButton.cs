@@ -20,6 +20,7 @@ namespace SimiOS.Client.UI.Controls
         private int FrameW, FrameH;
         /// <summary>The primary look (the action expected: accept, move in).</summary>
         public bool Primary;
+        public bool Circular;
 
         public UIThemedIconButton(Texture2D picture, bool primary = false) : base(picture)
         {
@@ -42,7 +43,7 @@ namespace SimiOS.Client.UI.Controls
         }
 
         /// <summary>The first frame's dark glyph as a white, anti-aliased shape; the light disc around it goes.</summary>
-        private static Texture2D GlyphOf(Texture2D picture)
+        public static Texture2D GlyphOf(Texture2D picture)
         {
             if (Glyphs.TryGetValue(picture, out var done) && !done.IsDisposed) return done;
             int fw = picture.Width / 2, h = picture.Height;
@@ -73,7 +74,8 @@ namespace SimiOS.Client.UI.Controls
             var inset = FrameW * 0.08f;
             var size = new Vector2(FrameW - inset * 2, FrameH - inset * 2);
             var pressed = IsDown && Hovered;
-            TSOLook.Button(this, batch, new Vector2(inset), size, Primary || Selected, Hovered, pressed, Disabled, Opacity);
+            TSOLook.Button(this, batch, new Vector2(inset), size, Primary || Selected, Hovered, pressed, Disabled, Opacity,
+                cornerRadius: Circular ? (int)(Math.Min(size.X, size.Y) / 2) : 12);
             var glyphScale = 0.62f;
             var gs = new Vector2(FrameW, FrameH) * glyphScale;
             DrawLocalTexture(batch, Glyph, null, (new Vector2(FrameW, FrameH) - gs) / 2 + new Vector2(0, pressed ? 1 : 0),

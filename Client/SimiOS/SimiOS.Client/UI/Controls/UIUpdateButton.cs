@@ -90,7 +90,7 @@ namespace SimiOS.Client.UI.Controls
                             + (string.IsNullOrWhiteSpace(m.Notes) ? "" : "\n\n" + m.Notes)
                             + Lang.T("\n\nInstaller maintenant ? Le jeu se fermera puis redémarrera. Vos parties sont conservées.",
                                      "\n\nInstall it now? The game will close and start again. Your saved games are kept."),
-                        Buttons = UIAlertButton.YesNo((b) => { ask.Close(); UpdateService.Install(); }, (b) => ask.Close())
+                        Buttons = UIAlertButton.Ok((b) => { ask.Close(); UpdateService.Install(); })
                     });
                     UIScreen.GlobalShowDialog(ask, true);
                     break;

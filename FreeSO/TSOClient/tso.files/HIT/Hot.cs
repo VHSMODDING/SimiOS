@@ -38,6 +38,9 @@ namespace FSO.Files.HIT
         public Dictionary<uint, Track> Tracks = new Dictionary<uint, Track>();
         public Dictionary<uint, Patch> Patches = new Dictionary<uint, Patch>();
         public Dictionary<uint, Hitlist> Hitlists = new Dictionary<uint, Hitlist>();
+        //SimiOS: map lowercase track/patch names to their numeric IDs so hitlists
+        //given as "sulsaxj_way_aa" instead of "20040" still resolve.
+        private Dictionary<string, uint> NamedIds = new Dictionary<string, uint>();
         public Dictionary<uint, uint> TrackData = new Dictionary<uint, uint>();
         public Dictionary<string, EVTEntry> Events = new Dictionary<string, EVTEntry>();
         private Dictionary<string, int> EventMappingEquate = new Dictionary<string, int>();
@@ -150,7 +153,7 @@ namespace FSO.Files.HIT
                                 case HotReadMode.Track:
                                     var tid = uint.Parse(Params[0]);
                                     var tcSplit = Params[1].Split(',');
-                                    
+
                                     var trk = new Track()
                                     {
                                         SubroutineID = 0,//(uint)HSMConst(tcSplit[1]),
@@ -166,41 +169,89 @@ namespace FSO.Files.HIT
                                     if (trk.SoundID != 0 && TrackData.ContainsKey(trk.SoundID)) trk.SubroutineID = TrackData[trk.SoundID];
 
                                     Tracks[tid] = trk;
+                                    if (tcSplit.Length > 1 && !string.IsNullOrEmpty(tcSplit[1]))
+                                        NamedIds[tcSplit[1].ToLowerInvariant()] = tid;
                                     break;
                                 case HotReadMode.Patch:
                                     var pid = uint.Parse(Params[0]);
+                                    var pcSplit = Params[1].Split(',');
                                     var patch = new Patch(Params[1]);
                                     Patches[pid] = patch;
+                                    if (pcSplit.Length > 1 && !string.IsNullOrEmpty(pcSplit[1]))
+                                        NamedIds[pcSplit[1].ToLowerInvariant()] = pid;
                                     break;
                                 case HotReadMode.GlobalHitList:
                                     var hid = uint.Parse(Params[0]);
                                     try
                                     {
-                                        var hitlist = Hitlist.HitlistFromString(Params[1]);
+                                        //SimiOS: resolve HSM symbol names (e.g. sulsaxj_way_aa)
+                                        //to their numeric IDs before parsing, so symbolic hitlists
+                                        //such as Hot Date's saxophone work (they used to be silently dropped).
+                                        var resolved = ResolveHitlistSymbols(Params[1]);
+                                        var hitlist = Hitlist.HitlistFromString(resolved);
                                         Hitlists[hid] = hitlist;
-                                    } catch (Exception)
-                                    {
-                                        /*
-                                         * todo: saxophone seems to reference an hsm.
-                                         * 20016=sulsaxj_way_aa
-                                         * 20017=sulsaxk_way_solo
-                                         * 20018=sulsaxl_way_fin
-                                         * these labels are in the hsm but they have a different case...
-                                         */
-                                    }
+                                    } catch (Exception) { }
                                     break;
                             }
                         }
                     }
                 }
             }
+
         }
+
+        /// <summary>
+        /// SimiOS: the lowercased name of each Track (SulSaxj_way_aa -> sulsaxj_way_aa),
+        /// indexed by Track ID — used by TS1Audio to link Hot Date's saxophone tracks to
+        /// their matching WAV patches, which live in a different HOT and could never be
+        /// found before.
+        /// </summary>
+        public IReadOnlyDictionary<string, uint> NamedTrackIds => NamedIds;
 
         private int HSMConst(string input)
         {
             int result = 0;
             AsmNames?.Constants?.TryGetValue(input, out result);
             return result;
+        }
+
+        /// <summary>
+        /// SimiOS: converts a hitlist specification like "sulsaxj_way_aa,sulsaxk_way_solo"
+        /// into pure numbers "20016,20017" by looking the symbols up in the HSM. Numbers
+        /// and ranges (a-b) pass through unchanged.
+        /// </summary>
+        private string ResolveHitlistSymbols(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return input;
+            var parts = input.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var p = parts[i].Trim();
+                if (p.Length == 0) continue;
+                if (p.Contains('-'))
+                {
+                    var range = p.Split('-');
+                    for (int j = 0; j < range.Length; j++) range[j] = ResolveOne(range[j].Trim());
+                    parts[i] = string.Join("-", range);
+                }
+                else parts[i] = ResolveOne(p);
+            }
+            return string.Join(",", parts);
+        }
+
+        private string ResolveOne(string symbol)
+        {
+            if (symbol.Length == 0) return symbol;
+            if (char.IsDigit(symbol[0])) return symbol; //already numeric
+            var k = symbol.ToLowerInvariant();
+            //prefer the track/patch defined in this very .hot (SulSaxj_way_aa -> 20040)
+            uint tid;
+            if (NamedIds.TryGetValue(k, out tid) && tid != 0) return tid.ToString();
+            //fall back to the shared HSM constants
+            int id;
+            if (AsmNames?.Constants != null && AsmNames.Constants.TryGetValue(k, out id) && id != 0)
+                return id.ToString();
+            return symbol;
         }
 
         private int ParseEME(string eme)

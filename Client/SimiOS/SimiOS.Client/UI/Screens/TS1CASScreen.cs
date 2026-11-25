@@ -88,6 +88,7 @@ namespace SimiOS.Client.UI.Screens
         private bool CurrentChild;
 
         private int? MoveInFamily;
+        private FAMI EditingFamily;
 
         private UICASMode Mode = UICASMode.FamilyEdit;
 
@@ -513,6 +514,9 @@ namespace SimiOS.Client.UI.Screens
             FamiliesPanel = new UIFamiliesCASPanel();
             FamiliesPanel.OnNewFamily += () => { SetMode(UICASMode.FamilyEdit); };
             FamiliesPanel.OnDeleteFamily += DeleteFamily;
+            FamiliesPanel.OnExtractFamily += ExtractFamily;
+            FamiliesPanel.OnEditFamily += EditFamily;
+            FamiliesPanel.OnImportFamily += ImportFamily;
             Add(FamiliesPanel);
 
             BackButton = new UIThemedIconButton(ui.Get("btn_back.png").Get(gd));
@@ -532,6 +536,13 @@ namespace SimiOS.Client.UI.Screens
         private void LayoutStage()
         {
             float w = ScreenWidth, h = ScreenHeight;
+            bool familyList = Mode == UICASMode.FamilySelect;
+            if (BackButton is UIThemedIconButton back) back.Circular = familyList;
+            if (AcceptButton is UIThemedIconButton accept) accept.Circular = familyList;
+            BackButton.ScaleX = BackButton.ScaleY = familyList ? 0.8f : 1f;
+            AcceptButton.ScaleX = AcceptButton.ScaleY = familyList ? 0.8f : 1f;
+            BackButton.Position = familyList ? new Vector2(w / 2 - 311, h - 118) : new Vector2(25, h - 140);
+            AcceptButton.Position = familyList ? new Vector2(w / 2 + 219, h - 118) : new Vector2(w - 140, h - 140);
             var single = Mode == UICASMode.SimEdit;
             var size = single ? new Vector2(Math.Min(w * 0.5f, 760), h * 0.86f) : new Vector2(w * 0.9f, h * 0.62f);
             if (Preview.Size != size) Preview.SetSize(size);
@@ -680,22 +691,11 @@ namespace SimiOS.Client.UI.Screens
                 case UICASMode.FamilyEdit:
                     //add or replace the family in the neighbourhood
                     //need to generate an actual FAMI and save it for this
-                    if (ConfirmDialog == null)
+                    try { SaveFamily(); }
+                    catch (Exception e)
                     {
-                        ConfirmDialog = new UIMobileAlert(new UIAlertOptions()
-                        {
-                            Title = GameFacade.Strings.GetString("129", "13"),
-                            Message = GameFacade.Strings.GetString("129", "14"),
-                            Buttons = UIAlertButton.YesNo(
-                                (ybtn) => { ConfirmDialog.Close(); Accept(ybtn); ConfirmDialog = null; },
-                                (nbtn) => { ConfirmDialog.Close(); ConfirmDialog = null; }
-                            )
-                        });
-                        UIScreen.GlobalShowDialog(ConfirmDialog, true);
+                        UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions { Title = Lang.T("Enregistrement impossible", "Could not save"), Message = e.Message, Buttons = UIAlertButton.Ok() }), true);
                         return;
-                    } else
-                    {
-                        SaveFamily();
                     }
                     break;
                 case UICASMode.FamilySelect:
@@ -933,6 +933,114 @@ namespace SimiOS.Client.UI.Screens
             }
         }
 
+        public void ExtractFamily()
+        {
+            if (FamiliesPanel.Selection == -1) return;
+
+            var selectedFamily = FamiliesPanel.Families[FamiliesPanel.Selection];
+            var browser = new UIFolderBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), true);
+            browser.OnChosen += destination => ExportFamilyTo(selectedFamily, destination);
+            UIScreen.GlobalShowDialog(browser, true);
+        }
+
+        private void ImportFamily()
+        {
+            var browser = new UIFolderBrowser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), familyFile: true);
+            browser.OnChosen += path =>
+            {
+                try
+                {
+                    PatchFamilies.ImportSelectedFamily(path);
+                    FamiliesPanel.SetSelection(-1);
+                    SetFamilies();
+                    UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions { Title = Lang.T("Famille importée", "Family imported"), Message = Lang.T("La famille est disponible dans la liste.", "The family is available in the list."), Buttons = UIAlertButton.Ok() }), true);
+                }
+                catch (Exception e)
+                {
+                    UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions { Title = Lang.T("Importation impossible", "Import failed"), Message = e.Message, Buttons = UIAlertButton.Ok() }), true);
+                }
+            };
+            UIScreen.GlobalShowDialog(browser, true);
+        }
+
+        private void EditFamily()
+        {
+            if (FamiliesPanel.Selection < 0) return;
+            var family = FamiliesPanel.Families[FamiliesPanel.Selection];
+            try
+            {
+                var members = family.FamilyGUIDs.Select(ReadFamilyMember).ToList();
+                ClearFamily();
+                EditingFamily = family;
+                FamilyPanel.SecondName.CurrentText = family.ChunkParent.Get<FAMs>(family.ChunkID)?.GetString(0) ?? "";
+                WIPFamily.AddRange(members);
+                for (int i = 0; i < WIPFamily.Count; i++) SetFamilyMember(i);
+                SetMode(UICASMode.FamilyEdit);
+            }
+            catch (Exception e)
+            {
+                UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions { Title = Lang.T("Modification impossible", "Cannot edit family"), Message = e.Message, Buttons = UIAlertButton.Ok() }), true);
+            }
+        }
+
+        private CASFamilyMember ReadFamilyMember(uint guid)
+        {
+            var neigh = Content.Get().Neighborhood;
+            var obj = Content.Get().WorldObjects.Get(guid);
+            var body = obj?.Resource.Get<STR>(200);
+            var person = neigh.Neighbors.Entries.FirstOrDefault(x => x.GUID == guid);
+            var kind = body?.GetString(0, STRLangCode.EnglishUS)?.ToLowerInvariant();
+            if (body == null || person?.PersonData == null || (kind != "adult" && kind != "child"))
+                throw new InvalidOperationException(Lang.T("Cette famille contient un personnage que le CAS ne peut pas modifier (par exemple un animal).", "This family contains a character that CAS cannot edit (for example a pet)."));
+            if (!Content.Get().WorldObjects.Entries.TryGetValue(guid, out var reference) || reference.Source != GameObjectSource.User)
+                throw new InvalidOperationException(Lang.T("Le fichier d'un membre de cette famille ne peut pas être modifié.", "A family member's character file cannot be edited."));
+            string[] Part(int index)
+            {
+                var value = body.GetString(index, STRLangCode.EnglishUS) ?? "";
+                var split = value.Split(new[] { ',' }, 2);
+                if (split.Length != 2 || !split[1].Contains('=')) throw new InvalidOperationException(Lang.T("L'apparence d'un membre ne peut pas être chargée.", "A family member's appearance cannot be loaded."));
+                return new[] { split[0], split[1].Substring(split[1].IndexOf('=') + 1) };
+            }
+            var outfit = Part(1);
+            var head = Part(2);
+            var names = obj.Resource.Get<CTSS>(obj.OBJ.CatalogStringsID);
+            var pd = person.PersonData;
+            var hand = body.GetString(17, STRLangCode.EnglishUS) ?? "";
+            var handIndex = hand.IndexOf("huao", StringComparison.OrdinalIgnoreCase);
+            return new CASFamilyMember {
+                RefGUID = guid, Name = names?.GetString(0) ?? person.Name, Bio = names?.GetString(1) ?? "",
+                Body = outfit[0], BodyTex = outfit[1], Head = head[0], HeadTex = head[1],
+                SkinColor = body.GetString(14, STRLangCode.EnglishUS) ?? "lgt",
+                Gender = (short)((pd[65] == 1 ? 1 : 0) | (kind == "child" ? 2 : 0)),
+                HandgroupTex = handIndex < 0 ? (body.GetString(14, STRLangCode.EnglishUS) ?? "lgt") : hand.Substring(handIndex + 4),
+                Personality = new[] { pd[2], pd[3], pd[5], pd[6], pd[7] }
+            };
+        }
+
+        private void ExportFamilyTo(FAMI selectedFamily, string destination)
+        {
+            try
+            {
+                var path = FamilyExporter.Export(selectedFamily, destination);
+                UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions()
+                {
+                    Title = Lang.T("Famille extraite", "Family Extracted"),
+                    Message = Lang.T("La famille a été enregistrée dans :\n", "The family was saved to:\n") + path +
+                        Lang.T("\n\nPlacez ce fichier .FAM dans le dossier Patch d'un quartier pour l'importer.", "\n\nPut this .FAM file in a neighbourhood's Patch folder to import it."),
+                    Buttons = UIAlertButton.Ok()
+                }), true);
+            }
+            catch (Exception e)
+            {
+                UIScreen.GlobalShowDialog(new UIMobileAlert(new UIAlertOptions()
+                {
+                    Title = Lang.T("Extraction impossible", "Extraction Failed"),
+                    Message = e.Message,
+                    Buttons = UIAlertButton.Ok()
+                }), true);
+            }
+        }
+
         public void SetFamilies()
         {
             //get all families that don't have a house from neighbourhood, and populate the list
@@ -1032,13 +1140,67 @@ namespace SimiOS.Client.UI.Screens
             FamilyPanel.SecondName.CurrentText = "";
             for (int i = count-1; i >= 0; i--)
                 ModifySim(true, i);
+            EditingFamily = null;
         }
 
         public void SaveFamily()
         {
-            SimiOSNeighbourGenerator.CreateFamily(FamilyPanel.SecondName.CurrentText, WIPFamily.Count, WIPFamily.Select(CASToNeighGen).ToArray());
+            if (EditingFamily == null)
+                SimiOSNeighbourGenerator.CreateFamily(FamilyPanel.SecondName.CurrentText, WIPFamily.Count, WIPFamily.Select(CASToNeighGen).ToArray());
+            else
+                SaveEditedFamily();
             SetFamilies();
             ClearFamily();
+        }
+
+        private void SaveEditedFamily()
+        {
+            var neigh = Content.Get().Neighborhood;
+            var family = EditingFamily;
+            var guids = new List<uint>();
+            foreach (var member in WIPFamily)
+            {
+                if (member.RefGUID == 0)
+                {
+                    var info = CASToNeighGen(member);
+                    info.FamilyID = (short)family.ChunkID;
+                    var guid = SimiOSNeighbourGenerator.GenerateGUID(guids.ToArray());
+                    SimiOSNeighbourGenerator.CreateNeighbor(guid, info);
+                    guids.Add(guid);
+                    continue;
+                }
+                guids.Add(member.RefGUID);
+                if (!member.Modified) continue;
+                var obj = Content.Get().WorldObjects.Get(member.RefGUID);
+                var body = obj.Resource.Get<STR>(200);
+                var name = obj.Resource.Get<CTSS>(obj.OBJ.CatalogStringsID);
+                var neighbour = neigh.Neighbors.Entries.First(x => x.GUID == member.RefGUID);
+                if (body == null || name == null || neighbour.PersonData == null)
+                    throw new InvalidOperationException(Lang.T("Les données d'un Sim sont incomplètes.", "A Sim's data is incomplete."));
+                var info2 = CASToNeighGen(member);
+                var wasChild = string.Equals(body.GetString(0, STRLangCode.EnglishUS), "child", StringComparison.OrdinalIgnoreCase);
+                foreach (var index in new[] { 0, 1, 2, 12, 13, 14, 17, 18, 19, 20, 21, 22 })
+                    if (info2.BodyStringReplace.TryGetValue(index, out var value)) body.SetStringAllLanguages(index, value);
+                name.SetStringAllLanguages(0, member.Name);
+                name.SetStringAllLanguages(1, member.Bio);
+                var pd = neighbour.PersonData;
+                var fields = new[] { 2, 3, 5, 6, 7 };
+                for (var i = 0; i < fields.Length; i++) pd[fields[i]] = member.Personality[i];
+                if (wasChild != info2.Child) pd[58] = (short)(info2.Child ? 9 : 27);
+                pd[60] = info2.SkinTone;
+                pd[65] = info2.Gender;
+                neigh.AvatarChanged(member.RefGUID);
+            }
+            foreach (var guid in family.FamilyGUIDs.Except(guids))
+            {
+                var removed = neigh.Neighbors.Entries.FirstOrDefault(x => x.GUID == guid);
+                if (removed?.PersonData != null && removed.PersonData.Length > 61 && removed.PersonData[61] == family.ChunkID)
+                    removed.PersonData[61] = 0;
+            }
+            family.FamilyGUIDs = guids.ToArray();
+            var familyName = family.ChunkParent.Get<FAMs>(family.ChunkID);
+            familyName?.SetStringAllLanguages(0, FamilyPanel.SecondName.CurrentText);
+            neigh.SaveNeighbourhood(true);
         }
 
         public void AcceptMember()
@@ -1050,6 +1212,8 @@ namespace SimiOS.Client.UI.Screens
                 SetFamilyMember(WIPFamily.Count - 1);
             } else
             {
+                mem.RefGUID = WIPFamily[EditIndex].RefGUID;
+                mem.Modified = true;
                 WIPFamily[EditIndex] = mem;
                 SetFamilyMember(EditIndex);
             }
@@ -1210,6 +1374,7 @@ namespace SimiOS.Client.UI.Screens
         public short[] Personality = new short[5];
         public string Bio;
         public uint RefGUID; //for family editing. TODO.
+        public bool Modified;
         public int ReplaceIndex; //for editing existing sims
     }
 

@@ -21,11 +21,16 @@ namespace SimiOS.Client.UI.Controls
         public bool DrawBounds = true;
         public int Margin;
         public bool VerticalMode;
+        /// <summary>Optional vertical grid; one preserves the original list behaviour.</summary>
+        public int GridColumns = 1;
+        public int GridCellWidth;
 
         private UIMouseEventRef HitTest;
 
         private float Scroll;
         private float ScrollVelocity;
+        private int GridLastWheel;
+        private bool GridWheelReady;
 
         private Func<int> LengthProvider;
         private Func<int, UITSContainer> ElemProvider;
@@ -100,7 +105,13 @@ namespace SimiOS.Client.UI.Controls
         public void Select(Point at)
         {
             var item = (int)(GetPAxis(at) + Scroll) / ItemWidth;
-            if (item >= LengthProvider()) return;
+            if (VerticalMode && GridColumns > 1)
+            {
+                var column = at.X / Math.Max(1, GridCellWidth);
+                if (at.X < 0 || column >= GridColumns || at.Y + Scroll < 0) return;
+                item = item * GridColumns + column;
+            }
+            if (item < 0 || item >= LengthProvider()) return;
             var rItem = GetOrPrepare(item);
             if (rItem != null)
             {
@@ -131,13 +142,22 @@ namespace SimiOS.Client.UI.Controls
         public override void Update(UpdateState state)
         {
             base.Update(state);
+            if (GridCellWidth > 0)
+            {
+                var wheel = state.MouseState.ScrollWheelValue;
+                if (GridWheelReady && state.WindowFocused && HitTestArea(state.MouseState, new Rectangle(0, 0, (int)Size.X, (int)Size.Y), false))
+                    Scroll -= (wheel - GridLastWheel) * 0.8f;
+                GridLastWheel = wheel;
+                GridWheelReady = state.WindowFocused;
+            }
             var sizeRect = new Rectangle(0, 0, (int)Size.X, (int)Size.Y);
             if (!sizeRect.Equals(HitTest.Region))
             {
                 HitTest.Region = sizeRect;
             }
 
-            var length = LengthProvider();
+            var itemCount = LengthProvider();
+            var length = VerticalMode && GridColumns > 1 ? (itemCount + GridColumns - 1) / GridColumns : itemCount;
 
             //perform scroll and input management.
 
@@ -164,7 +184,8 @@ namespace SimiOS.Client.UI.Controls
 
             Scroll += ScrollVelocity;
             ScrollVelocity *= 0.9f;
-            Scroll = Math.Max(-Margin, Math.Min(length * ItemWidth - GetPAxis(Size) + Margin, Scroll));
+            var scrollEnd = Math.Max(-Margin, length * ItemWidth - GetPAxis(Size) + Margin);
+            Scroll = Math.Max(-Margin, Math.Min(scrollEnd, Scroll));
 
             //update children positions.
             //delete ones that are not 
@@ -177,16 +198,22 @@ namespace SimiOS.Client.UI.Controls
             {
                 if (i < 0) continue;
                 if (i >= length) break;
-                var item = GetOrPrepare(i);
-                untouched.Remove(item);
-                if (VerticalMode) item.Y = i * ItemWidth - Scroll;
-                else item.X = i * ItemWidth - Scroll;
-                item.Visible = true;
+                var columns = VerticalMode ? Math.Max(1, GridColumns) : 1;
+                for (var col = 0; col < columns; col++)
+                {
+                    var id = i * columns + col;
+                    if (id >= itemCount) break;
+                    var item = GetOrPrepare(id);
+                    untouched.Remove(item);
+                    if (VerticalMode) { item.Y = i * ItemWidth - Scroll; if (GridColumns > 1) item.X = col * GridCellWidth; }
+                    else item.X = i * ItemWidth - Scroll;
+                    item.Visible = true;
+                }
             }
 
             foreach (var child in untouched)
             {
-                Children.Remove(child);
+                if (child != DynamicOverlay) Remove(child);
             }
 
             Invalidate();
@@ -204,14 +231,14 @@ namespace SimiOS.Client.UI.Controls
         }
 
         /// <summary>More items than fit: there is something to scroll to.</summary>
-        public bool Overflows => LengthProvider() * ItemWidth > GetPAxis(Size);
+        public bool Overflows => (VerticalMode && GridColumns > 1 ? (LengthProvider() + GridColumns - 1) / GridColumns : LengthProvider()) * ItemWidth > GetPAxis(Size);
 
         public void ScrollToItem(int itemIndex)
         {
             // Center the item in the visible area
-            var targetScroll = itemIndex * ItemWidth - (GetPAxis(Size) / 2) + (ItemWidth / 2);
+            var targetScroll = (VerticalMode && GridColumns > 1 ? itemIndex / GridColumns : itemIndex) * ItemWidth - (GetPAxis(Size) / 2) + (ItemWidth / 2);
             // Clamp to valid scroll range
-            var length = LengthProvider();
+            var length = VerticalMode && GridColumns > 1 ? (LengthProvider() + GridColumns - 1) / GridColumns : LengthProvider();
             Scroll = Math.Max(-Margin, Math.Min(length * ItemWidth - GetPAxis(Size) + Margin, targetScroll));
             ScrollVelocity = 0; // Stop any ongoing momentum
         }

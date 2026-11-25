@@ -137,6 +137,10 @@ namespace SimiOS.Client.UI.Controls
             src.GetData(data);
             var target = theme.Hue;
             var darker = theme.Id == "magic" ? 0.72f : 1f;
+            // Small glyphs need more contrast against the themed panels; keep their dark outlines.
+            var smallIcon = key.StartsWith("ngbh_") || key.StartsWith("d_live_speed") ||
+                key.StartsWith("d_live_w") || key.StartsWith("d_live_floor") ||
+                key.StartsWith("d_live_zoom") || key.StartsWith("d_live_rot") || key == "d_live_friend.png";
             for (int i = 0; i < data.Length; i++)
             {
                 var c = data[i];
@@ -149,6 +153,7 @@ namespace SimiOS.Client.UI.Controls
                 var s = d / max;
                 var v = max;
                 if (h > 120) v *= darker;
+                if (smallIcon) v = Math.Min(c.A / 255f, max * 1.18f + 0.04f * c.A / 255f);
                 var nh = (target + (h - 180) * 0.35f + 360) % 360;
                 data[i] = FromHsv(nh, s, v, c.A);
             }
@@ -156,6 +161,34 @@ namespace SimiOS.Client.UI.Controls
             tex.SetData(data);
             TintCache[cacheKey] = tex;
             return tex;
+        }
+
+        /// <summary>Recolour the saturated artwork of the neighbourhood icons while
+        /// retaining their dark outlines and light highlights on every theme.</summary>
+        public static Microsoft.Xna.Framework.Graphics.Texture2D TintNeighbourhoodIcon(Microsoft.Xna.Framework.Graphics.Texture2D src, string key)
+        {
+            var cacheKey = Current.Id + "/neighbourhood-menu-white/" + key;
+            if (TintCache.TryGetValue(cacheKey, out var cached) && !cached.IsDisposed) return cached;
+            var data = new Color[src.Width * src.Height];
+            src.GetData(data);
+            for (int i = 0; i < data.Length; i++)
+            {
+                var c = data[i];
+                if (c.A == 0) continue;
+                float alpha = c.A / 255f;
+                float r = Math.Min(1f, c.R / 255f / alpha), g = Math.Min(1f, c.G / 255f / alpha), b = Math.Min(1f, c.B / 255f / alpha);
+                float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+                // The same light glyphs used by the menus, while retaining the
+                // dark outlines and internal strokes of the existing HD artwork.
+                if (max < 0.26f) continue;
+                float light = MathHelper.Clamp(0.66f + max * 0.34f, 0f, 1f);
+                var ink = Color.Lerp(Color.White, Current.ButtonRim, 0.10f) * light;
+                data[i] = new Color(ink.R, ink.G, ink.B, (byte)255) * alpha;
+            }
+            var result = new Microsoft.Xna.Framework.Graphics.Texture2D(src.GraphicsDevice, src.Width, src.Height);
+            result.SetData(data);
+            TintCache[cacheKey] = result;
+            return result;
         }
 
         private static Color FromHsv(float h, float s, float v, byte a)
@@ -208,7 +241,7 @@ namespace SimiOS.Client.UI.Controls
         /// A button: a rounded rectangle (not a pill), nearly flat, with a hairline outline and a light top edge.
         /// Primary (the action expected) is the theme's bright shade. Hover lifts it a little, pressing sinks it.
         /// </summary>
-        public static void Button(UIElement el, UISpriteBatch batch, Vector2 pos, Vector2 size, bool primary, bool hovered, bool pressed, bool disabled, float alpha = 1f, bool menu = false)
+        public static void Button(UIElement el, UISpriteBatch batch, Vector2 pos, Vector2 size, bool primary, bool hovered, bool pressed, bool disabled, float alpha = 1f, bool menu = false, int cornerRadius = 12, bool lightSurface = false)
         {
             var t = UITheme.Current;
             var baseCol = primary ? t.PrimaryBottom : t.ButtonBottom;
@@ -216,10 +249,18 @@ namespace SimiOS.Client.UI.Controls
             var top = Color.Lerp(baseCol, lightCol, 0.35f);
             var bottom = Color.Lerp(baseCol, Color.Black, 0.06f);
             var outline = 0.13f;
+            if (lightSurface)
+            {
+                // A pale themed surface keeps the dark, detailed map glyphs legible
+                // across every theme, including the darkest blue and purple ones.
+                top = Color.Lerp(Color.White, t.ButtonRim, 0.16f);
+                bottom = Color.Lerp(Color.White, t.ButtonTop, 0.25f);
+                outline = 0.42f;
+            }
             if (hovered && !disabled) { top = Color.Lerp(top, Color.White, 0.08f); bottom = Color.Lerp(bottom, Color.White, 0.06f); outline = 0.28f; }
             if (pressed && !disabled) { top = Color.Lerp(top, Color.Black, 0.14f); bottom = Color.Lerp(bottom, Color.Black, 0.10f); pos.Y += 1; }
             if (disabled) { top = Color.Lerp(top, Color.Gray, 0.6f); bottom = Color.Lerp(bottom, Color.Gray, 0.6f); alpha *= 0.6f; }
-            var r = (int)Math.Min(12, size.Y / 2);
+            var r = (int)Math.Min(cornerRadius, Math.Min(size.X, size.Y) / 2);
             UIRounded.DrawPanel(el, batch, pos, size, r, top * alpha, bottom * alpha, Color.White * (outline * alpha), 0f, (pressed ? 0.10f : 0.22f) * alpha);
             if (!pressed) TopEdge(el, batch, pos, size, r, (hovered ? 0.16f : 0.10f) * alpha);
         }

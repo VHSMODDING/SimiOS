@@ -342,7 +342,18 @@ namespace SimiOS.Client.Utils
             try { File.WriteAllText(marker, fixedCount + " pet jobs cleared\n"); } catch { }
         }
 
-        private static string ImportFile(string path)
+        public static string ImportSelectedFamily(string path)
+        {
+            if (!string.Equals(Path.GetExtension(path), ".fam", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Select a .FAM file.");
+            var result = ImportFile(path, true);
+            if (result == "no household in it" || result == "members without looks" || result == "already in the neighbourhood")
+                throw new InvalidDataException(result);
+            Content.Get().Neighborhood.SaveNeighbourhood(true);
+            return result;
+        }
+
+        private static string ImportFile(string path, bool familyBin = false)
         {
             var neigh = Content.Get().Neighborhood;
             var data = File.ReadAllBytes(path);
@@ -377,7 +388,13 @@ namespace SimiOS.Client.Utils
             //the household (its own number if free)
             var used = new HashSet<ushort>(families.Select(x => x.ChunkID));
             ushort famID = srcFam.ChunkID;
-            if (used.Contains(famID)) { famID = Math.Max((ushort)1, SimiOSNeighbourGenerator.FamilyIDFloor); while (used.Contains(famID)) famID++; }
+            if (familyBin && (famID == 0 || famID >= 1000 || used.Contains(famID)))
+            {
+                famID = 1;
+                while (famID < 1000 && used.Contains(famID)) famID++;
+                if (famID >= 1000) throw new InvalidOperationException("The family bin is full.");
+            }
+            else if (used.Contains(famID)) { famID = Math.Max((ushort)1, SimiOSNeighbourGenerator.FamilyIDFloor); while (used.Contains(famID)) famID++; }
 
             //the Sims keep their own GUIDs, unless one is taken
             var objects = Content.Get().WorldObjects;
@@ -471,7 +488,7 @@ namespace SimiOS.Client.Utils
             }
 
             //home: their house if it is free and residential, otherwise the family bin
-            var house = (short)srcFam.HouseNumber;
+            var house = familyBin ? (short)0 : (short)srcFam.HouseNumber;
             string where = "family bin";
             if (house > 0 && neigh.GetFamilyForHouse(house) == null && neigh.GetHouse(house) != null
                 && !(neigh.ZoningDictionary.TryGetValue(house, out var zone) && zone == 1))
@@ -479,7 +496,7 @@ namespace SimiOS.Client.Utils
                 neigh.SetFamilyForHouse(house, fami, false);
                 where = "house " + house;
             }
-            else if (house < 0 || famID >= 1000) { fami.HouseNumber = srcFam.HouseNumber; where = "townies (" + srcFam.HouseNumber + ")"; }
+            else if (!familyBin && (house < 0 || famID >= 1000)) { fami.HouseNumber = srcFam.HouseNumber; where = "townies (" + srcFam.HouseNumber + ")"; }
             return familyName + " (" + members.Count + " Sims) -> " + where;
         }
     }

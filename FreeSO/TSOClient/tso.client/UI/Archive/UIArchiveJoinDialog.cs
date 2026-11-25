@@ -6,29 +6,39 @@ using Microsoft.Xna.Framework;
 
 namespace FSO.Client.UI.Archive
 {
+    public enum UIArchiveJoinKind
+    {
+        Lan,
+        Online
+    }
+
     internal class UIArchiveJoinDialog : UIDialog
     {
         public UITextBox NameInput;
         public UITextBox AddressInput;
         public UIButton JoinButton;
 
-        public UIArchiveJoinDialog() : base(UIDialogStyle.Close, true)
+        public UIArchiveJoinDialog(UIArchiveJoinKind kind = UIArchiveJoinKind.Online) : base(UIDialogStyle.Close, true)
         {
-            Caption = "Join Server";
+            Caption = kind == UIArchiveJoinKind.Lan ? ArchiveLocale.JoinLanTitle : ArchiveLocale.JoinOnlineTitle;
             var vbox = new UIVBoxContainer();
 
             var clientConfig = ClientArchiveConfiguration.Default;
 
+            var description = kind == UIArchiveJoinKind.Lan
+                ? ArchiveLocale.JoinLanDescription
+                : ArchiveLocale.JoinOnlineDescription;
+
             vbox.Add(new UILabel()
             {
-                Caption = "Join a server hosted by another player by using their IP address or URL. Depending on the server settings, you might need an admin to verify you, so use a display name that makes it clear who you are.",
+                Caption = description,
                 Size = new Vector2(300, 100),
                 Wrapped = true
             });
 
             vbox.Add(new UILabel()
             {
-                Caption = "Display name:"
+                Caption = ArchiveLocale.DisplayName
             });
 
             vbox.Add(NameInput = new UITextBox()
@@ -38,7 +48,7 @@ namespace FSO.Client.UI.Archive
 
             vbox.Add(new UILabel()
             {
-                Caption = "Server address:"
+                Caption = kind == UIArchiveJoinKind.Lan ? ArchiveLocale.LanAddressLabel : ArchiveLocale.OnlineAddressLabel
             });
 
             vbox.Add(AddressInput = new UITextBox()
@@ -50,7 +60,7 @@ namespace FSO.Client.UI.Archive
 
             vbox2.Add(JoinButton = new UIButton()
             {
-                Caption = "Join",
+                Caption = ArchiveLocale.JoinButton,
                 Disabled = true
             });
 

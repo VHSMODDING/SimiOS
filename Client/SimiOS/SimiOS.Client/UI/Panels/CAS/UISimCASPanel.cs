@@ -285,15 +285,15 @@ namespace SimiOS.Client.UI.Panels.CAS
             //draw backgrounds
             //SimiOS: glass cards, like the menus
             Color top = SimiOS.Client.UI.Controls.UITheme.Current.PanelTop * 0.92f, bottom = SimiOS.Client.UI.Controls.UITheme.Current.PanelBottom * 0.94f, border = Color.White * 0.13f;
-            UIRounded.DrawPanel(this, batch, new Vector2(90, 0), new Vector2(410, 70), 20, top, bottom, border, 0.05f, 0.35f);
-            UIRounded.DrawPanel(this, batch, new Vector2(90, 75), new Vector2(410, 196), 20, top, bottom, border, 0.05f, 0.35f);
+            UIRounded.DrawPanel(this, batch, new Vector2(90, 0), new Vector2(410, 70), 8, top, bottom, border, 0.05f, 0.35f);
+            UIRounded.DrawPanel(this, batch, new Vector2(90, 75), new Vector2(410, 196), 8, top, bottom, border, 0.05f, 0.35f);
 
             //tab bgs
             foreach (var tab in new[] { SimTabButton, PersonalityTabButton, BioTabButton })
             {
                 var on = tab.Selected;
-                UIRounded.DrawPanel(this, batch, tab.Position, new Vector2(85, 85), 20,
-                    on ? new Color(40, 120, 130) * 0.92f : top, on ? new Color(22, 80, 100) * 0.94f : bottom,
+                UIRounded.DrawPanel(this, batch, tab.Position, new Vector2(85, 85), 8,
+                    on ? UITheme.Current.ButtonTop * 0.92f : top, on ? UITheme.Current.ButtonBottom * 0.94f : bottom,
                     on ? UIStyle.Current.Accent * 0.8f : border, 0.06f, 0.35f);
             }
             base.Draw(batch);

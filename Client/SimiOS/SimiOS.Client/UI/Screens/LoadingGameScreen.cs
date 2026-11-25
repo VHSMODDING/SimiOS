@@ -16,7 +16,7 @@ namespace SimiOS.Client.UI.Screens
 {
     public class LoadingScreen : FSO.Client.UI.Framework.GameScreen
     {
-        public UIMenuMosaicBackground Bg;
+        public UISolidBg Bg;
         public UISimiOSLogo Logo;
         public bool LoadingComplete;
 
@@ -24,16 +24,16 @@ namespace SimiOS.Client.UI.Screens
         {
             Content.InitBasic(GlobalSettings.Default.StartupPath, GameFacade.GraphicsDevice);
 
-            //The loading animation is only the random solid colour and the flipping cards.
-            Bg = new UIMenuMosaicBackground(true);
-            Bg.Position = (new Vector2(ScreenWidth, ScreenHeight)) / 2;
-            Bg.Size = new Vector2(ScreenWidth, ScreenHeight);
+            //Plain theme-dark background with the SimiOS logo in the bottom-right while
+            //content loads. The dancing Sims stay in the start menu only.
+            Bg = new UISolidBg();
             Add(Bg);
 
-            Logo = new UISimiOSLogo() { Stacked = true, LogoScale = 0.82f };
-            Logo.Position = new Vector2(ScreenWidth, ScreenHeight) / 2;
+            Logo = new UISimiOSLogo() { Stacked = false, LogoScale = 0.18f };
+            Logo.Position = new Vector2(ScreenWidth - 120, ScreenHeight - 40);
             Logo.Visible = true;
             Add(Logo);
+            GameResized();
             (new Thread(() => {
                 VMContext.InitVMConfig(true);
                 FSO.Content.Content.Init(GlobalSettings.Default.StartupPath, GameFacade.GraphicsDevice);
@@ -62,10 +62,7 @@ namespace SimiOS.Client.UI.Screens
         public override void GameResized()
         {
             base.GameResized();
-            Bg.Position = (new Vector2(ScreenWidth, ScreenHeight)) / 2;
-            Bg.Size = new Vector2(ScreenWidth, ScreenHeight);
-            Logo.Position = new Vector2(ScreenWidth, ScreenHeight) / 2;
-            Logo.LogoScale = Math.Min(0.82f, ScreenHeight / 900f * 0.82f);
+            Logo.Position = new Vector2(ScreenWidth - 120, ScreenHeight - 40);
         }
 
         private int TestFrames;
@@ -140,21 +137,30 @@ namespace SimiOS.Client.UI.Screens
         }
     }
 
-    public class UISimiOSBg : UIElement
+    /// <summary>Backdrop shown behind the neighbourhood picker: plain theme-dark background with
+    /// the SimiOS logo tucked in the bottom-right corner (no dancers — those live in the start menu).</summary>
+    public class UISimiOSBg : UIContainer
     {
-        public Texture2D Bg;
+        private UISolidBg Solid;
+        private UISimiOSLogo Logo;
 
         public UISimiOSBg() : base()
         {
-            var ui = Content.Get().CustomUI;
-            Bg = ui.Get("load_static_bg.png").Get(GameFacade.GraphicsDevice);
+            Solid = new UISolidBg();
+            Add(Solid);
+            Logo = new UISimiOSLogo() { Stacked = false, LogoScale = 0.18f };
+            Add(Logo);
         }
 
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
-            var scale = Math.Max(GameFacade.Screens.CurrentUIScreen.ScreenWidth / 1136f, GameFacade.Screens.CurrentUIScreen.ScreenHeight / 640f);
-            DrawLocalTexture(batch, Bg, null, new Vector2(Bg.Width, Bg.Height) / -2 * scale, new Vector2(scale));
+            var screen = GameFacade.Screens.CurrentUIScreen;
+            var w = screen.ScreenWidth; var h = screen.ScreenHeight;
+            //logo sits in our local space; the owner centres us on screen, so offset to the
+            //bottom-right corner with a margin
+            Logo.Position = new Vector2(w / 2f - 120, h / 2f - 40);
+            base.Draw(batch);
         }
     }
 

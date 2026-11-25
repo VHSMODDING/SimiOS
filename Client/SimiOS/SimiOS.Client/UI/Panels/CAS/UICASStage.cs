@@ -72,6 +72,7 @@ namespace SimiOS.Client.UI.Panels.CAS
         private float? DragX;
         public bool Single = true;
         public bool HasSims => Avatars.Count > 0;
+        public bool Interactive = true;
         public float Fade { get; set; } = 1f;
 
         public UICASPreview(Vector2 size)
@@ -82,7 +83,7 @@ namespace SimiOS.Client.UI.Panels.CAS
             Scene.Initialize(GameFacade.Scenes);
             Listener = ListenForMouse(new Rectangle(0, 0, 1, 1), (type, state) =>
             {
-                if (type == UIMouseEventType.MouseDown) DragX = state.MouseState.X;
+                if (Interactive && type == UIMouseEventType.MouseDown) DragX = state.MouseState.X;
             });
             SetSize(size);
         }
@@ -96,7 +97,7 @@ namespace SimiOS.Client.UI.Panels.CAS
             Camera.AspectRatioMultiplier = 1;
             Camera.ProjectionDirty();
             //the whole area turns the Sim
-            if (Listener != null) Listener.Region = new Rectangle(0, 0, (int)size.X, (int)size.Y);
+            if (Listener != null) Listener.Region = Interactive ? new Rectangle(0, 0, (int)size.X, (int)size.Y) : Rectangle.Empty;
         }
 
         public void SetAvatars(IEnumerable<VMAvatar> avatars)

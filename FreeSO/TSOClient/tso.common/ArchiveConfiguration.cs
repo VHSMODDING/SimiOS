@@ -20,7 +20,7 @@ namespace FSO.Common
 
         DedicatedServer = 1 << 16,
 
-        Default = UPnP | AllOpenable | AllowLotCreation | AllowSimCreation
+        Default = UPnP | Verification | AllOpenable | AllowLotCreation | AllowSimCreation
     }
 
     public class ArchiveConfiguration

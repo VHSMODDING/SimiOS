@@ -1,6 +1,7 @@
 ﻿using FSO.Client.Controllers;
 using FSO.Client.UI.Controls;
 using FSO.Client.UI.Framework;
+using FSO.Common;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -14,7 +15,8 @@ namespace FSO.Client.UI.Archive
     internal class UIArchiveLandingDialog : UIDialog
     {
         public UIButton CreateButton;
-        public UIButton JoinButton;
+        public UIButton JoinLanButton;
+        public UIButton JoinOnlineButton;
         public UIButton QuickStartButton;
 
         public Texture2D FreeSOLogoImage;
@@ -24,7 +26,8 @@ namespace FSO.Client.UI.Archive
 
         public TextStyle LargeButtonTextStyle;
         public UILabel CreateButtonText;
-        public UILabel JoinButtonText;
+        public UILabel JoinLanButtonText;
+        public UILabel JoinOnlineButtonText;
         public UILabel QuickStartButtonText;
 
         public UIImage FreeSOLogo;
@@ -33,7 +36,7 @@ namespace FSO.Client.UI.Archive
         {
             var ui = Content.Content.Get().CustomUI;
 
-            SetSize(496, 263);
+            SetSize(640, 263);
 
             LargeButtonTextStyle = TextStyle.DefaultLabel.Clone();
 
@@ -46,7 +49,11 @@ namespace FSO.Client.UI.Archive
             HostServerButtonImage = ui.Get("archive_hostbtn.png").Get(GameFacade.GraphicsDevice);
             JoinServerButtonImage = ui.Get("archive_joinbtn.png").Get(GameFacade.GraphicsDevice);
 
-            int margin = 2;
+            int margin = 6;
+            int btnW = HostServerButtonImage.Width / 4;
+            int btnH = HostServerButtonImage.Height;
+            int totalW = btnW * 3 + margin * 2;
+            int startX = (Width - totalW) / 2;
 
             FreeSOLogo = new UIImage(FreeSOLogoImage)
             {
@@ -67,42 +74,61 @@ namespace FSO.Client.UI.Archive
 
             Add(CreateButton = new UIButton(HostServerButtonImage)
             {
-                Position = new Vector2(Width / 2 - (HostServerButtonImage.Width / 4 + margin), 80)
+                Position = new Vector2(startX, 80)
             });
 
-            Add(JoinButton = new UIButton(JoinServerButtonImage)
+            Add(JoinLanButton = new UIButton(JoinServerButtonImage)
             {
-                Position = new Vector2(Width / 2 + margin, 80)
+                Position = new Vector2(startX + btnW + margin, 80)
+            });
+
+            Add(JoinOnlineButton = new UIButton(JoinServerButtonImage)
+            {
+                Position = new Vector2(startX + (btnW + margin) * 2, 80)
             });
 
             Add(CreateButtonText = new UILabel()
             {
-                Position = new Vector2(CreateButton.X + HostServerButtonImage.Width / 8, CreateButton.Y + 10),
+                Position = new Vector2(CreateButton.X + btnW / 2, CreateButton.Y + 10),
                 Size = new Vector2(0, 1),
                 Alignment = Framework.TextAlignment.Center | Framework.TextAlignment.Top,
                 CaptionStyle = LargeButtonTextStyle,
-                Caption = "Host Server"
+                Caption = ArchiveLocale.Host
             });
 
-            Add(JoinButtonText = new UILabel()
+            Add(JoinLanButtonText = new UILabel()
             {
-                Position = new Vector2(JoinButton.X + JoinServerButtonImage.Width / 8, JoinButton.Y + 10),
+                Position = new Vector2(JoinLanButton.X + btnW / 2, JoinLanButton.Y + 10),
                 Size = new Vector2(0, 1),
                 Alignment = Framework.TextAlignment.Center | Framework.TextAlignment.Top,
                 CaptionStyle = LargeButtonTextStyle,
-                Caption = "Join Server"
+                Caption = ArchiveLocale.JoinLan
+            });
+
+            Add(JoinOnlineButtonText = new UILabel()
+            {
+                Position = new Vector2(JoinOnlineButton.X + btnW / 2, JoinOnlineButton.Y + 10),
+                Size = new Vector2(0, 1),
+                Alignment = Framework.TextAlignment.Center | Framework.TextAlignment.Top,
+                CaptionStyle = LargeButtonTextStyle,
+                Caption = ArchiveLocale.JoinOnline
             });
 
             Add(new UILabel()
             {
-                Caption = "Host or join a server to get started.",
+                Caption = ArchiveLocale.LandingSubtitle,
                 Position = new Vector2(Width / 2, 59),
                 Alignment = Framework.TextAlignment.Center | Framework.TextAlignment.Top,
                 Size = new Vector2(0, 1)
             });
 
+            CreateButton.Tooltip = ArchiveLocale.HostTooltip;
+            JoinLanButton.Tooltip = ArchiveLocale.JoinLanTooltip;
+            JoinOnlineButton.Tooltip = ArchiveLocale.JoinOnlineTooltip;
+
             CreateButton.OnButtonClick += Create;
-            JoinButton.OnButtonClick += Join;
+            JoinLanButton.OnButtonClick += JoinLan;
+            JoinOnlineButton.OnButtonClick += JoinOnline;
             QuickStartButton.OnButtonClick += QuickStart;
 
             QuickStartButton.Tooltip = "Quick Start will begin a singleplayer session of the last used archive data.";
@@ -113,9 +139,14 @@ namespace FSO.Client.UI.Archive
             throw new NotImplementedException();
         }
 
-        private void Join(Framework.UIElement button)
+        private void JoinLan(Framework.UIElement button)
         {
-            FindController<ConnectArchiveController>().SwitchMode(ConnectArchiveMode.Join);
+            FindController<ConnectArchiveController>().SwitchMode(ConnectArchiveMode.JoinLan);
+        }
+
+        private void JoinOnline(Framework.UIElement button)
+        {
+            FindController<ConnectArchiveController>().SwitchMode(ConnectArchiveMode.JoinOnline);
         }
 
         private void Create(Framework.UIElement button)

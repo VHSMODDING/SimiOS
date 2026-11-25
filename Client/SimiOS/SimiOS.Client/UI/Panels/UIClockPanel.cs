@@ -19,6 +19,12 @@ namespace SimiOS.Client.UI.Panels
 {
     public class UIClockPanel : UICachedContainer
     {
+        // The original clock glyphs were made for a much denser, low-resolution UI.
+        // Scale them to a clear, touch-friendly 44×48px visual target while retaining
+        // their original two-state sprite sheets.
+        private const float SPEED_BUTTON_SCALE = 1.2f;
+        private const float SPEED_BUTTON_X_OFFSET = 4f;
+        private const float SPEED_BUTTON_Y_OFFSET = 4f;
         public UIImage OuterBg;
         public UIImage InnerBg;
 
@@ -102,8 +108,11 @@ namespace SimiOS.Client.UI.Panels
                 var btn = Btns[i];
                 var speed = i;
                 btn.OnButtonClick += (b) => { if (!Expand) SetExpanded(true); else SwitchSpeed(speed+1); };
-                btn.Position = new Vector2(289, 6);
-                btn.InflateHitbox(5, 15);
+                btn.ScaleX = btn.ScaleY = SPEED_BUTTON_SCALE;
+                btn.Position = new Vector2(289 - SPEED_BUTTON_X_OFFSET, 6 - SPEED_BUTTON_Y_OFFSET);
+                // The target covers the entire enlarged visual button plus a small
+                // margin, so a player does not have to hit the triangle itself.
+                btn.InflateHitbox(7, 16);
                 Add(btn);
             }
 
@@ -250,7 +259,7 @@ namespace SimiOS.Client.UI.Panels
             GameFacade.Screens.Tween.To(this, time, new Dictionary<string, float>() { { "TweenHook", (expand) ? 1f : 0f } }, TweenQuad.EaseOut);
 
             for (int i=0; i<4; i++)
-                GameFacade.Screens.Tween.To(Btns[i], time, new Dictionary<string, float>() { { "X", (expand) ? (151f+46*i) : 289f } }, TweenQuad.EaseOut);
+                GameFacade.Screens.Tween.To(Btns[i], time, new Dictionary<string, float>() { { "X", (expand) ? (151f + 46 * i - SPEED_BUTTON_X_OFFSET) : (289f - SPEED_BUTTON_X_OFFSET) } }, TweenQuad.EaseOut);
             Expand = expand;
         }
 

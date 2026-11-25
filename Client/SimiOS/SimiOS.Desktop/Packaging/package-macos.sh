@@ -51,6 +51,11 @@ fi
 mkdir -p "$macos/Monogame/MacOS"
 cp "$macos/MonoGame.Framework.dll" "$macos/Monogame/MacOS/MonoGame.Framework.dll"
 plutil -replace NSHighResolutionCapable -bool YES "$app/Contents/Info.plist"
+# Don't let macOS try to restore windows on next launch. SDL/MonoGame does not
+# participate in Cocoa window restoration, so when it exits macOS treats the
+# missing restore as a crash and shows "unexpectedly quit while reopening
+# windows" on the next launch, even after a clean quit.
+plutil -replace NSQuitAlwaysKeepsWindows -bool NO "$app/Contents/Info.plist"
 # The game's name, as the Finder, the Dock and the menu bar show it.
 plutil -replace CFBundleName -string "SimiOS" "$app/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "SimiOS" "$app/Contents/Info.plist"

@@ -210,9 +210,52 @@ namespace FSO.Content.TS1
                     };
                 }
             }
+            //SimiOS: link name-only tracks (e.g. Hot Date's SulSax* saxophone tracks) to the
+            //matching WAV patches that live in a different HOT and could never be found before.
+            LinkNamedTracksToPatches();
             var musics = Events.Where(x => x.Value.EventType == HITEvents.kSetMusicMode).Select(x => x.Key + ": " + x.Value.TrackID).ToList();
             var stations = Events.Where(x => x.Value.EventType == HITEvents.kTurnOnTV).Select(x => x.Key + ": " + x.Value.TrackID.ToString()).ToList();
                 //.Select(x => x.Key + ": " + new string(new char[] { (char)(x.Value.TrackID & 0xFF), (char)((x.Value.TrackID >> 8) & 0xFF), (char)((x.Value.TrackID >> 16) & 0xFF), (char)((x.Value.TrackID >> 24) & 0xFF) })).ToList();
+        }
+
+        /// <summary>
+        /// SimiOS: some TS1 tracks are named like "SulSaxj_way_aa" but their matching audio
+        /// file is defined in another HOT as a Patch named "sulsaxj_way_aa.wav" with no
+        /// cross-reference. Here we build a name index over every Patch and connect any
+        /// Track that has no SoundID/HitlistID (or whose HitlistID points at an unrelated
+        /// list) to the Patch of the same base name, so the sound finally plays.
+        /// </summary>
+        private void LinkNamedTracksToPatches()
+        {
+            //index Patches by their file's base name (without extension), lowercased
+            var patchByName = new Dictionary<string, uint>();
+            foreach (var kv in PatchesById)
+            {
+                var fn = kv.Value?.Filename;
+                if (string.IsNullOrEmpty(fn)) continue;
+                var baseName = System.IO.Path.GetFileNameWithoutExtension(fn).ToLowerInvariant();
+                if (!patchByName.ContainsKey(baseName)) patchByName[baseName] = kv.Key;
+            }
+
+            //walk every HOT and link any named Track with no Patch of its own
+            foreach (var group in _Events.Values)
+            {
+                var hot = group.ResGroup?.hot;
+                if (hot == null) continue;
+                foreach (var kv in hot.NamedTrackIds)
+                {
+                    uint trackId = kv.Value;
+                    FSO.Files.HIT.Track trk;
+                    if (!hot.Tracks.TryGetValue(trackId, out trk)) continue;
+                    if (trk.SoundID != 0) continue; //already wired
+                    uint patchId;
+                    if (patchByName.TryGetValue(kv.Key, out patchId))
+                    {
+                        trk.SoundID = patchId;
+                        trk.HitlistID = 0;
+                    }
+                }
+            }
         }
 
         public Hitlist GetHitlist(uint InstanceID, HITResourceGroup group)

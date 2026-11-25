@@ -23,6 +23,14 @@ namespace SimiOS.Client.UI.Panels.Desktop
 {
     public class UIDesktopUCP : UICachedContainer
     {
+        // The legacy tool glyphs are tiny at macOS/Retina scale. These multipliers
+        // enlarge them around their original centres without changing their slots.
+        // The HD artwork is now tightly cropped around its glyph. Keep the visual
+        // controls close to their original, balanced footprint instead of scaling
+        // the newly full-size silhouettes a second time.
+        private const float SMALL_TOOL_SCALE = 0.27f;
+        private const float WALL_TOOL_SCALE = 0.86f;
+        private const float FLOOR_TOOL_SCALE = 0.78f;
         public UIImage Background;
         public UIImage FriendIcon;
         public UIButton EyedropperButton;
@@ -117,18 +125,22 @@ namespace SimiOS.Client.UI.Panels.Desktop
             Add(OptionsButton = new UIButton(UITheme.Tint(ui.Get("d_live_opt.png").Get(gd), "d_live_opt.png")) { Position = new Vector2(242, 165), Tooltip = SimiOS.Client.Utils.Lang.T("Options", "Options") });
             OptionsButton.ScaleX = OptionsButton.ScaleY = 0.5f; //(drawn at twice its size, as buy and build)
 
-            Add(FloorUpButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_floorup.png").Get(gd), "d_live_floorup.png")) { Position = new Vector2(16, 150), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Étage supérieur", "Floor Up") });
-            Add(FloorDownButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_floordown.png").Get(gd), "d_live_floordown.png")) { Position = new Vector2(16, 192), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Étage inférieur", "Floor Down") });
+            Add(FloorUpButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_floorup.png").Get(gd), "d_live_floorup.png")) { Position = new Vector2(21, 151), ScaleX = FLOOR_TOOL_SCALE, ScaleY = FLOOR_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Étage supérieur", "Floor Up") });
+            Add(FloorDownButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_floordown.png").Get(gd), "d_live_floordown.png")) { Position = new Vector2(22, 200), ScaleX = FLOOR_TOOL_SCALE, ScaleY = FLOOR_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Étage inférieur", "Floor Down") });
 
-            Add(RoofButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w1.png").Get(gd), "d_live_w1.png")) { Position = new Vector2(15, 111), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Toit", "Roof") });
-            Add(WallsUpButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w2.png").Get(gd), "d_live_w2.png")) { Position = new Vector2(50, 107), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs levés", "Walls Up") });
-            Add(WallsCutButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w3.png").Get(gd), "d_live_w3.png")) { Position = new Vector2(86, 112), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs coupés", "Walls Cutaway") });
-            Add(WallsDownButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w4.png").Get(gd), "d_live_w4.png")) { Position = new Vector2(117, 122), Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs baissés", "Walls Down") });
+            Add(RoofButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w1.png").Get(gd), "d_live_w1.png")) { Position = new Vector2(11, 115), ScaleX = WALL_TOOL_SCALE, ScaleY = WALL_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Toit", "Roof") });
+            Add(WallsUpButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w2.png").Get(gd), "d_live_w2.png")) { Position = new Vector2(48, 102), ScaleX = WALL_TOOL_SCALE, ScaleY = WALL_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs levés", "Walls Up") });
+            Add(WallsCutButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w3.png").Get(gd), "d_live_w3.png")) { Position = new Vector2(89, 105), ScaleX = WALL_TOOL_SCALE, ScaleY = WALL_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs coupés", "Walls Cutaway") });
+            Add(WallsDownButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_w4.png").Get(gd), "d_live_w4.png")) { Position = new Vector2(125, 120), ScaleX = WALL_TOOL_SCALE, ScaleY = WALL_TOOL_SCALE, Shadow = true, ShadowParam = sDir, Tooltip = SimiOS.Client.Utils.Lang.T("Murs baissés", "Walls Down") });
 
-            Add(ZoomInButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_zoomp.png").Get(gd), "d_live_zoomp.png")) { Position = new Vector2(87, 154), Tooltip = SimiOS.Client.Utils.Lang.T("Zoom avant", "Zoom In") });
-            Add(ZoomOutButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_zoomm.png").Get(gd), "d_live_zoomm.png")) { Position = new Vector2(87, 196), Tooltip = SimiOS.Client.Utils.Lang.T("Zoom arrière", "Zoom Out") });
-            Add(RotateCWButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_rotcw.png").Get(gd), "d_live_rotcw.png")) { Position = new Vector2(62, 175), Tooltip = SimiOS.Client.Utils.Lang.T("Rotation horaire", "Rotate Clockwise") });
-            Add(RotateCCWButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_rotccw.png").Get(gd), "d_live_rotccw.png")) { Position = new Vector2(114, 175), Tooltip = SimiOS.Client.Utils.Lang.T("Rotation antihoraire", "Rotate Counter-Clockwise") });
+            // The circular bezel in d_live_bg is centred at (100, 185). Place all
+            // four icon centres at the same 23px radius around that point.
+            var cameraCenter = new Vector2(100, 185);
+            var cameraHalfIcon = new Vector2(108 * SMALL_TOOL_SCALE / 2);
+            Add(ZoomInButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_zoomp.png").Get(gd), "d_live_zoomp.png")) { Position = cameraCenter + new Vector2(0, -23) - cameraHalfIcon, ScaleX = SMALL_TOOL_SCALE, ScaleY = SMALL_TOOL_SCALE, Tooltip = SimiOS.Client.Utils.Lang.T("Zoom avant", "Zoom In") });
+            Add(ZoomOutButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_zoomm.png").Get(gd), "d_live_zoomm.png")) { Position = cameraCenter + new Vector2(0, 23) - cameraHalfIcon, ScaleX = SMALL_TOOL_SCALE, ScaleY = SMALL_TOOL_SCALE, Tooltip = SimiOS.Client.Utils.Lang.T("Zoom arrière", "Zoom Out") });
+            Add(RotateCWButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_rotcw.png").Get(gd), "d_live_rotcw.png")) { Position = cameraCenter + new Vector2(-23, 0) - cameraHalfIcon, ScaleX = SMALL_TOOL_SCALE, ScaleY = SMALL_TOOL_SCALE, Tooltip = SimiOS.Client.Utils.Lang.T("Rotation horaire", "Rotate Clockwise") });
+            Add(RotateCCWButton = new UIStencilButton(UITheme.Tint(ui.Get("d_live_rotccw.png").Get(gd), "d_live_rotccw.png")) { Position = cameraCenter + new Vector2(23, 0) - cameraHalfIcon, ScaleX = SMALL_TOOL_SCALE, ScaleY = SMALL_TOOL_SCALE, Tooltip = SimiOS.Client.Utils.Lang.T("Rotation antihoraire", "Rotate Counter-Clockwise") });
 
             SpeedButtons = new UIButton[4];
             var speedTooltips = new string[] { SimiOS.Client.Utils.Lang.T("Vitesse normale", "Normal Speed"), SimiOS.Client.Utils.Lang.T("Rapide", "Fast"), SimiOS.Client.Utils.Lang.T("Très rapide", "Ultra Fast"), SimiOS.Client.Utils.Lang.T("Pause", "Pause") };
@@ -136,7 +148,10 @@ namespace SimiOS.Client.UI.Panels.Desktop
             {
                 Add(SpeedButtons[i] = new UIStencilButton(UITheme.Tint(ui.Get($"d_live_speed{i+1}.png").Get(gd), $"d_live_speed{i+1}.png"))
                 {
-                    Position = new Vector2(158 + 30 * i, 246),
+                    // Array indices retain their speed meanings; pause is displayed first.
+                    Position = new Vector2(new[] { 183f, 212f, 244f, 155f }[i], 243),
+                    ScaleX = 0.68f,
+                    ScaleY = 0.68f,
                     Shadow = true,
                     ShadowParam = sDir,
                     Tooltip = speedTooltips[i]
@@ -144,6 +159,11 @@ namespace SimiOS.Client.UI.Panels.Desktop
                 var speed = i + 1;
                 SpeedButtons[i].OnButtonClick += (btn) => SpeedClicked(speed);
             }
+
+            // The current speed/wall mode stays visibly pressed. Floor controls
+            // darken while held and retain their existing disabled-floor feedback.
+            foreach (var button in new[] { RoofButton, WallsUpButton, WallsCutButton, WallsDownButton, FloorUpButton, FloorDownButton }.Concat(SpeedButtons))
+                ((UIStencilButton)button).DarkenOnActive = true;
 
             var largeStyle = TextStyle.DefaultLabel.Clone();
             largeStyle.Size = 15;
@@ -208,7 +228,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             Add(FloorLabelShadow = new UILabel()
             {
-                Position = new Vector2(22, 184+2),
+                Position = new Vector2(22, 182+2),
                 Size = new Vector2(24, 15),
                 Alignment = TextAlignment.Center | TextAlignment.Middle,
                 Caption = "1st",
@@ -217,7 +237,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             Add(FloorLabel = new UILabel()
             {
-                Position = new Vector2(22, 184),
+                Position = new Vector2(22, 182),
                 Size = new Vector2(24, 15),
                 Alignment = TextAlignment.Center | TextAlignment.Middle,
                 Caption = "1st",
@@ -277,7 +297,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
         private string LastClock = "";
         private int LastSpeed = -1;
-        private int LastCut;
+        private int LastCut = -1;
         private int LastMoney = 0;
         private sbyte LastFloor = 0;
         private int LastZoom;

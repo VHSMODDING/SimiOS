@@ -47,7 +47,7 @@ namespace FSO.Client.UI.Archive
             new ServerFlag(ArchiveConfigFlags.Offline, "Offline mode", false),
             new ServerFlag(ArchiveConfigFlags.UPnP, "Use UPnP", true, 0, UPnPHelp),
             new ServerFlag(ArchiveConfigFlags.HideNames, "Hide display names", false),
-            new ServerFlag(ArchiveConfigFlags.Verification, "Require user verification", false, 0, VerificationHelp),
+            new ServerFlag(ArchiveConfigFlags.Verification, "Require user verification", true, 0, VerificationHelp),
             default, // Gap (flag value is 0)
             new ServerFlag(ArchiveConfigFlags.AllOpenable, "All lots openable", true, 0, AllOpenableHelp),
             new ServerFlag(ArchiveConfigFlags.DebugFeatures, "All-player debug mode", false, 0, DebugModeHelp),

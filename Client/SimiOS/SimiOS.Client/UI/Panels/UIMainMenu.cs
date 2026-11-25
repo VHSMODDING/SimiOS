@@ -38,6 +38,7 @@ namespace SimiOS.Client.UI.Panels
         private UIMenuMosaicBackground MenuBackground;
         private UIMenuCard HomeCard;
         private SaveManager.SaveInfo CurrentSave;
+        private UIMenuDancers Dancers;
 
         private const int BUTTON_W = 380, BUTTON_STEP = 92, BUTTON_H = 76, CARD_PAD = 32;
 
@@ -88,6 +89,8 @@ namespace SimiOS.Client.UI.Panels
             //neighbourhood or a lot is entered.
             MenuBackground = new UIMenuMosaicBackground();
             Add(MenuBackground);
+            Dancers = new UIMenuDancers();
+            Add(Dancers);
             Logo = new UISimiOSLogo() { Stacked = true };
             Add(Logo);
             Home = new UIContainer();
@@ -260,6 +263,7 @@ namespace SimiOS.Client.UI.Panels
             Logo.Visible = true;
 
             MenuBackground.KeepCenterClear = Games == null;
+            Dancers.Visible = Games == null;
             if (Games != null)
             {
                 //the games page: a small logo in the corner
@@ -292,6 +296,13 @@ namespace SimiOS.Client.UI.Panels
                 button.Position = new Vector2(bx, by);
                 by += BUTTON_STEP;
             }
+
+            // dancers: centred between the screen edge and the button column, each side
+            Dancers.ScreenW = w;
+            Dancers.LeftX = bx / 2;
+            Dancers.RightX = (w + bx + BUTTON_W) / 2;
+            Dancers.DancerY = top + logoH - 20;
+            Dancers.DancerH = h - Dancers.DancerY - 60;
         }
 
 
