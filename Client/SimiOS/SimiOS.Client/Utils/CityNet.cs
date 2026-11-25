@@ -14,11 +14,11 @@ using System.Threading;
 namespace SimiOS.Client.Utils
 {
     /// <summary>
-    /// Multiplayer city link on the local network, two players.
+    /// Multiplayer city link on the local network, up to three players.
     ///
     /// The host owns the city: its save, its clock. It announces itself on the network
-    /// (UDP broadcast) and accepts one guest (TCP). The guest receives a copy of the save, follows
-    /// the host's clock, and both tell each other where they are (presence).
+    /// (UDP broadcast) and accepts two guests (one TCP link each). Guests receive a copy of the save,
+    /// follow the host's clock, and exchange presence through the host.
     ///
     /// Messages are frames: [int32 length][byte type][payload]. Network threads only queue work
     /// for the game thread (GameThread.NextUpdate).
@@ -26,26 +26,64 @@ namespace SimiOS.Client.Utils
     public static class CityNet
     {
         public const int TCP_PORT = 37570, DISCOVERY_PORT = 37571;
-        public const string PROTOCOL = "simios-city-5"; //4: TSO objects, casino; 5: visitors pay from their own money (both players need the same build)
+        public const string PROTOCOL = "simios-city-6"; //6: host plus two guests, roster and relayed presence
+        public const int MAX_PLAYERS = 3;
+
+        public sealed class PlayerInfo
+        {
+            public string Name, Address;
+            public int House;
+            public uint UID;
+            public HashSet<uint> Busy = new HashSet<uint>();
+            public bool Host;
+            public bool LotHost;
+        }
 
         public enum NetMode { Off, Host, Guest }
         public static NetMode Mode { get; private set; } = NetMode.Off;
         public static bool Active => Mode != NetMode.Off;
         /// <summary>Playing together: the other player is there and was let in by the host.</summary>
-        public static bool Connected => Peer != null && Accepted;
+        public static bool Connected
+        {
+            get { if (Mode != NetMode.Host) return Peer != null && Accepted; lock (PeersLock) return HostPeers.Any(x => x.Accepted); }
+        }
         private static bool Accepted;
         /// <summary>Host: a player asking to join, until the host answers.</summary>
         public static string PendingName { get; private set; }
 
         /// <summary>The player's name (asked on the first start), or the computer's.</summary>
         public static string PlayerName => PlayerProfile.Name ?? Environment.MachineName.Replace(".local", "");
-        public static string PeerName { get; private set; }
+        public static string PeerName => OtherPlayers.FirstOrDefault()?.Name;
         /// <summary>The other player's address (to join the lot they are on).</summary>
-        public static string PeerAddress => (Peer?.Client?.RemoteEndPoint as IPEndPoint)?.Address.ToString();
+        public static string PeerAddress => OtherPlayers.FirstOrDefault()?.Address;
         public static string SaveName { get; private set; }
+        public static uint LocalPlayerID { get; private set; } = 70000;
 
         /// <summary>Where the other player is: house number (0: neighbourhood view).</summary>
-        public static int PeerHouse { get; private set; } = -1;
+        public static int PeerHouse => OtherPlayers.FirstOrDefault()?.House ?? -1;
+        public static IReadOnlyList<PlayerInfo> OtherPlayers
+        {
+            get { lock (PlayersLock) return Players.Values.Where(x => x.Name != PlayerName).Select(Clone).ToList(); }
+        }
+        public static PlayerInfo PlayerAtHouse(int house)
+        {
+            lock (PlayersLock) return Clone(Players.Values.FirstOrDefault(x => x.Name != PlayerName && x.House == house && x.LotHost)
+                ?? Players.Values.FirstOrDefault(x => x.Name != PlayerName && x.House == house));
+        }
+        public static PlayerInfo PlayerNamed(string name)
+        {
+            lock (PlayersLock) return Players.TryGetValue(name ?? "", out var player) ? Clone(player) : null;
+        }
+        public static bool IsCityPlayerAddress(IPAddress address)
+        {
+            if (address == null) return false;
+            lock (PlayersLock) return Players.Values.Any(x => SameAddress(address, x.Address));
+        }
+        public static bool IsCityPlayer(IPAddress address, uint uid)
+        {
+            if (address == null || uid < 70000) return false;
+            lock (PlayersLock) return Players.Values.Any(x => x.Name != PlayerName && x.UID == uid && SameAddress(address, x.Address));
+        }
         public static event Action OnChanged;
         public static string Status = "";
 
@@ -63,7 +101,7 @@ namespace SimiOS.Client.Utils
         public static void SendInvite(string simName)
         {
             if (!Connected) return;
-            try { Send(Msg.Invite, Encoding.UTF8.GetBytes(simName.Replace("|", "") + "|" + PlayerName)); } catch (Exception) { }
+            try { SendAll(Msg.Invite, Encoding.UTF8.GetBytes(simName.Replace("|", "") + "|" + PlayerName)); } catch (Exception) { }
         }
 
         public static void SetPaused(bool paused)
@@ -71,17 +109,30 @@ namespace SimiOS.Client.Utils
             if (!Connected || Paused == paused) return;
             Paused = paused;
             PausedBy = PlayerName;
-            try { Send(Msg.Pause, Encoding.UTF8.GetBytes((paused ? "1|" : "0|") + PlayerName)); } catch (Exception) { }
+            try { SendAll(Msg.Pause, Encoding.UTF8.GetBytes((paused ? "1|" : "0|") + PlayerName)); } catch (Exception) { }
             Changed();
         }
         public static int HostWeatherIntensity = 50;
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12, Invite = 13 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12, Invite = 13, Roster = 14 }
+
+        private sealed class PeerLink
+        {
+            public TcpClient Client;
+            public NetworkStream Stream;
+            public readonly object SendLock = new object();
+            public string Name;
+            public bool Accepted;
+            public uint UID;
+        }
 
         private static TcpListener Listener;
         private static TcpClient Peer;
-        private static NetworkStream PeerStream;
-        private static readonly object SendLock = new object();
+        private static PeerLink GuestLink;
+        private static readonly List<PeerLink> HostPeers = new List<PeerLink>();
+        private static readonly object PeersLock = new object();
+        private static readonly Dictionary<string, PlayerInfo> Players = new Dictionary<string, PlayerInfo>();
+        private static readonly object PlayersLock = new object();
         private static UdpClient Beacon;
         private static Timer BeaconTimer, ClockTimer;
         private static int MyHouse;
@@ -94,6 +145,8 @@ namespace SimiOS.Client.Utils
             Stop();
             Mode = NetMode.Host;
             SaveName = saveName;
+            LocalPlayerID = 70000;
+            lock (PlayersLock) Players[PlayerName] = new PlayerInfo { Name = PlayerName, Host = true, House = 0, UID = LocalPlayerID };
             Status = Lang.T("En attente d'un joueur…", "Waiting for a player…");
             try
             {
@@ -119,7 +172,7 @@ namespace SimiOS.Client.Utils
         {
             try
             {
-                if (Peer != null) return; //only two players: stop announcing once someone joined
+                lock (PeersLock) if (HostPeers.Count(x => x.Accepted) >= MAX_PLAYERS - 1) return;
                 var msg = Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName, SaveName, TCP_PORT));
                 Beacon?.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, DISCOVERY_PORT));
             }
@@ -133,11 +186,13 @@ namespace SimiOS.Client.Utils
                 TcpClient client;
                 try { client = Listener.AcceptTcpClient(); }
                 catch (Exception) { return; }
-                if (Peer != null)
+                lock (PeersLock)
                 {
-                    //two players for now
-                    try { Write(client.GetStream(), Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("La ville est complète.", "The city is full."))); client.Close(); } catch { }
-                    continue;
+                    if (HostPeers.Count(x => x.Accepted) >= MAX_PLAYERS - 1 || HostPeers.Any(x => !x.Accepted))
+                    {
+                        try { Write(client.GetStream(), Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("La ville est complète ou une demande est en cours.", "The city is full or a request is pending."))); client.Close(); } catch { }
+                        continue;
+                    }
                 }
                 Attach(client);
             }
@@ -243,7 +298,7 @@ namespace SimiOS.Client.Utils
                     if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception(Lang.T("pas de réponse", "no answer"));
                     client.EndConnect(connect);
                     Attach(client);
-                    Send(Msg.Hello, Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName)));
+                    Send(Msg.Hello, Encoding.UTF8.GetBytes(string.Join("|", PROTOCOL, PlayerName.Replace("|", ""))));
                     Status = Lang.T("En attente de l'accord de l'hôte…", "Waiting for the host to let you in…");
                     Changed();
                 }
@@ -262,56 +317,86 @@ namespace SimiOS.Client.Utils
         private static void Attach(TcpClient client)
         {
             client.NoDelay = true;
-            Peer = client;
-            PeerStream = client.GetStream();
-            new Thread(() => ReadLoop(client)) { IsBackground = true, Name = "CityNet read" }.Start();
+            var link = new PeerLink { Client = client, Stream = client.GetStream() };
+            if (Mode == NetMode.Host) lock (PeersLock) HostPeers.Add(link);
+            else
+            {
+                GuestLink = link;
+                Peer = client; //legacy connection-state checks
+            }
+            new Thread(() => ReadLoop(link)) { IsBackground = true, Name = "CityNet read" }.Start();
         }
 
-        private static void ReadLoop(TcpClient client)
+        private static void ReadLoop(PeerLink link)
         {
+            var client = link.Client;
             var stream = client.GetStream();
             var reader = new BinaryReader(stream);
             try
             {
-                while (client == Peer)
+                while (LinkActive(link))
                 {
                     var length = reader.ReadInt32();
                     //until the host lets the player in, only small messages (a hello, an answer): no city-sized
                     //frames from someone nobody accepted
-                    var limit = (Accepted || Mode == NetMode.Guest) ? 512 * 1024 * 1024 : 64 * 1024;
+                    var limit = (link.Accepted || Mode == NetMode.Guest) ? 512 * 1024 * 1024 : 64 * 1024;
                     if (length < 1 || length > limit) throw new Exception("bad frame");
                     var type = (Msg)reader.ReadByte();
                     var payload = reader.ReadBytes(length - 1);
-                    if (!Allowed(type)) { Log("ignored " + type + " before being let in"); continue; }
-                    Handle(type, payload);
+                    if (!Allowed(link, type)) { Log("ignored " + type + " before being let in"); continue; }
+                    Handle(link, type, payload);
                 }
             }
             catch (Exception e)
             {
-                if (client == Peer) Disconnected(e.Message);
+                Disconnected(link, e.Message);
             }
+        }
+
+        private static bool LinkActive(PeerLink link)
+        {
+            if (Mode != NetMode.Host) return GuestLink == link;
+            lock (PeersLock) return HostPeers.Contains(link);
         }
 
         /// <summary>
         /// Host: a player not let in yet may only say hello or leave (no household written into the city, no
         /// pause, no invite). Guest: before the host's welcome, only its answer counts.
         /// </summary>
-        private static bool Allowed(Msg type)
+        private static bool Allowed(PeerLink link, Msg type)
         {
-            if (Accepted) return true;
+            if (link.Accepted || (Mode == NetMode.Guest && Accepted)) return true;
             if (Mode == NetMode.Host) return type == Msg.Hello || type == Msg.Bye;
             return type == Msg.Welcome || type == Msg.Refused || type == Msg.Bye;
         }
 
         private static readonly object DisconnectLock = new object();
-        private static void Disconnected(string why)
+        private static void Disconnected(PeerLink link, string why)
         {
-            //(the reading thread and a failed send can both see the link drop: once only)
             lock (DisconnectLock)
             {
-                if (Peer == null) return;
-                DisconnectedOnce(why);
+                if (Mode == NetMode.Host)
+                {
+                    lock (PeersLock) if (!HostPeers.Remove(link)) return;
+                    CloseLater(link.Client);
+                    if (!string.IsNullOrEmpty(link.Name)) lock (PlayersLock) Players.Remove(link.Name);
+                    PendingName = null;
+                    Status = Lang.T("Un joueur est parti.", "A player left.");
+                    BroadcastRoster();
+                    Changed();
+                }
+                else
+                {
+                    if (GuestLink != link) return;
+                    DisconnectedOnce(why);
+                }
             }
+        }
+
+        private static void Disconnected(string why)
+        {
+            var link = GuestLink;
+            if (link != null) Disconnected(link, why);
         }
 
         private static void DisconnectedOnce(string why)
@@ -323,11 +408,9 @@ namespace SimiOS.Client.Utils
             PendingName = null;
             var wasGuest = Mode == NetMode.Guest;
             CloseLater(Peer);
+            GuestLink = null;
             Peer = null;
-            PeerStream = null;
-            PeerName = null;
-            PeerHouse = -1;
-            PeerBusy = new HashSet<uint>();
+            lock (PlayersLock) Players.Clear();
             if (wasGuest)
             {
                 FSO.SimAntics.Utils.SimiOSNeighbourGenerator.FamilyIDFloor = 0;
@@ -338,32 +421,43 @@ namespace SimiOS.Client.Utils
             Changed();
         }
 
-        private static void Handle(Msg type, byte[] payload)
+        private static void Handle(PeerLink link, Msg type, byte[] payload)
         {
+            if (Mode == NetMode.Host && (type == Msg.Welcome || type == Msg.SaveData || type == Msg.Clock
+                || type == Msg.Weather || type == Msg.Roster || type == Msg.FamilySynced || type == Msg.Refused)) return;
+            if (Mode == NetMode.Guest && (type == Msg.Hello || type == Msg.FamilyUpdate)) return;
             var text = (type == Msg.SaveData) ? null : Encoding.UTF8.GetString(payload);
             switch (type)
             {
                 case Msg.Hello: //host side
+                    if (link.Accepted) return;
                     var hello = text.Split('|');
                     if (hello.Length < 2 || hello[0] != PROTOCOL)
                     {
-                        Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de SimiOS différente.", "Different SimiOS version.")));
+                        Send(link, Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("Version de SimiOS différente.", "Different SimiOS version.")));
+                        Disconnected(link, "protocol mismatch");
                         return;
                     }
                     //the host decides who comes in
-                    PendingName = hello[1];
+                    link.Name = hello[1].Trim();
+                    if (link.Name.Length > 64) link.Name = link.Name.Substring(0, 64);
+                    if (link.Name.Length == 0) { Disconnected(link, "empty player name"); return; }
+                    PendingName = link.Name;
                     Status = PendingName + Lang.T(" demande à rejoindre la ville…", " asks to join the city…");
                     Log(Status);
-                    GameThread.NextUpdate((s) => AskHost(hello[1]));
+                    GameThread.NextUpdate((s) => AskHost(link, link.Name));
                     Changed();
                     break;
                 case Msg.Welcome: //guest side: the host let us in
                     var welcome = text.Split('|');
                     Accepted = true;
+                    link.Accepted = true;
+                    LocalPlayerID = welcome.Length > 2 && uint.TryParse(welcome[2], out var localUid) ? localUid : 70001;
+                    Log("assigned city player id " + LocalPlayerID);
                     //households we create are numbered apart from the host's (no clash when both create one)
-                    FSO.SimAntics.Utils.SimiOSNeighbourGenerator.FamilyIDFloor = 1000;
+                    FSO.SimAntics.Utils.SimiOSNeighbourGenerator.FamilyIDFloor = (ushort)((LocalPlayerID - 70000) * 1000);
                     Status = Lang.T("Réception de la ville…", "Receiving the city…");
-                    PeerName = welcome[0];
+                    lock (PlayersLock) Players[welcome[0]] = new PlayerInfo { Name = welcome[0], Host = true, Address = (link.Client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() };
                     SaveName = welcome.Length > 1 ? welcome[1] : Lang.T("Ville", "City");
                     Changed();
                     break;
@@ -380,12 +474,14 @@ namespace SimiOS.Client.Utils
                     break;
                 case Msg.Invite: //the other player's Sim phoned to invite us over
                     var inv = text.Split('|');
-                    GameThread.NextUpdate((s) => PhoneInvite.Invited(inv[0], inv.Length > 1 ? inv[1] : PeerName));
+                    if (Mode == NetMode.Host) BroadcastExcept(link, Msg.Invite, payload);
+                    GameThread.NextUpdate((s) => PhoneInvite.Invited(inv[0], inv.Length > 1 ? inv[1] : link.Name));
                     break;
                 case Msg.Pause: //the other player paused or resumed the city
                     var pause = text.Split('|');
                     Paused = pause[0] == "1";
                     PausedBy = pause.Length > 1 ? pause[1] : PeerName;
+                    if (Mode == NetMode.Host) BroadcastExcept(link, Msg.Pause, payload);
                     Log((Paused ? "paused by " : "resumed by ") + PausedBy);
                     Changed();
                     break;
@@ -395,12 +491,17 @@ namespace SimiOS.Client.Utils
                     HostWeatherIntensity = w.Length > 1 && int.TryParse(w[1], out var wi) ? wi : 50;
                     break;
                 case Msg.Presence:
-                    PeerHouse = int.TryParse(text, out var house) ? house : 0;
+                    var presence = text.Split('|');
+                    var presenceName = Mode == NetMode.Host ? link.Name : (presence.Length > 1 ? presence[0] : link.Name);
+                    var houseText = presence.Length > 1 ? presence[1] : presence[0];
+                    var peerHouse = int.TryParse(houseText, out var house) ? house : 0;
+                    var lotHost = presence.Length < 3 || presence[2] == "1";
+                    UpdatePlayer(presenceName, peerHouse, null, null, lotHost);
                     //the household living there is the other player's, unless someone plays it already (they may be visiting)
-                    if (PeerHouse > 0)
+                    if (peerHouse > 0)
                     {
-                        var peerName = PeerName;
-                        var at = (short)PeerHouse;
+                        var peerName = presenceName;
+                        var at = (short)peerHouse;
                         GameThread.NextUpdate((s) =>
                         {
                             var fam = FSO.Content.Content.Get().Neighborhood.GetFamilyForHouse(at);
@@ -408,6 +509,7 @@ namespace SimiOS.Client.Utils
                                 SaveManager.SetOwner((int)fam.ChunkID, peerName);
                         });
                     }
+                    if (Mode == NetMode.Host) { BroadcastExcept(link, Msg.Presence, Encoding.UTF8.GetBytes(presenceName + "|" + peerHouse + "|" + (lotHost ? "1" : "0"))); BroadcastRoster(); }
                     Changed();
                     break;
                 case Msg.Refused:
@@ -416,34 +518,44 @@ namespace SimiOS.Client.Utils
                     Stop();
                     break;
                 case Msg.Bye:
-                    Disconnected("bye");
+                    Disconnected(link, "bye");
                     break;
                 case Msg.FamilyUpdate: //host: the guest saved their household
                     GameThread.NextUpdate((s) =>
                     {
                         var result = CitySync.Apply(payload);
                         Log("guest household saved into the city: " + result);
-                        Send(Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
+                        Send(link, Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
                     });
                     break;
                 case Msg.Busy: //the Sims the other player has (NPC registry)
                     var busy = new HashSet<uint>();
                     foreach (var part in text.Split(','))
                         if (uint.TryParse(part, out var guid)) busy.Add(guid);
-                    PeerBusy = busy;
+                    var busyParts = text.Split('|');
+                    var busyName = Mode == NetMode.Host ? link.Name : (busyParts.Length > 1 ? busyParts[0] : link.Name);
+                    var busyText = busyParts.Length > 1 ? busyParts[1] : busyParts[0];
+                    busy.Clear();
+                    foreach (var part in busyText.Split(',')) if (uint.TryParse(part, out var guid)) busy.Add(guid);
+                    UpdatePlayer(busyName, null, busy, null);
+                    if (Mode == NetMode.Host) BroadcastExcept(link, Msg.Busy, Encoding.UTF8.GetBytes(busyName + "|" + busyText));
                     break;
                 case Msg.FamilySynced: //guest: the host has it
                     Log("household saved by the host: " + text);
                     GameThread.NextUpdate((s) => OnFamilySynced?.Invoke(text));
                     break;
+                case Msg.Roster:
+                    ApplyRoster(text);
+                    Changed();
+                    break;
             }
         }
 
         /// <summary>Host: "(name) wants to join your city. Let them in?"</summary>
-        private static void AskHost(string name)
+        private static void AskHost(PeerLink link, string name)
         {
-            if (Peer == null || PendingName != name) return;
-            if (TestMode.NetTest == "host") { AnswerJoin(true); return; } //tests let the guest in
+            if (!LinkActive(link) || PendingName != name) return;
+            if (TestMode.NetTest == "host") { AnswerJoin(link, true); return; } //tests let the guest in
             SimiOS.Client.UI.Panels.UIMobileAlert ask = null;
             ask = new SimiOS.Client.UI.Panels.UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions()
             {
@@ -451,46 +563,59 @@ namespace SimiOS.Client.Utils
                 Message = Lang.T("« " + name + " » veut rejoindre votre ville « " + SaveName + " ». L'accepter ?",
                                  "“" + name + "” wants to join your city “" + SaveName + "”. Let them in?"),
                 Buttons = FSO.Client.UI.Controls.UIAlertButton.YesNo(
-                    (b) => { ask.Close(); AnswerJoin(true); },
-                    (b) => { ask.Close(); AnswerJoin(false); })
+                    (b) => { ask.Close(); AnswerJoin(link, true); },
+                    (b) => { ask.Close(); AnswerJoin(link, false); })
             });
             FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(ask, true);
         }
 
-        private static void AnswerJoin(bool yes)
+        private static void AnswerJoin(PeerLink link, bool yes)
         {
             var name = PendingName;
             PendingName = null;
-            if (Peer == null || name == null) { Changed(); return; }
+            if (!LinkActive(link) || name == null || link.Name != name) { Changed(); return; }
+            lock (PlayersLock)
+            {
+                if (Players.ContainsKey(name)) yes = false;
+            }
             if (!yes)
             {
                 Log("refused " + name);
-                try { Send(Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("L'hôte a refusé votre demande.", "The host turned you down."))); } catch (Exception) { }
-                var peer = Peer;
-                Peer = null;
-                PeerStream = null;
-                CloseLater(peer);
+                try { Send(link, Msg.Refused, Encoding.UTF8.GetBytes(Lang.T("L'hôte a refusé votre demande.", "The host turned you down."))); } catch (Exception) { }
+                lock (PeersLock) HostPeers.Remove(link);
+                CloseLater(link.Client);
                 Status = Lang.T("En attente d'un joueur…", "Waiting for a player…");
                 Changed();
                 return;
             }
-            PeerName = name;
+            link.Accepted = true;
+            var address = (link.Client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString();
+            lock (PlayersLock)
+            {
+                var used = new HashSet<uint>(Players.Values.Select(x => x.UID));
+                link.UID = Enumerable.Range(1, MAX_PLAYERS - 1).Select(x => 70000u + (uint)x).First(x => !used.Contains(x));
+                Players[name] = new PlayerInfo { Name = name, Address = address, House = 0, UID = link.UID };
+            }
             Accepted = true;
-            Status = PeerName + Lang.T(" a rejoint la ville.", " joined the city.");
+            Status = name + Lang.T(" a rejoint la ville.", " joined the city.");
             Log(Status);
-            SendCity();
+            SendCity(link);
+            BroadcastRoster();
             Changed();
         }
 
         /// <summary>Host: sends the save being played to the guest.</summary>
-        private static void SendCity()
+        private static void SendCity(PeerLink link)
         {
             try
             {
-                Send(Msg.Welcome, Encoding.UTF8.GetBytes(PlayerName + "|" + SaveName));
-                Send(Msg.SaveData, Pack(SaveManager.CurrentPath));
-                SendClock();
-                Send(Msg.Presence, Encoding.UTF8.GetBytes(MyHouse.ToString()));
+                Send(link, Msg.Welcome, Encoding.UTF8.GetBytes(PlayerName + "|" + SaveName + "|" + link.UID));
+                Send(link, Msg.SaveData, Pack(SaveManager.CurrentPath));
+                var time = WorldClock.Now();
+                if (time != null) Send(link, Msg.Clock, Encoding.UTF8.GetBytes(time));
+                var settings = FSO.Client.GlobalSettings.Default;
+                Send(link, Msg.Weather, Encoding.UTF8.GetBytes(settings.WeatherMode + "|" + settings.WeatherIntensity));
+                Send(link, Msg.Presence, Encoding.UTF8.GetBytes(PlayerName + "|" + MyHouse));
             }
             catch (Exception e)
             {
@@ -500,11 +625,11 @@ namespace SimiOS.Client.Utils
 
         private static void SendClock()
         {
-            if (Mode != NetMode.Host || Peer == null) return;
+            if (Mode != NetMode.Host || !Connected) return;
             var time = WorldClock.Now();
-            if (time != null) Send(Msg.Clock, Encoding.UTF8.GetBytes(time));
+            if (time != null) SendAll(Msg.Clock, Encoding.UTF8.GetBytes(time));
             var settings = FSO.Client.GlobalSettings.Default;
-            Send(Msg.Weather, Encoding.UTF8.GetBytes(settings.WeatherMode + "|" + settings.WeatherIntensity));
+            SendAll(Msg.Weather, Encoding.UTF8.GetBytes(settings.WeatherMode + "|" + settings.WeatherIntensity));
         }
 
         /// <summary>Guest: the household just saved goes into the host's city save.</summary>
@@ -513,7 +638,7 @@ namespace SimiOS.Client.Utils
             if (Mode != NetMode.Guest || Peer == null || family == null) return;
             try
             {
-                Send(Msg.FamilyUpdate, CitySync.Build(family, house));
+                SendAll(Msg.FamilyUpdate, CitySync.Build(family, house));
                 Log("household sent to the host");
             }
             catch (Exception e)
@@ -523,35 +648,65 @@ namespace SimiOS.Client.Utils
         }
 
         /// <summary>Sims on the other player's lot or in their household (they cannot come here).</summary>
-        public static HashSet<uint> PeerBusy { get; private set; } = new HashSet<uint>();
+        public static HashSet<uint> PeerBusy
+        {
+            get { lock (PlayersLock) return new HashSet<uint>(Players.Values.Where(x => x.Name != PlayerName).SelectMany(x => x.Busy)); }
+        }
 
         public static void SendBusy(IEnumerable<uint> guids)
         {
-            if (Peer != null) Send(Msg.Busy, Encoding.UTF8.GetBytes(string.Join(",", guids)));
+            var set = new HashSet<uint>(guids);
+            var text = PlayerName + "|" + string.Join(",", set);
+            UpdatePlayer(PlayerName, null, set, null);
+            SendAll(Msg.Busy, Encoding.UTF8.GetBytes(text));
         }
 
         /// <summary>Guest: called once the host has saved our household.</summary>
         public static event Action<string> OnFamilySynced;
 
         /// <summary>Tells the other player where we are (house number, 0 for the neighbourhood view).</summary>
-        public static void SetPresence(int house)
+        public static void SetPresence(int house, bool lotHost = true)
         {
             MyHouse = house;
-            if (Peer != null) Send(Msg.Presence, Encoding.UTF8.GetBytes(house.ToString()));
+            UpdatePlayer(PlayerName, house, null, null, lotHost);
+            SendAll(Msg.Presence, Encoding.UTF8.GetBytes(PlayerName + "|" + house + "|" + (lotHost ? "1" : "0")));
         }
 
         private static void Send(Msg type, byte[] payload)
         {
-            var stream = PeerStream;
+            SendAll(type, payload);
+        }
+
+        private static void SendAll(Msg type, byte[] payload)
+        {
+            if (Mode == NetMode.Host)
+            {
+                List<PeerLink> links;
+                lock (PeersLock) links = HostPeers.Where(x => x.Accepted).ToList();
+                foreach (var link in links) Send(link, type, payload);
+            }
+            else if (GuestLink != null) Send(GuestLink, type, payload);
+        }
+
+        private static void Send(PeerLink link, Msg type, byte[] payload)
+        {
+            var stream = link?.Stream;
             if (stream == null) return;
             try
             {
-                lock (SendLock) Write(stream, type, payload);
+                lock (link.SendLock) Write(stream, type, payload);
             }
             catch (Exception e)
             {
-                Disconnected(e.Message);
+                Disconnected(link, e.Message);
             }
+        }
+
+        private static void BroadcastExcept(PeerLink source, Msg type, byte[] payload)
+        {
+            List<PeerLink> links;
+            lock (PeersLock) links = HostPeers.Where(x => x.Accepted && x != source).ToList();
+            foreach (var link in links) Send(link, type, payload);
         }
 
         private static void Write(Stream stream, Msg type, byte[] payload)
@@ -608,6 +763,70 @@ namespace SimiOS.Client.Utils
             return folder;
         }
 
+        private static PlayerInfo Clone(PlayerInfo player)
+        {
+            if (player == null) return null;
+            return new PlayerInfo { Name = player.Name, Address = player.Address, House = player.House, UID = player.UID, Host = player.Host, LotHost = player.LotHost, Busy = new HashSet<uint>(player.Busy) };
+        }
+
+        private static bool SameAddress(IPAddress address, string text)
+        {
+            if (!IPAddress.TryParse(text, out var other)) return false;
+            if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+            if (other.IsIPv4MappedToIPv6) other = other.MapToIPv4();
+            return address.Equals(other) || (IPAddress.IsLoopback(address) && IPAddress.IsLoopback(other));
+        }
+
+        private static void UpdatePlayer(string name, int? house, HashSet<uint> busy, string address, bool? lotHost = null)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            lock (PlayersLock)
+            {
+                if (!Players.TryGetValue(name, out var player)) Players[name] = player = new PlayerInfo { Name = name };
+                if (house != null) player.House = house.Value;
+                if (busy != null) player.Busy = busy;
+                if (!string.IsNullOrEmpty(address)) player.Address = address;
+                if (lotHost != null) player.LotHost = lotHost.Value;
+            }
+        }
+
+        private static string RosterText()
+        {
+            lock (PlayersLock) return string.Join("\n", Players.Values.Select(x =>
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(x.Name ?? "")) + "|" + (x.Address ?? "") + "|" + x.House + "|" + (x.Host ? "1" : "0") + "|" + x.UID + "|" + (x.LotHost ? "1" : "0")));
+        }
+
+        private static void ApplyRoster(string text)
+        {
+            var keep = new Dictionary<string, PlayerInfo>();
+            foreach (var row in text.Split('\n'))
+            {
+                var parts = row.Split('|');
+                if (parts.Length < 6) continue;
+                string name;
+                try { name = Encoding.UTF8.GetString(Convert.FromBase64String(parts[0])); } catch { continue; }
+                if (string.IsNullOrEmpty(name)) continue;
+                PlayerInfo old;
+                lock (PlayersLock) Players.TryGetValue(name, out old);
+                keep[name] = new PlayerInfo
+                {
+                    Name = name, Address = string.IsNullOrEmpty(parts[1]) ? old?.Address : parts[1], House = int.TryParse(parts[2], out var h) ? h : 0,
+                    Host = parts[3] == "1", UID = uint.TryParse(parts[4], out var uid) ? uid : 0, LotHost = parts[5] == "1", Busy = old?.Busy ?? new HashSet<uint>()
+                };
+            }
+            lock (PlayersLock)
+            {
+                Players.Clear();
+                foreach (var pair in keep) Players[pair.Key] = pair.Value;
+                if (!Players.ContainsKey(PlayerName)) Players[PlayerName] = new PlayerInfo { Name = PlayerName, House = MyHouse };
+            }
+        }
+
+        private static void BroadcastRoster()
+        {
+            if (Mode == NetMode.Host) SendAll(Msg.Roster, Encoding.UTF8.GetBytes(RosterText()));
+        }
+
         // ---------------- stop ----------------
 
         public static void Stop()
@@ -618,20 +837,22 @@ namespace SimiOS.Client.Utils
             Paused = false;
             Accepted = false;
             PendingName = null;
-            if (Peer != null) { try { Send(Msg.Bye, new byte[0]); } catch { } }
+            if (Connected) { try { SendAll(Msg.Bye, new byte[0]); } catch { } }
             try { BeaconTimer?.Dispose(); } catch { }
             try { ClockTimer?.Dispose(); } catch { }
             CloseLater(Beacon);
             var listener = Listener;
             if (listener != null) new Thread(() => { try { listener.Stop(); } catch { } }) { IsBackground = true }.Start();
             CloseLater(Peer);
+            List<PeerLink> oldPeers;
+            lock (PeersLock) { oldPeers = HostPeers.ToList(); HostPeers.Clear(); }
+            foreach (var link in oldPeers) CloseLater(link.Client);
             BeaconTimer = ClockTimer = null;
             Beacon = null;
             Listener = null;
             Peer = null;
-            PeerStream = null;
-            PeerName = null;
-            PeerHouse = -1;
+            GuestLink = null;
+            lock (PlayersLock) Players.Clear();
             Mode = NetMode.Off;
             Changed();
         }

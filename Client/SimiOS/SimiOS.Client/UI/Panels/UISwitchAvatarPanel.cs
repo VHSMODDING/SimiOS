@@ -51,6 +51,8 @@ namespace SimiOS.Client.UI.Panels
 
         private void Select(short selected)
         {
+            var avatar = Game.vm.GetObjectById(selected);
+            if (avatar == null || (avatar.PersistID >= 65537 && avatar.PersistID != Game.vm.MyUID)) return;
             Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = selected });
             Kill();
         }
@@ -163,6 +165,8 @@ namespace SimiOS.Client.UI.Panels
                     away = sim.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) != 0
                         ? (sim.IsChild ? Utils.Lang.T("À l'école", "At school") : Utils.Lang.T("Au travail", "At work"))
                         : Utils.Lang.T("Absent", "Away");
+                else if (sim.PersistID >= 65537 && sim.PersistID != vm.MyUID)
+                    away = Utils.Lang.T("Déjà joué", "Already controlled");
                 if (sim != null && sim.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD)
                 {
                     Heads[guid] = UIIconCache.GetObject(sim);
@@ -220,6 +224,7 @@ namespace SimiOS.Client.UI.Panels
                     var id = member.Sim.ObjectID;
                     btn.OnButtonClick += (b) =>
                     {
+                        if (member.Sim.PersistID >= 65537 && member.Sim.PersistID != Game.vm.MyUID) return;
                         FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.QueueAdd);
                         Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = id });
                     };

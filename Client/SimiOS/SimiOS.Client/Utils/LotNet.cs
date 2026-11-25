@@ -4,6 +4,7 @@ using FSO.SimAntics.NetPlay.Model;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -19,12 +20,14 @@ namespace SimiOS.Client.Utils
     public static class LotNet
     {
         public const int PORT = 37572;
+        public static int PortFor(uint cityPlayerID) => PORT + (int)Math.Min(2u, cityPlayerID >= 70000 ? cityPlayerID - 70000 : 0u);
 
         // ---------------- hosting the lot we are on ----------------
 
         private static TcpListener Listener;
         private static VMServerDriver Server;
         private static readonly List<VMNetClient> Clients = new List<VMNetClient>();
+        private static int PendingSharedClaims;
 
         public static bool Hosting => Server != null;
         public static bool HasVisitors { get { lock (Clients) return Clients.Count > 0; } }
@@ -39,8 +42,10 @@ namespace SimiOS.Client.Utils
             StopHosting();
             try
             {
-                Listener = new TcpListener(IPAddress.Any, PORT);
+                var port = PortFor(CityNet.LocalPlayerID);
+                Listener = new TcpListener(IPAddress.Any, port);
                 Listener.Start();
+                Log("listening on " + port + " for city player " + CityNet.LocalPlayerID);
             }
             catch (Exception e)
             {
@@ -67,6 +72,7 @@ namespace SimiOS.Client.Utils
                 Server.OnDropClient -= Drop;
             }
             Server = null;
+            PendingSharedClaims = 0;
             var listener = Listener;
             Listener = null;
             if (listener != null) new Thread(() => { try { listener.Stop(); } catch { } }) { IsBackground = true }.Start();
@@ -86,8 +92,7 @@ namespace SimiOS.Client.Utils
                 catch (Exception) { return; }
                 //only the other player of the city (CityNet) may join this lot, not anyone on the network
                 var from = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address;
-                var peer = CityNet.PeerAddress;
-                if (!CityNet.Connected || from == null || peer == null || !SameHost(from, peer))
+                if (!CityNet.Connected || from == null || !CityNet.IsCityPlayerAddress(from))
                 {
                     Log("refused a visitor from " + from + " (not the city's other player)");
                     Close(tcp);
@@ -97,14 +102,6 @@ namespace SimiOS.Client.Utils
                 var cli = new VMNetClient { RemoteIP = tcp.Client.RemoteEndPoint?.ToString(), NetHandle = tcp };
                 new Thread(() => ServerRead(cli, tcp)) { IsBackground = true, Name = "LotNet client" }.Start();
             }
-        }
-
-        private static bool SameHost(IPAddress a, string b)
-        {
-            if (!IPAddress.TryParse(b, out var other)) return false;
-            if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
-            if (other.IsIPv4MappedToIPv6) other = other.MapToIPv4();
-            return a.Equals(other) || (IPAddress.IsLoopback(a) && IPAddress.IsLoopback(other));
         }
 
         private static void ServerRead(VMNetClient cli, TcpClient tcp)
@@ -121,11 +118,18 @@ namespace SimiOS.Client.Utils
                         if (msg.Type != VMNetMessageType.AvatarData) continue;
                         var state = new VMNetAvatarPersistState();
                         state.Deserialize(new BinaryReader(new MemoryStream(msg.Data)));
+                        var from = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address;
+                        if (!CityNet.IsCityPlayer(from, state.PersistID)) throw new Exception("unknown city player");
+                        if (state.CustomGUID == 0 && !ApproveSharedHousehold(state.Name)) throw new Exception("household join refused");
                         cli.PersistID = state.PersistID;
                         cli.AvatarState = state;
                         lock (Clients) Clients.Add(cli);
                         Log("visitor joining: " + state.Name);
-                        GameThread.NextUpdate((s) => Server?.ConnectClient(cli));
+                        GameThread.NextUpdate((s) =>
+                        {
+                            Server?.ConnectClient(cli);
+                            if (state.CustomGUID == 0 && PendingSharedClaims > 0) PendingSharedClaims--;
+                        });
                     }
                     else
                     {
@@ -140,6 +144,45 @@ namespace SimiOS.Client.Utils
             lock (Clients) Clients.Remove(cli);
             Close(tcp);
             if (cli.AvatarState != null) GameThread.NextUpdate((s) => Server?.DisconnectClient(cli));
+        }
+
+        /// <summary>Asks the player hosting this lot before another player can control a free resident.</summary>
+        private static bool ApproveSharedHousehold(string name)
+        {
+            var answered = new ManualResetEventSlim(false);
+            var accepted = false;
+            var expired = false;
+            GameThread.NextUpdate((s) =>
+            {
+                var screen = FSO.Client.GameFacade.Screens?.CurrentUIScreen as SimiOS.Client.UI.Screens.TS1GameScreen;
+                var family = screen?.vm?.TS1State?.CurrentFamily;
+                var freeCount = family == null ? 0 : screen.vm.Context.ObjectQueries.Avatars.OfType<FSO.SimAntics.VMAvatar>().Count(x => !x.IsPet
+                    && family.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && x.PersistID < 65537
+                    && x.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD);
+                var free = freeCount > PendingSharedClaims;
+                if (!free) { answered.Set(); return; }
+                if (TestMode.NetTest == "guest" || TestMode.NetTest == "guest2")
+                {
+                    accepted = true;
+                    PendingSharedClaims++;
+                    answered.Set();
+                    return;
+                }
+                SimiOS.Client.UI.Panels.UIMobileAlert ask = null;
+                ask = new SimiOS.Client.UI.Panels.UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
+                {
+                    Title = Lang.T("Rejoindre votre foyer", "Join your household"),
+                    Message = Lang.T("« " + name + " » souhaite rejoindre votre foyer. Accepter ?",
+                                     "“" + name + "” wants to join your household. Accept?"),
+                    Buttons = FSO.Client.UI.Controls.UIAlertButton.YesNo(
+                        (b) => { if (!expired) { accepted = true; PendingSharedClaims++; } ask.Close(); answered.Set(); },
+                        (b) => { ask.Close(); answered.Set(); })
+                });
+                FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(ask, true);
+            });
+            var inTime = answered.Wait(TimeSpan.FromSeconds(30));
+            if (!inTime) expired = true;
+            return inTime && accepted;
         }
 
         private static void Broadcast(VMNetMessage msg, HashSet<VMNetClient> ignore)
@@ -165,7 +208,7 @@ namespace SimiOS.Client.Utils
         public static event Action OnVisitEnded;
 
         /// <summary>Joins the lot hosted at "address" as the Sim "guid". Returns the driver to give the VM.</summary>
-        public static VMClientDriver Join(string address, uint persistID, VMNetAvatarPersistState avatar, OnStateChangeDelegate onState)
+        public static VMClientDriver Join(string address, uint persistID, VMNetAvatarPersistState avatar, OnStateChangeDelegate onState, uint hostCityID = 70000)
         {
             LeaveVisit();
             var driver = new VMClientDriver(onState);
@@ -184,7 +227,7 @@ namespace SimiOS.Client.Utils
             {
                 try
                 {
-                    var connect = tcp.BeginConnect(address, PORT, null, null);
+                    var connect = tcp.BeginConnect(address, PortFor(hostCityID), null, null);
                     if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new Exception(Lang.T("pas de réponse", "no answer"));
                     tcp.EndConnect(connect);
                     tcp.NoDelay = true;

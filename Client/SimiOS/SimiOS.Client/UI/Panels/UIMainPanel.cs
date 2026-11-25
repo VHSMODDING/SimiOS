@@ -217,7 +217,7 @@ namespace SimiOS.Client.UI.Panels
         {
             if (mode == Mode) return;
             //visiting the other player: their lot is theirs, buy and build modes stay closed (their game refuses it too)
-            if (Game.RemoteVisit && (mode == UIMainPanelMode.BUY || mode == UIMainPanelMode.BUILD))
+            if (Game.RemoteVisit && !Game.SharedHousehold && (mode == UIMainPanelMode.BUY || mode == UIMainPanelMode.BUILD))
             {
                 Utils.HouseRules.Explain(Utils.Lang.T("Vous êtes en visite chez " + Utils.CityNet.PeerName + " : les modes achat et construction sont fermés.",
                     "You are visiting " + Utils.CityNet.PeerName + ": buy and build modes are closed."));

@@ -93,6 +93,7 @@ Frequently used:
 | `SIMIOS_TEST_CITYSPEED=3` | Faster city clock for long multiplayer tests    |
 | `SIMIOS_TEST_NET=host`    | Start as LAN host on launch                      |
 | `SIMIOS_TEST_NET=guest`   | Auto-join a LAN host                             |
+| `SIMIOS_TEST_NET=guest2`  | Auto-join as a second guest in a third sandbox   |
 | `SIMIOS_TEST_LOT=<n>`     | Auto-open lot number `<n>`                       |
 
 ## Typical dev loop

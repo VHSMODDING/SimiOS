@@ -70,9 +70,14 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             {
                 if (vm.TS1State.CurrentFamily == null) return true;
                 var gameState = Content.Content.Get().Neighborhood.GameState;
-                var control = vm.Entities.FirstOrDefault(x => x is VMAvatar && !((VMAvatar)x).IsPet && ((VMAvatar)x).GetPersonData(VMPersonDataVariable.TS1FamilyNumber) == vm.TS1State.CurrentFamily?.ChunkID);
+                var control = vm.Entities.FirstOrDefault(x => x is VMAvatar && !((VMAvatar)x).IsPet
+                    && x.PersistID < 65537
+                    && x.Position != LotTilePos.OUT_OF_WORLD
+                    && ((VMAvatar)x).GetPersonData(VMPersonDataVariable.TS1AtWorkSchool) == 0
+                    && ((VMAvatar)x).GetPersonData(VMPersonDataVariable.TS1FamilyNumber) == vm.TS1State.CurrentFamily?.ChunkID);
                 if (control == null)
                 {
+                    if (ActorUID >= 70000) return true; //a shared-household player waits for a real free resident
                     control = vm.Context.CreateObjectInstance((gameState.DowntownSimGUID == 0)?0x32AA2056:gameState.DowntownSimGUID, LotTilePos.OUT_OF_WORLD, Direction.NORTH)?.BaseObject;
                     control?.SetPosition(LotTilePos.FromBigTile(1, 1, 1), Direction.NORTH, vm.Context);
                 }

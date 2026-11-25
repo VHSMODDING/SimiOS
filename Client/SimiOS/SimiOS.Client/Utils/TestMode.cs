@@ -158,11 +158,11 @@ namespace SimiOS.Client.Utils
         public static readonly bool MenuTest = Environment.GetEnvironmentVariable("SIMIOS_TEST_MENU") == "1";
         /// <summary>
         /// SIMIOS_TEST_NET=host: host the city straight away (with SIMIOS_TEST_LOT, from that lot).
-        /// SIMIOS_TEST_NET=guest: from the start menu, join the first city found, then screenshot
-        /// the neighbourhood ("guest", "guest2") and quit.
+        /// SIMIOS_TEST_NET=guest or guest2: from the start menu, join the first city found, then
+        /// run the guest scenario. Separate values allow three-instance test sandboxes.
         /// </summary>
         public static readonly string NetTest = Environment.GetEnvironmentVariable("SIMIOS_TEST_NET");
-        public static bool ShowMenu => MenuTest || NetTest == "guest";
+        public static bool ShowMenu => MenuTest || NetTest == "guest" || NetTest == "guest2";
         private static bool NetHostStarted;
         private static int NetFrames;
 
@@ -198,12 +198,28 @@ namespace SimiOS.Client.Utils
                     {
                         var switcher = screen.GetChildren().FirstOrDefault(x => x is SimiOS.Client.UI.Panels.UINeighbourhoodSwitcher);
                         Log("guest rules: house 5 -> " + (SimiOS.Client.Utils.HouseRules.Blocked(5) ?? "free") + " | house 7 -> " + (SimiOS.Client.Utils.HouseRules.Blocked(7) ?? "free"));
-                        Log("guest: playing house 7");
-                        screen.PlayHouse(7, switcher);
+                        var occupied = CityNet.PlayerAtHouse(7);
+                        if (NetTest == "guest2" && occupied != null)
+                        {
+                            Log("guest2: requesting shared household 7 from " + occupied.Name);
+                            screen.StartSharedHousehold(occupied.Address, 7, switcher, occupied.UID);
+                        }
+                        else
+                        {
+                            Log("guest: playing house 7");
+                            screen.PlayHouse(7, switcher);
+                        }
                         NetStep++;
                     }
                     break;
                 case 3:
+                    if (NetTest == "guest2" && screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null)
+                    {
+                        Log("guest2 shared household: " + lotSims() + " persists="
+                            + string.Join(",", screen.vm.Context.ObjectQueries.Avatars.Select(x => x.Name + ":" + x.PersistID)));
+                        NetStep = 30; NetStart2 = DateTime.Now;
+                        break;
+                    }
                     if (Environment.GetEnvironmentVariable("SIMIOS_TEST_NPC") != null && screen.vm != null && screen.vm.Ready && screen.SelectedAvatar != null && t > 35)
                     {
                         //NPC registry test: the host's Sims cannot come here, ours can
@@ -259,6 +275,7 @@ namespace SimiOS.Client.Utils
                 case 7: if ((DateTime.Now - NetStart2).TotalSeconds > 55) { Log("guest money at home: " + screen.ActiveFamily?.Budget + " lot=" + screen.vm?.TS1State?.CurrentFamily?.Budget); Log("guest back: " + lotSims() + " myUID=" + screen.vm?.MyUID + " persists=" + string.Join(",", screen.vm?.Context.ObjectQueries.Avatars.Select(x => x.Name + ":" + x.PersistID) ?? new string[0])); NetStep++; } break;
                 case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
                 case 20: if ((DateTime.Now - NetStart2).TotalSeconds > 15) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
+                case 30: if ((DateTime.Now - NetStart2).TotalSeconds > 8) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
             }
         }
         private static DateTime NetStart2;
@@ -444,7 +461,7 @@ namespace SimiOS.Client.Utils
         public static void Update(TS1GameScreen screen)
         {
             if (MenuTest) { UpdateMenuTest(screen); return; }
-            if (NetTest == "guest" && !(GuestScripted && NetStep >= 3)) { UpdateNetGuest(screen); return; }
+            if ((NetTest == "guest" || NetTest == "guest2") && !(GuestScripted && NetStep >= 3)) { UpdateNetGuest(screen); return; }
             if (NetTest == "host" && !NetHostStarted) { NetHostStarted = true; CityNet.StartHost("Ville de test"); }
             var vm = screen.vm;
             if (Enabled && vm == null && screen.TS1NeighPanel?.Parent != null) { UpdateMap(screen); return; }

@@ -84,10 +84,11 @@ namespace SimiOS.Client.Utils
             {
                 if (chosen == null) return;
                 //the other player is there: join them live, with the Sims chosen
-                if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
+                var occupant = CityNet.PlayerAtHouse(house);
+                if (occupant != null && occupant.Address != null)
                 {
-                    TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house + " with " + string.Join(", ", chosen.Select(x => x.Name)));
-                    screen.StartRemoteVisit(CityNet.PeerAddress, sim, house, chosen);
+                    TestMode.Log("visit: joining " + occupant.Name + " live at house " + house + " with " + string.Join(", ", chosen.Select(x => x.Name)));
+                    screen.StartRemoteVisit(occupant.Address, sim, house, chosen, occupant.UID);
                     return;
                 }
                 var travellers = new List<VMAvatar> { sim };
@@ -107,11 +108,12 @@ namespace SimiOS.Client.Utils
         {
             var sim = screen.SelectedAvatar as VMAvatar;
             if (sim == null) return;
-            if (CityNet.Connected && house == CityNet.PeerHouse && CityNet.PeerAddress != null)
+            var occupant = CityNet.PlayerAtHouse(house);
+            if (occupant != null && occupant.Address != null)
             {
                 var along = everyone ? Household(screen.vm, sim) : new List<VMAvatar>();
-                TestMode.Log("visit: joining " + CityNet.PeerName + " live at house " + house + " with " + string.Join(", ", along.Select(x => x.Name)));
-                screen.StartRemoteVisit(CityNet.PeerAddress, sim, house, along);
+                TestMode.Log("visit: joining " + occupant.Name + " live at house " + house + " with " + string.Join(", ", along.Select(x => x.Name)));
+                screen.StartRemoteVisit(occupant.Address, sim, house, along, occupant.UID);
                 return;
             }
             var travellers = new List<VMAvatar> { sim };

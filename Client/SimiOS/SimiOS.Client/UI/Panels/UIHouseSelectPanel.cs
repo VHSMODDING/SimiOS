@@ -433,7 +433,7 @@ namespace SimiOS.Client.UI.Panels
         public void Rezone(bool community)
         {
             var house = HouseID;
-            if (SimiOS.Client.Utils.CityNet.Connected && house == SimiOS.Client.Utils.CityNet.PeerHouse)
+            if (SimiOS.Client.Utils.CityNet.PlayerAtHouse(house) != null)
             {
                 SimiOS.Client.Utils.HouseRules.Explain(SimiOS.Client.Utils.HouseRules.Blocked(house));
                 return;

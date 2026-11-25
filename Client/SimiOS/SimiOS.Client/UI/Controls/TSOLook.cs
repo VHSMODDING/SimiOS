@@ -163,11 +163,11 @@ namespace SimiOS.Client.UI.Controls
             return tex;
         }
 
-        /// <summary>Recolour the saturated artwork of the neighbourhood icons while
-        /// retaining their dark outlines and light highlights on every theme.</summary>
+        /// <summary>Use the CAS-style light pictogram treatment on the map artwork,
+        /// retaining transparent linework so the drawings remain recognisable.</summary>
         public static Microsoft.Xna.Framework.Graphics.Texture2D TintNeighbourhoodIcon(Microsoft.Xna.Framework.Graphics.Texture2D src, string key)
         {
-            var cacheKey = Current.Id + "/neighbourhood-menu-tinted/" + key;
+            var cacheKey = Current.Id + "/neighbourhood-cas-glyph/" + key;
             if (TintCache.TryGetValue(cacheKey, out var cached) && !cached.IsDisposed) return cached;
             var data = new Color[src.Width * src.Height];
             src.GetData(data);
@@ -177,13 +177,11 @@ namespace SimiOS.Client.UI.Controls
                 if (c.A == 0) continue;
                 float alpha = c.A / 255f;
                 float r = Math.Min(1f, c.R / 255f / alpha), g = Math.Min(1f, c.G / 255f / alpha), b = Math.Min(1f, c.B / 255f / alpha);
-                float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
-                // Keep the dark contours and restore the theme colour to the
-                // artwork, retaining a little white in the brightest highlights.
-                if (max < 0.26f) continue;
-                float highlight = MathHelper.Clamp((max - 0.40f) * 0.48f, 0.10f, 0.30f);
-                var ink = Color.Lerp(Current.PrimaryTop, Color.White, highlight);
-                data[i] = new Color(ink.R, ink.G, ink.B, (byte)255) * alpha;
+                float max = Math.Max(r, Math.Max(g, b));
+                // The dark lines form the details; leave them transparent. The
+                // coloured body becomes the same softly tinted white as CAS.
+                float coverage = MathHelper.Clamp((max - 0.19f) / 0.18f, 0f, 1f) * alpha;
+                data[i] = Color.Lerp(Color.White, Current.ButtonRim, 0.12f) * coverage;
             }
             var result = new Microsoft.Xna.Framework.Graphics.Texture2D(src.GraphicsDevice, src.Width, src.Height);
             result.SetData(data);

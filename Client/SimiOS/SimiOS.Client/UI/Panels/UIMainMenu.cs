@@ -130,6 +130,9 @@ namespace SimiOS.Client.UI.Panels
             QuitButton.OnButtonClick += (btn) => GameFacade.Game.Exit();
             Home.Add(QuitButton);
 
+            foreach (var button in new[] { ContinueButton, MultiButton, SettingsButton, CreditsButton, QuitButton })
+                button.CornerRadius = 24;
+
             //"Bonjour (name), jouons avec la vie !" under the logo
             Greeting = Text(this, "", 26, Color.White);
             Greeting.Alignment = TextAlignment.Center | TextAlignment.Top;
@@ -275,33 +278,26 @@ namespace SimiOS.Client.UI.Panels
                 return;
             }
 
-            //the logo, then the buttons centred under it
-            const int logoH = 290;
-            var count = new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, CreditsButton, QuitButton }.Count(x => x.Visible);
-            var contentH = logoH + 70 + count * BUTTON_STEP + 0;
-            var top = Math.Max(10, (h - contentH) / 2);
-            Logo.Position = new Vector2(w / 2, top + logoH / 2 - 10);
-            Logo.LogoScale = 0.82f;
-            Greeting.Position = new Vector2(0, top + logoH - 12);
+            // The classic launcher-inspired diagonal, keeping the full menu buttons.
+            var actions = new[] { ContinueButton, MultiButton, SettingsButton, CreditsButton, QuitButton };
+            var top = Math.Max(20f, (h - 780f) / 2f);
+            Logo.Position = new Vector2(w / 2f, top + 130);
+            Logo.LogoScale = 0.72f;
+            Greeting.Position = new Vector2(0, top + 265);
             MenuBackground.ShadeCenter = Logo.Position + new Vector2(0, 40) - MenuBackground.Position;
             MenuBackground.ShadeSize = new Vector2(1100, 520);
 
-            var bx = (w - BUTTON_W) / 2;
-            var by = top + logoH + 70;
-            HomeCard.Position = new Vector2(bx - CARD_PAD, by - CARD_PAD);
-            HomeCard.Size = new Vector2(BUTTON_W + CARD_PAD * 2, (count - 1) * BUTTON_STEP + BUTTON_H + 0 + CARD_PAD * 2);
-            foreach (var button in new[] { ContinueButton, PlayButton, MultiButton, SettingsButton, CreditsButton, QuitButton })
-            {
-                if (!button.Visible) continue;
-                button.Position = new Vector2(bx, by);
-                by += BUTTON_STEP;
-            }
+            var bx = MathHelper.Clamp(w / 2f - 280f, 20f, Math.Max(20f, w - BUTTON_W - 205f));
+            var by = top + 305;
+            var arc = new[] { 0f, 55f, 110f, 155f, 185f };
+            for (var i = 0; i < actions.Length; i++)
+                actions[i].Position = new Vector2(bx + arc[i], by + i * 88);
 
             // dancers: centred between the screen edge and the button column, each side
             Dancers.ScreenW = w;
-            Dancers.LeftX = bx / 2;
-            Dancers.RightX = (w + bx + BUTTON_W) / 2;
-            Dancers.DancerY = top + logoH - 20;
+            Dancers.LeftX = Math.Max(100, bx * 0.45f);
+            Dancers.RightX = Math.Min(w - 100, bx + 520 + (w - bx - 520) * 0.5f);
+            Dancers.DancerY = top + 270;
             Dancers.DancerH = h - Dancers.DancerY - 60;
         }
 
@@ -488,6 +484,9 @@ namespace SimiOS.Client.UI.Panels
         private UIMouseEventRef MouseListener;
 
         public string Caption;
+        public bool ArcStyle;
+        public Texture2D Icon;
+        public int CornerRadius = 12;
         public bool Disabled;
         /// <summary>Shown as chosen (a tool, a toggle): the primary look.</summary>
         public bool Selected;
@@ -537,8 +536,24 @@ namespace SimiOS.Client.UI.Panels
         public override void Draw(UISpriteBatch batch)
         {
             if (!Visible) return;
+            if (ArcStyle)
+            {
+                const int circle = 72;
+                var circlePos = new Vector2(_Width - circle, 2);
+                TSOLook.Button(this, batch, circlePos, new Vector2(circle), Primary || Selected,
+                    Hovered, Pressed, Disabled, 1f, cornerRadius: circle / 2);
+                if (Icon != null)
+                {
+                    var s = 44f / Math.Max(Icon.Width, Icon.Height);
+                    var p = circlePos + (new Vector2(circle) - new Vector2(Icon.Width, Icon.Height) * s) / 2;
+                    DrawLocalTexture(batch, Icon, null, p, new Vector2(s), Color.White * (Disabled ? 0.5f : 1f));
+                }
+                var arcState = Disabled ? UIElementState.Disabled : UIElementState.Normal;
+                DrawLocalString(batch, Caption, Vector2.Zero, CaptionStyle, new Rectangle(0, 0, _Width - circle - 14, HEIGHT), TextAlignment.Right | TextAlignment.Middle, Rectangle.Empty, arcState);
+                return;
+            }
             //The Sims Online's glossy blue pill, cream caption
-            TSOLook.Button(this, batch, Vector2.Zero, new Vector2(_Width, HEIGHT), Primary || Selected, Hovered, Pressed, Disabled, 1f, menu: true);
+            TSOLook.Button(this, batch, Vector2.Zero, new Vector2(_Width, HEIGHT), Primary || Selected, Hovered, Pressed, Disabled, 1f, menu: true, cornerRadius: CornerRadius);
             var state = Disabled ? UIElementState.Disabled : UIElementState.Normal;
             DrawLocalString(batch, Caption, Vector2.Zero, CaptionStyle, new Rectangle(0, 0, _Width, HEIGHT), TextAlignment.Center | TextAlignment.Middle, Rectangle.Empty, state);
         }

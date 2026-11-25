@@ -300,12 +300,13 @@ namespace SimiOS.Client.UI.Screens
         private void CheckSameLot()
         {
             var house = vm != null && vm.Ready && !RemoteVisit && !Downtown ? vm.GetGlobalValue(10) : 0;
-            var clash = CityNet.Connected && CityNet.Mode == CityNet.NetMode.Guest && house > 0 && house == CityNet.PeerHouse && !LotNet.HasVisitors;
+            var collidingPlayer = CityNet.PlayerAtHouse(house);
+            var clash = CityNet.Connected && CityNet.Mode == CityNet.NetMode.Guest && house > 0 && collidingPlayer != null && !LotNet.HasVisitors;
             if (!clash) { SameLotSince = null; return; }
             if (SameLotSince == null) { SameLotSince = DateTime.Now; return; }
             if ((DateTime.Now - SameLotSince.Value).TotalSeconds < 6) return;
             SameLotSince = null;
-            var peer = CityNet.PeerName;
+            var peer = collidingPlayer.Name;
             ExitLot();
             HouseRules.Explain(Lang.T(peer + " est arrivé sur ce terrain juste avant vous. Choisissez votre propre foyer, ou rendez-lui visite.",
                                       peer + " got to this lot just before you. Pick your own household, or visit them."));
@@ -336,11 +337,13 @@ namespace SimiOS.Client.UI.Screens
             lines.Add(host ? "« " + CityNet.SaveName + " »" : Lang.T("Ville de ", "City of ") + CityNet.PeerName);
             if (CityNet.Connected)
             {
-                var where = CityNet.PeerHouse > 0
-                    ? (vm != null && vm.GetGlobalValue(10) == CityNet.PeerHouse && !Downtown ? Lang.T(" est chez vous", " is at your place") : Lang.T(" est au terrain ", " is at lot ") + CityNet.PeerHouse)
-                    : Lang.T(" est dans le quartier", " is in the neighbourhood");
-                lines.Add((host ? Lang.T("Vous accueillez ", "Hosting ") : Lang.T("Hôte : ", "Host: ")) + CityNet.PeerName);
-                lines.Add(RemoteVisit ? Lang.T("Vous êtes chez ", "You are at ") + CityNet.PeerName + Lang.T("", "'s") : CityNet.PeerName + where);
+                foreach (var player in CityNet.OtherPlayers)
+                {
+                    var where = player.House > 0
+                        ? (vm != null && vm.GetGlobalValue(10) == player.House && !Downtown ? Lang.T(" est chez vous", " is at your place") : Lang.T(" est au terrain ", " is at lot ") + player.House)
+                        : Lang.T(" est dans le quartier", " is in the neighbourhood");
+                    lines.Add(player.Name + where);
+                }
             }
             else lines.Add(CityNet.PendingName != null ? CityNet.PendingName + Lang.T(" demande à entrer…", " asks to come in…") : CityNet.Status);
             if (CitySynced != null && (DateTime.Now - CitySyncedAt).TotalSeconds < 8) lines.Add(CitySynced);
@@ -393,7 +396,13 @@ namespace SimiOS.Client.UI.Screens
             NeighSwitcher = switcher;
             TS1NeighPanel.OnHouseSelect += (house) =>
             {
-                //multiplayer: not the other player's lot or household (each player has their own)
+                var occupied = CityNet.PlayerAtHouse(house);
+                if (MoveInFamily == null && occupied != null && !string.IsNullOrEmpty(occupied.Address))
+                {
+                    StartSharedHousehold(occupied.Address, (short)house, switcher, occupied.UID);
+                    return;
+                }
+                //a household owned elsewhere but not currently played cannot be opened concurrently
                 var blocked = HouseRules.Blocked(house);
                 if (blocked != null) { HouseRules.Explain(blocked); return; }
                 if (MoveInFamily == null && !CityNet.Connected && HouseRules.OtherOwner(house) is string otherOwner)
@@ -635,7 +644,7 @@ namespace SimiOS.Client.UI.Screens
             NpcRegistry.Update(this);
             VehicleTravel.Update(this); //a Sim walking to their car
             if (vm != null && vm.Ready && ++GhostCheck % 120 == 0) RemoveLivingGhosts();
-            if (VisitTravel.Visiting && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
+            if (VisitTravel.Visiting && !SharedHousehold && vm?.Context?.Architecture != null && vm.Context.Architecture.BuildBuyEnabled)
                 vm.Context.Architecture.BuildBuyEnabled = false; //not our house
             //visiting: the player only controls their own Sims, never the household living here.
             //anywhere: if none of the household is controlled (e.g. back from a live visit), take one
@@ -644,16 +653,16 @@ namespace SimiOS.Client.UI.Screens
                 var selected = SelectedAvatar;
                 //a Sim who isn't on the lot any more (gone to work or school): the camera would stay on nothing
                 Func<VMEntity, bool> present = (x) => x.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD
-                    && ((x as VMAvatar)?.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) ?? 0) == 0;
+                    && ((x as VMAvatar)?.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.TS1AtWorkSchool) ?? 0) == 0
+                    && (x.PersistID < 65537 || x.PersistID == vm.MyUID);
                 var gone = selected != null && !present(selected);
                 if ((VisitTravel.Visiting && (selected == null || !ActiveFamily.FamilyGUIDs.Contains(selected.Object.OBJ.GUID)))
                     || (!VisitTravel.Visiting && selected == null) || gone)
                 {
-                    var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID && present(x))
+                    var mine = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && x.Object.OBJ.GUID == Content.Get().Neighborhood.GameState.DowntownSimGUID && present(x))
                         ?? vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && present(x));
                     if (mine != null)
                     {
-                        vm.SetGlobalValue(3, mine.ObjectID);
                         vm.SendCommand(new VMNetChangeControlCmd() { TargetID = mine.ObjectID });
                         ControlFixWait = 30; //give the change a moment
                     }
@@ -1589,13 +1598,13 @@ namespace SimiOS.Client.UI.Screens
 
         /// <summary>Live visit: this computer runs the other player's lot as a client.</summary>
         public bool RemoteVisit;
-        private const uint VISITOR_UID = 70001;
+        public bool SharedHousehold;
 
         /// <summary>
         /// Joins the lot the other player is on, as "sim". The home lot is kept aside (as for any
         /// trip) and comes back with GoHomeFromRemote.
         /// </summary>
-        public void StartRemoteVisit(string address, VMAvatar sim, short house, List<VMAvatar> companions = null)
+        public void StartRemoteVisit(string address, VMAvatar sim, short house, List<VMAvatar> companions = null, uint hostCityID = 70000)
         {
             if (vm == null) return;
             if (!Downtown) SavedLot = vm.Save();
@@ -1603,7 +1612,7 @@ namespace SimiOS.Client.UI.Screens
             var avatar = new VMNetAvatarPersistState
             {
                 Name = sim.Name,
-                PersistID = VISITOR_UID,
+                PersistID = CityNet.LocalPlayerID,
                 CustomGUID = sim.Object.OBJ.GUID,
                 CompanionGUIDs = (companions ?? new List<VMAvatar>()).Select(x => x.Object.OBJ.GUID).ToArray(),
                 CompanionNames = (companions ?? new List<VMAvatar>()).Select(x => x.Name).ToArray(),
@@ -1611,16 +1620,49 @@ namespace SimiOS.Client.UI.Screens
                 DefaultSuits = new VMAvatarDefaultSuits(false),
                 Budget = (uint)Math.Max(0, ActiveFamily?.Budget ?? 0) //our household's money comes along (spent from it there)
             };
-            var driver = LotNet.Join(address, VISITOR_UID, avatar, (state, progress) => { });
+            var driver = LotNet.Join(address, CityNet.LocalPlayerID, avatar, (state, progress) => { }, hostCityID);
             LotNet.OnVisitEnded -= GoHomeFromRemote;
             LotNet.OnVisitEnded += GoHomeFromRemote;
             Downtown = true;
             RemoteVisit = true;
+            SharedHousehold = false;
             RemoteVisitShown = false;
             VisitTravel.VisitedHouse = house;
             InitializeLot(driver);
-            vm.MyUID = VISITOR_UID;
-            CityNet.SetPresence(house);
+            vm.MyUID = CityNet.LocalPlayerID;
+            CityNet.SetPresence(house, false);
+            Traffic = null;
+            Aging = null;
+        }
+
+        /// <summary>Asks to join an occupied household and, when accepted by its host, controls a free resident.</summary>
+        public void StartSharedHousehold(string address, short house, UIElement switcher, uint hostCityID = 70000)
+        {
+            ActiveFamily = Content.Get().Neighborhood.GetFamilyForHouse(house);
+            if (ActiveFamily == null || ActiveFamily.FamilyGUIDs.Length == 0) return;
+            CurrentNeighborhoodMode = GetNeighborhoodModeFromHouse(house);
+            var uid = CityNet.LocalPlayerID;
+            var avatar = new VMNetAvatarPersistState
+            {
+                Name = CityNet.PlayerName,
+                PersistID = uid,
+                CustomGUID = 0,
+                Permissions = FSO.SimAntics.Model.TSOPlatform.VMTSOAvatarPermissions.Owner,
+                DefaultSuits = new VMAvatarDefaultSuits(false)
+            };
+            var driver = LotNet.Join(address, uid, avatar, (state, progress) => { }, hostCityID);
+            LotNet.OnVisitEnded -= GoHomeFromRemote;
+            LotNet.OnVisitEnded += GoHomeFromRemote;
+            Downtown = true;
+            RemoteVisit = true;
+            SharedHousehold = true;
+            RemoteVisitShown = false;
+            VisitTravel.VisitedHouse = house;
+            InitializeLot(driver);
+            vm.MyUID = uid;
+            CityNet.SetPresence(house, false);
+            if (TS1NeighPanel != null) Remove(TS1NeighPanel);
+            if (switcher != null) Remove(switcher);
             Traffic = null;
             Aging = null;
         }
@@ -1638,6 +1680,7 @@ namespace SimiOS.Client.UI.Screens
         public void GoHomeFromRemote()
         {
             if (!RemoteVisit) return;
+            var sharedJoinFailed = SharedHousehold && (vm == null || !vm.Ready);
             var visitMoney = VisitBudget(); //what we spent or won there
             //what the visit changed (needs, skills, job performance) comes home with the Sims;
             //relationships are already in the neighbourhood, which the visit's lot updates directly
@@ -1651,6 +1694,7 @@ namespace SimiOS.Client.UI.Screens
             LotNet.OnVisitEnded -= GoHomeFromRemote;
             LotNet.LeaveVisit();
             RemoteVisit = false;
+            SharedHousehold = false;
             VisitTravel.VisitedHouse = 0;
             Downtown = false;
             if (SavedLot != null)
@@ -1672,13 +1716,18 @@ namespace SimiOS.Client.UI.Screens
                     }
                 TestMode.Log("carried home: " + string.Join(", ", carried.Select(x => x.Key + " hunger " + x.Value.Item1[7] + " charisma " + x.Value.Item2[1])));
             }
-            else ExitLot();
+            else
+            {
+                ExitLot();
+                if (sharedJoinFailed) HouseRules.Explain(Lang.T("La demande a été refusée, a expiré, ou aucun Sim n'est libre dans ce foyer.",
+                    "The request was refused, expired, or no Sim is free in this household."));
+            }
         }
 
         public void ExitLot()
         {
             VisitTravel.VisitedHouse = 0;
-            if (RemoteVisit) { RemoteVisit = false; LotNet.LeaveVisit(); }
+            if (RemoteVisit) { RemoteVisit = false; SharedHousehold = false; LotNet.LeaveVisit(); }
             CleanupLastWorld();
             NeighSelection(CurrentNeighborhoodMode);
             Downtown = false;

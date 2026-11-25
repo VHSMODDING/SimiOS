@@ -15,6 +15,12 @@ if [ -z "$runtime_root" ]; then
     runtime_root=$(CDPATH= cd -- "$(dirname -- "$dotnet_bin")" && pwd)
 fi
 
+# The desktop bundle copies project references from their non-RID Release
+# outputs. Build the client explicitly before --no-dependencies so the app
+# never packages a stale SimiOS.Client.dll.
+"$dotnet_bin" build "$repo_root/Client/SimiOS/SimiOS.Client/SimiOS.Client.csproj" -c Release --no-restore \
+    -m:1 -nodeReuse:false -p:UseSharedCompilation=false -p:RestoreIgnoreFailedSources=true
+
 "$dotnet_bin" build "$project" -c Release -r osx-arm64 --no-restore \
     --no-dependencies -m:1 -nodeReuse:false -p:UseSharedCompilation=false \
     -p:RestoreIgnoreFailedSources=true

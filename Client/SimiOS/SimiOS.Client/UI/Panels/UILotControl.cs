@@ -670,8 +670,8 @@ namespace SimiOS.Client.UI.Panels
                             var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
                             VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); Casino.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if ((Parent as TS1GameScreen)?.Traffic?.Owns(obj) == true) menu.Clear(); //(a car driving by: not ours)
-                            //a pet is selectable to see its needs, but the player never orders it around: it lives on its own
-                            if ((ActiveEntity as VMAvatar)?.IsPet == true) menu.Clear();
+                            //pets never use the phone (no paws for dialling: avoids the taxi/trolley/invite entries being sent by a dog)
+                            if ((ActiveEntity as VMAvatar)?.IsPet == true && VisitTravel.IsPhone(obj)) menu.Clear();
                             if (TestMode.Enabled) TestMode.Log("pie for " + obj + " by " + ActiveEntity + ": " + menu.Count + " entries");
                             if (menu.Count != 0)
                             {
@@ -755,7 +755,7 @@ namespace SimiOS.Client.UI.Panels
                                 var menu = obj.GetPieMenu(vm, ActiveEntity, false, true);
                                 VisitTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); VehicleTravel.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); PhoneInvite.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity); Casino.AddPieEntries(Parent as TS1GameScreen, menu, obj, ActiveEntity);
                             if ((Parent as TS1GameScreen)?.Traffic?.Owns(obj) == true) menu.Clear(); //(a car driving by: not ours)
-                                if ((ActiveEntity as VMAvatar)?.IsPet == true) menu.Clear();
+                                if ((ActiveEntity as VMAvatar)?.IsPet == true && VisitTravel.IsPhone(obj)) menu.Clear();
                                 InteractionsAvailable = (menu.Count > 0);
                             }
                         }
@@ -954,7 +954,10 @@ namespace SimiOS.Client.UI.Panels
                 // Fallback: if no sim with expected PersistID, take control of any available avatar
                 if (!FoundMe && ActiveEntity == null && vm.Context.ObjectQueries.Avatars.Count > 0)
                 {
-                    var fallbackAvatar = vm.Context.ObjectQueries.Avatars.FirstOrDefault();
+                    var family = (Parent as TS1GameScreen)?.ActiveFamily ?? vm.TS1State?.CurrentFamily;
+                    var fallbackAvatar = vm.Context.ObjectQueries.Avatars.FirstOrDefault(x =>
+                        !vm.TS1 || (family?.FamilyGUIDs.Contains(x.Object.OBJ.GUID) == true
+                        && (x.PersistID < 65537 || x.PersistID == vm.MyUID)));
                     if (fallbackAvatar != null)
                     {
                         // Send change control command to properly select this sim
@@ -1109,13 +1112,13 @@ namespace SimiOS.Client.UI.Panels
                             if (clickedObjId > 0)
                             {
                                 var clickedObj = vm.GetObjectById(clickedObjId);
-                                if (clickedObj is VMAvatar && vm.TS1State.CurrentFamily?.RuntimeSubset.Contains(clickedObj.Object.OBJ.GUID) == true)
+                                if (clickedObj is VMAvatar && vm.TS1State.CurrentFamily?.RuntimeSubset.Contains(clickedObj.Object.OBJ.GUID) == true
+                                    && (clickedObj.PersistID < 65537 || clickedObj.PersistID == vm.MyUID))
                                 {
                                     // Switch to this family member
                                     vm.SendCommand(new VMNetChangeControlCmd() { TargetID = clickedObj.ObjectID });
-                                    // Update local state immediately so interactions work right away
-                                    ActiveEntity = clickedObj;
-                                    Queue.QueueOwner = ActiveEntity;
+                                    // Wait for the authoritative command: another player may have
+                                    // selected this Sim before our request reaches the server.
                                     HITVM.Get().PlaySoundEvent(UISounds.Click);
                                 }
                             }

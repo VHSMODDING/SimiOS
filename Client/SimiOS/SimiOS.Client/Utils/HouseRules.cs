@@ -1,11 +1,11 @@
 using FSO.Content;
+using System.Linq;
 
 namespace SimiOS.Client.Utils
 {
     /// <summary>
-    /// Multiplayer: each player has their own household. A lot the other player is on, or the household they play
-    /// (SaveManager's owners), can't be taken: two copies of one household would grow apart and the last one saved
-    /// would overwrite the other. Visiting the other player stays possible (VisitTravel, live visits).
+    /// Multiplayer: an occupied household is joined through its authoritative live lot. A household owned by
+    /// another player but currently offline cannot be opened as a second copy, because the last save would win.
     /// </summary>
     public static class HouseRules
     {
@@ -13,13 +13,13 @@ namespace SimiOS.Client.Utils
         public static string Blocked(int house)
         {
             if (!CityNet.Connected || house <= 0) return null;
-            var peer = CityNet.PeerName ?? Lang.T("l'autre joueur", "the other player");
-            if (house == CityNet.PeerHouse)
-                return Lang.T(peer + " joue sur ce terrain en ce moment. Pour le rejoindre, rendez-lui visite depuis votre maison (téléphone ou voiture).",
-                              peer + " is playing this lot right now. To join them, visit from your own home (phone or car).");
+            var occupant = CityNet.PlayerAtHouse(house);
+            var peer = occupant?.Name ?? CityNet.PeerName ?? Lang.T("l'autre joueur", "the other player");
+            if (occupant != null)
+                return Lang.T(peer + " joue sur ce terrain en ce moment.", peer + " is playing this lot right now.");
             var owner = OwnerOf(house);
-            if (owner != null && owner == CityNet.PeerName)
-                return Lang.T("C'est le foyer de " + peer + " : chaque joueur a le sien.", "This is " + peer + "'s household: each player has their own.");
+            if (owner != null && CityNet.OtherPlayers.Any(x => x.Name == owner))
+                return Lang.T("C'est le foyer de " + owner + ".", "This is " + owner + "'s household.");
             return null;
         }
 

@@ -264,16 +264,21 @@ namespace SimiOS.Client.UI.Panels
 
             Config = config;
             PlaySounds();
-            //multiplayer: where the other player is
-            PeerLabel = new UILabel();
-            PeerLabel.CaptionStyle = PeerLabel.CaptionStyle.Clone();
-            PeerLabel.CaptionStyle.Size = 12;
-            PeerLabel.CaptionStyle.Color = SimiOS.Client.UI.Model.UIStyle.Current.Accent;
-            PeerLabel.CaptionStyle.Shadow = true;
-            PeerLabel.Alignment = TextAlignment.Center | TextAlignment.Bottom;
-            PeerLabel.Size = new Vector2(160, 20);
-            PeerLabel.Visible = false;
-            Add(PeerLabel);
+            //multiplayer: one marker for each of the two possible other players
+            PeerLabels.Clear();
+            for (int i = 0; i < CityNet.MAX_PLAYERS - 1; i++)
+            {
+                var label = new UILabel();
+                label.CaptionStyle = label.CaptionStyle.Clone();
+                label.CaptionStyle.Size = 12;
+                label.CaptionStyle.Color = SimiOS.Client.UI.Model.UIStyle.Current.Accent;
+                label.CaptionStyle.Shadow = true;
+                label.Alignment = TextAlignment.Center | TextAlignment.Bottom;
+                label.Size = new Vector2(160, 20);
+                label.Visible = false;
+                PeerLabels.Add(label);
+                Add(label);
+            }
 
             Mode = mode;
             Zoom = Zoom;
@@ -385,7 +390,7 @@ namespace SimiOS.Client.UI.Panels
             //DrawLocalTexture(batch, texture, new Vector2());
         }
 
-        private UILabel PeerLabel;
+        private readonly List<UILabel> PeerLabels = new List<UILabel>();
 
         public override void Update(UpdateState state)
         {
@@ -404,14 +409,18 @@ namespace SimiOS.Client.UI.Panels
                     }
                 }
             }
-            if (PeerLabel != null)
+            var players = CityNet.OtherPlayers.Where(x => x.House > 0).ToList();
+            for (int i = 0; i < PeerLabels.Count; i++)
             {
-                Vector2 pos;
-                PeerLabel.Visible = CityNet.Connected && HousePositions != null && HousePositions.TryGetValue(CityNet.PeerHouse, out pos);
-                if (PeerLabel.Visible && HousePositions.TryGetValue(CityNet.PeerHouse, out pos))
+                var label = PeerLabels[i];
+                var pos = Vector2.Zero;
+                label.Visible = CityNet.Connected && i < players.Count && HousePositions != null
+                    && HousePositions.TryGetValue(players[i].House, out pos);
+                if (label.Visible)
                 {
-                    PeerLabel.Caption = CityNet.PeerName + " est ici";
-                    PeerLabel.Position = pos - new Vector2(80, 50);
+                    var sameBefore = players.Take(i).Count(x => x.House == players[i].House);
+                    label.Caption = players[i].Name + Lang.T(" est ici", " is here");
+                    label.Position = pos - new Vector2(80, 50 + sameBefore * 16);
                 }
             }
         }

@@ -40,7 +40,9 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             vm.Context.ObjectQueries.RegisterAvatarPersist((VMAvatar)target, target.PersistID);
             vm.SetGlobalValue(3, target.ObjectID);
 
-            if (VM.UseWorld)
+            // The command is replayed on every client. Only the player who changed
+            // Sim should have their camera moved.
+            if (VM.UseWorld && ActorUID == vm.MyUID)
             {
                 vm.Context.World.CenterTo(target.WorldUI);
             }

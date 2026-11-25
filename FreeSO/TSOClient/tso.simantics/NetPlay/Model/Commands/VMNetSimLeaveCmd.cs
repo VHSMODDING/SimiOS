@@ -9,6 +9,15 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
     {
         public override bool Execute(VM vm, VMAvatar sim)
         {
+            //A player sharing the resident household relinquishes the Sim when
+            //they disconnect. The resident stays at home; only visiting Sims leave.
+            if (sim != null && vm.TS1 && vm.TS1State?.CurrentFamily?.FamilyGUIDs is uint[] family
+                && System.Array.IndexOf(family, sim.Object.OBJ.GUID) >= 0)
+            {
+                vm.Context.ObjectQueries.RemoveAvatarPersist(sim.PersistID);
+                sim.PersistID = 0;
+                return true;
+            }
             if (sim != null && !sim.Dead)
             {
                 // the user has left the lot with their sim still on it...

@@ -124,12 +124,13 @@ namespace SimiOS.Client.Utils
                 {
                     ask.Close();
                     var sim = screen?.SelectedAvatar as VMAvatar;
-                    if (screen?.vm == null || sim == null || CityNet.PeerAddress == null || CityNet.PeerHouse <= 0) return;
+                    var inviter = CityNet.PlayerNamed(playerName);
+                    if (screen?.vm == null || sim == null || inviter?.Address == null || inviter.House <= 0) return;
                     var candidates = VisitTravel.Household(screen.vm, sim);
                     Action<List<VMAvatar>> go = (chosen) =>
                     {
                         if (chosen == null) return;
-                        screen.StartRemoteVisit(CityNet.PeerAddress, sim, (short)CityNet.PeerHouse, chosen);
+                        screen.StartRemoteVisit(inviter.Address, sim, (short)inviter.House, chosen, inviter.UID);
                     };
                     if (candidates.Count == 0) { go(new List<VMAvatar>()); return; }
                     var who = new UITravelCompanionsDialog(sim, candidates);
