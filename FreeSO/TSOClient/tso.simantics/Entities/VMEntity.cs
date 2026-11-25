@@ -1267,32 +1267,34 @@ namespace FSO.SimAntics
             {
                 if ((placeFlags & (VMPlacementFlags.AllowOnPool | VMPlacementFlags.RequirePool)) == 0) return VMPlacementError.CantPlaceOnWater;
             }
+            else if (floor == 65534)
+            {
+                // SimiOS: terrain water (lakes/ponds) accepts both water-only objects
+                // (fishing pier, docks) and pool objects (ladder, diving board, slide).
+                var waterOK = (placeFlags & (VMPlacementFlags.OnWater | VMPlacementFlags.RequireWater)) != 0;
+                var poolOK = (placeFlags & (VMPlacementFlags.AllowOnPool | VMPlacementFlags.RequirePool)) != 0;
+                if (!waterOK && !poolOK) return VMPlacementError.CantPlaceOnWater;
+            }
             else
             {
                 if ((placeFlags & VMPlacementFlags.RequirePool) > 0) return VMPlacementError.MustPlaceOnPool;
-                if (floor == 65534)
+                if ((placeFlags & VMPlacementFlags.RequireWater) > 0) return VMPlacementError.MustPlaceOnWater;
+                if (floor == 0)
                 {
-                    if ((placeFlags & (VMPlacementFlags.OnWater | VMPlacementFlags.RequireWater)) == 0) return VMPlacementError.CantPlaceOnWater;
-                } else
-                {
-                    if ((placeFlags & VMPlacementFlags.RequireWater) > 0) return VMPlacementError.MustPlaceOnWater;
-                    if (floor == 0)
+                    if (level == 1)
                     {
-                        if (level == 1)
-                        {
-                            if ((placeFlags & VMPlacementFlags.OnTerrain) == 0) return VMPlacementError.NotAllowedOnTerrain;
-                        }
-                        else
-                        {
-                            if ((placeFlags & VMPlacementFlags.InAir) == 0 && Object.OBJ.LevelOffset == 0) return VMPlacementError.CantPlaceInAir;
-                            //TODO: special hack check that determines if we need can add/remove a tile to fulfil this if LevelOffset > 0
-                        }
+                        if ((placeFlags & VMPlacementFlags.OnTerrain) == 0) return VMPlacementError.NotAllowedOnTerrain;
                     }
                     else
                     {
-                        if (this is VMGameObject && (placeFlags & VMPlacementFlags.OnFloor) == 0 && 
-                            ((Object.OBJ.LevelOffset == 0) || (placeFlags & VMPlacementFlags.InAir) == 0)) return VMPlacementError.NotAllowedOnFloor;
+                        if ((placeFlags & VMPlacementFlags.InAir) == 0 && Object.OBJ.LevelOffset == 0) return VMPlacementError.CantPlaceInAir;
+                        //TODO: special hack check that determines if we need can add/remove a tile to fulfil this if LevelOffset > 0
                     }
+                }
+                else
+                {
+                    if (this is VMGameObject && (placeFlags & VMPlacementFlags.OnFloor) == 0 &&
+                        ((Object.OBJ.LevelOffset == 0) || (placeFlags & VMPlacementFlags.InAir) == 0)) return VMPlacementError.NotAllowedOnFloor;
                 }
             }
             return VMPlacementError.Success;
