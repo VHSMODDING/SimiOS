@@ -222,17 +222,32 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
             var script = Path.Combine(dir, "install.sh");
             File.WriteAllText(script, @"#!/bin/sh
 PID=""$1""; NEW=""$2""; APP=""$3""
-while kill -0 ""$PID"" 2>/dev/null; do sleep 0.5; done
+LOG=""$HOME/Library/Logs/SimiOS/install.log""
+mkdir -p ""$(dirname ""$LOG"")""
+exec >>""$LOG"" 2>&1
+echo ""--- install $(date) pid=$PID ---""
+set -x
+# Force the restart: give the old app a short grace to quit cleanly, then kill
+# it, so a lingering thread (Game.Exit not fully terminating) can never block
+# the swap. The update always goes through.
+i=0
+while kill -0 ""$PID"" 2>/dev/null; do
+    sleep 0.5; i=$((i + 1))
+    if [ ""$i"" -ge 6 ]; then echo ""forcing quit of pid $PID""; kill -9 ""$PID"" 2>/dev/null; sleep 1; break; fi
+done
 PREV=""$(dirname ""$APP"")/SimiOS.previous.app""
 rm -rf ""$PREV""
-mv ""$APP"" ""$PREV"" || { open ""$APP""; exit 1; }
+mv ""$APP"" ""$PREV"" || { echo ""could not move old app aside""; open ""$APP""; exit 1; }
 if [ -d ""$PREV/Contents/Data"" ]; then mv ""$PREV/Contents/Data"" ""$NEW/Contents/Data""; fi
 if ! mv ""$NEW"" ""$APP""; then
+    echo ""could not move new app into place; rolling back""
     mv ""$NEW/Contents/Data"" ""$PREV/Contents/Data"" 2>/dev/null
     mv ""$PREV"" ""$APP""
 fi
 xattr -dr com.apple.quarantine ""$APP"" 2>/dev/null
-open ""$APP""
+echo ""opening $APP""
+open ""$APP"" || echo ""open failed: $?""
+echo ""--- done $(date) ---""
 ");
             var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
             foreach (var arg in new[] { script, Environment.ProcessId.ToString(), newApp, app }) start.ArgumentList.Add(arg);
