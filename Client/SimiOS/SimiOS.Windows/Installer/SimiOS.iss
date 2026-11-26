@@ -36,6 +36,12 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; An update is installed silently from the running game, which still holds locks on
+; SimiOS.exe and lib\*.dll. Force the game (and its launcher) closed through the
+; Restart Manager so its files can always be replaced; [Run]/WizardSilent then
+; relaunches it. Without this the update would silently fail to apply on Windows.
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
