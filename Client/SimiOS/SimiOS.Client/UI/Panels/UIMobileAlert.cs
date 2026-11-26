@@ -20,6 +20,7 @@ namespace SimiOS.Client.UI.Panels
         private UIAlertOptions m_Options;
         private TextRendererResult m_MessageText;
         private TextStyle m_TextStyle;
+        private readonly bool CenterMessage;
 
         private UIImage Icon;
         private Vector2 IconSpace;
@@ -40,9 +41,10 @@ namespace SimiOS.Client.UI.Panels
             }
         }
 
-        public UIMobileAlert(UIAlertOptions options) : base(true)
+        public UIMobileAlert(UIAlertOptions options, bool centerMessage = false) : base(true)
         {
             this.m_Options = options;
+            CenterMessage = centerMessage;
 
             m_TextStyle = TextStyle.DefaultLabel.Clone();
             m_TextStyle.Size = options.TextSize != 10 ? options.TextSize : 19; //(10: the options' default, TSO's size)
@@ -277,7 +279,7 @@ namespace SimiOS.Client.UI.Panels
             var margin = (IconSpace.X > 0) ? 50 : 80;
             m_MessageText = TextRenderer.ComputeText(m_Options.Message, new TextRendererOptions
             {
-                Alignment = TextAlignment.Left | TextAlignment.Top,
+                Alignment = CenterMessage ? TextAlignment.Center : TextAlignment.Left | TextAlignment.Top,
                 MaxWidth = Width - margin * 2,
                 Position = new Microsoft.Xna.Framework.Vector2(margin, 105),
                 Scale = _Scale,

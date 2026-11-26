@@ -11,6 +11,9 @@
   </PropertyGroup>
   
   <ItemGroup>
+    <Content Include="Content\Licenses\*.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <!-- heads and outfits imported from The Sims Online (tso-import), read like TS1 content -->
     <Content Include="Content\TS1Extra\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

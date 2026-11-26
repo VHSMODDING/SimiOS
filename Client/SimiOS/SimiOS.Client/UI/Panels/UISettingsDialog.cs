@@ -137,15 +137,23 @@ namespace SimiOS.Client.UI.Panels
             restartNote.Visible = false;
             refresh3d();
 
-            //seasons (the weather follows them), on or off
+            // Seasons follow the game calendar; the city's host controls this in multiplayer.
             Title(col3, 88, Lang.T("Saisons", "Seasons"));
             var weather = new UIBigButton(false) { Width = COL_W };
             weather.Position = new Vector2(col3, 150);
-            Action refreshWeather = () => weather.Caption = Settings.WeatherMode == "off" ? Lang.T("Désactivées", "Off") : Lang.T("Activées", "On");
+            var guestWeather = CityNet.Mode == CityNet.NetMode.Guest && CityNet.Connected;
+            Action refreshWeather = () =>
+            {
+                var mode = guestWeather && CityNet.HostWeatherMode != null ? CityNet.HostWeatherMode : Settings.WeatherMode;
+                weather.Caption = mode == "off" ? Lang.T("Désactivées", "Off") : Lang.T("Activées", "On");
+            };
+            weather.Disabled = guestWeather;
+            if (guestWeather) weather.Tooltip = Lang.T("Les saisons sont réglées par l'hôte", "The host controls the seasons");
             weather.OnButtonClick += (b) =>
             {
                 Settings.WeatherMode = Settings.WeatherMode == "off" ? "auto" : "off";
                 refreshWeather();
+                (GameFacade.Screens.CurrentUIScreen as TS1GameScreen)?.ApplySettings();
             };
             refreshWeather();
             Add(weather);

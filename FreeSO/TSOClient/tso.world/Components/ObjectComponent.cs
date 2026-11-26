@@ -206,6 +206,17 @@ namespace FSO.LotView.Components
             InterpolationOwner = this;
         }
 
+        public int FoliageSeason
+        {
+            get => dgrp.FoliageSeason;
+            set
+            {
+                if (dgrp.FoliageSeason == value) return;
+                dgrp.FoliageSeason = value;
+                blueprint?.Changes.RegisterObjectChange(this);
+            }
+        }
+
         public DGRP DGRP
         {
             get

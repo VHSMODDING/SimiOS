@@ -8,17 +8,22 @@ namespace SimiOS.Client.Utils
     /// Turns the weather settings into the engine's weather code (see the "weather" cheat).
     /// Bits: 0-7 intensity, 8 manual weather, 9-10 type (0 rain, 1 snow, 2 hail), 11 thunder.
     ///
-    /// "Automatic" is SimiOS's seasonal weather: random, but drawn from the in-game date and
-    /// time only, so every lot and sub-neighbourhood showing the same date has the same weather.
+    /// Automatic weather follows the shared game clock, so lots with the same climate agree.
     /// Vacation Island places keep their own climate whatever the month.
     /// </summary>
     public static class WeatherSettings
     {
         public static readonly string[] Modes = { "auto", "off", "rain", "storm", "snow", "hail" };
 
-        private const short CLEAR = 1 << 8;
-        private const int HOURS_PER_SPELL = 6; //weather changes every 6 in-game hours at most
+        // Old test overrides are treated as automatic after the test selector is removed.
+        private static string ActiveMode(GlobalSettings settings)
+        {
+            var mode = CityNet.Connected && CityNet.HostWeatherMode != null ? CityNet.HostWeatherMode : settings.WeatherMode;
+            return mode == "off" ? "off" : "auto";
+        }
 
+        private const short CLEAR = 1 << 8;
+        // Deterministic fronts follow the game's calendar or a manually selected season.
         private enum Climate { Seasonal, Mountain, Beach, Forest }
 
         public static string Label(string mode)
@@ -30,6 +35,10 @@ namespace SimiOS.Client.Utils
                 case "storm": return Lang.T("Orage", "Storm");
                 case "snow": return Lang.T("Neige", "Snow");
                 case "hail": return Lang.T("Grêle", "Hail");
+                case "season-spring": return Lang.T("Printemps", "Spring");
+                case "season-summer": return Lang.T("Été", "Summer");
+                case "season-autumn": return Lang.T("Automne", "Autumn");
+                case "season-winter": return Lang.T("Hiver", "Winter");
                 default: return Lang.T("Saisons", "Seasons");
             }
         }
@@ -40,7 +49,7 @@ namespace SimiOS.Client.Utils
         public static short Code(GlobalSettings settings, VM vm)
         {
             //multiplayer guest: the host's settings, so both players see the same sky
-            var mode = CityNet.Connected && CityNet.HostWeatherMode != null ? CityNet.HostWeatherMode : settings.WeatherMode;
+            var mode = ActiveMode(settings);
             var intensity = Math.Clamp(CityNet.Connected && CityNet.HostWeatherMode != null ? CityNet.HostWeatherIntensity : settings.WeatherIntensity, 0, 100);
             switch (mode)
             {
@@ -49,7 +58,7 @@ namespace SimiOS.Client.Utils
                 case "storm": return Rain(intensity, true);
                 case "snow": return Snow(intensity);
                 case "hail": return (short)((1 << 8) | (2 << 9) | intensity);
-                default: return vm == null ? CLEAR : Seasonal(vm);
+                default: return vm == null ? CLEAR : Seasonal(vm, mode);
             }
         }
 
@@ -64,58 +73,110 @@ namespace SimiOS.Client.Utils
             return Climate.Seasonal;
         }
 
-        private static short Seasonal(VM vm)
+        private static int Day(VMClock clock) => (clock.Year * 360) + (clock.Month - 1) * 30 + clock.DayOfMonth - 1;
+        // The game clock uses twelve months of thirty days.
+        private static int Season(int day, string mode)
+        {
+            switch (mode)
+            {
+                case "season-summer": return 0;
+                case "season-autumn": return 1;
+                case "season-winter": return 2;
+                case "season-spring": return 3;
+            }
+            var month = ((day % 360) + 360) % 360 / 30 + 1;
+            if (month == 12 || month <= 2) return 2;
+            if (month <= 5) return 3;
+            if (month <= 8) return 0;
+            return 1;
+        }
+
+        private static double Smooth(double value)
+        {
+            value = Math.Clamp(value, 0, 1);
+            return value * value * (3 - 2 * value);
+        }
+
+        private static (double start, double duration, double intensity, bool snow, bool storm) Front(int day, Climate climate, string mode)
+        {
+            var random = new Random(unchecked(day * 31 + (int)climate * 7919));
+            var season = Season(day, mode);
+            var chance = climate == Climate.Mountain ? 0.55 : climate == Climate.Beach ? 0.15 :
+                climate == Climate.Forest ? 0.25 : new[] { 0.18, 0.48, 0.43, 0.38 }[season];
+            if (random.NextDouble() >= chance) return (0, 0, 0, false, false);
+            var start = 1 + random.NextDouble() * 19;
+            var duration = 4 + random.NextDouble() * 8;
+            var intensity = 0.35 + random.NextDouble() * 0.55;
+            // Temperate winters are mostly snow, but milder wet fronts can bring rain.
+            var snow = season == 2 && (climate == Climate.Mountain ||
+                (climate == Climate.Seasonal && random.NextDouble() < 0.78));
+            var stormChance = climate == Climate.Beach ? 0.32 : climate == Climate.Mountain ? 0.02 :
+                season == 0 ? 0.42 : season == 1 ? 0.18 : season == 3 ? 0.22 : 0.04;
+            var storm = !snow && random.NextDouble() < stormChance;
+            return (start, duration, intensity, snow, storm);
+        }
+
+        private static double Strength(double time, int day, Climate climate, string mode)
+        {
+            var front = Front(day, climate, mode);
+            if (front.duration == 0) return 0;
+            var elapsed = time - (day * 24.0 + front.start);
+            return front.intensity * Math.Min(Smooth(elapsed / 1.5), Smooth((front.duration - elapsed) / 1.5));
+        }
+
+        private static short Seasonal(VM vm, string mode)
         {
             var clock = vm.Context.Clock;
-            var climate = ClimateFor(vm.GetGlobalValue(10)); //global 10: house number
-            var month = ((clock.Month - 1) % 12 + 12) % 12;   //0 = January
-            var spell = clock.Hours / HOURS_PER_SPELL;
+            var day = Day(clock);
+            var climate = ClimateFor(vm.GetGlobalValue(10));
+            var time = day * 24.0 + clock.Hours + clock.Minutes / 60.0;
+            var today = Strength(time, day, climate, mode);
+            var previous = Strength(time, day - 1, climate, mode);
+            var front = Front(previous > today ? day - 1 : day, climate, mode);
+            var intensity = (int)Math.Round(Math.Max(today, previous) * 100);
+            if (intensity <= 0) return CLEAR;
+            return front.snow ? Snow(intensity) : Rain(intensity, front.storm);
+        }
 
-            //same date, time and climate: same weather, on any lot
-            var seed = ((clock.Year * 12 + month) * 31 + clock.DayOfMonth) * 8 + spell;
-            var rand = new Random(seed * 4 + (int)climate);
-            var roll = rand.NextDouble();
-            var intensity = 30 + rand.Next(60);
+        public static int FoliageSeason(GlobalSettings settings, VM vm)
+        {
+            if (vm == null || ClimateFor(vm.GetGlobalValue(10)) != Climate.Seasonal) return 0;
+            var mode = ActiveMode(settings);
+            if (mode == "off") return 0;
+            if (mode == "snow") return 2;
+            var season = Season(Day(vm.Context.Clock), mode);
+            return season == 1 ? 1 : season == 2 ? 2 : 0;
+        }
 
-            switch (climate)
+        // Reconstruct snow from recent deterministic fronts, so visiting a lot or reloading a save
+        // does not reset accumulation. Mountain vacation lots retain their native snow.
+        public static bool HasSnow(GlobalSettings settings, VM vm)
+        {
+            if (vm == null) return false;
+            var mode = ActiveMode(settings);
+            var climate = ClimateFor(vm.GetGlobalValue(10));
+            if (climate == Climate.Mountain) return false; // preserve the lot's own terrain
+            if (mode != "auto" && !mode.StartsWith("season-")) return mode == "snow" && (Code(settings, vm) & 255) > 10;
+            if (climate != Climate.Seasonal) return false;
+            var clock = vm.Context.Clock;
+            var day = Day(clock);
+            if (Season(day, mode) != 2) return false;
+            var time = day * 24.0 + clock.Hours + clock.Minutes / 60.0;
+            double snow = 0;
+            // A bounded history is sufficient because snow melts completely within this window.
+            for (var hour = (day - 28) * 24; hour <= (int)time; hour++)
             {
-                case Climate.Mountain: //always winter up there
-                    if (roll < 0.45) return Snow(intensity);
-                    if (roll < 0.55) return Snow(Math.Min(100, intensity + 30));
-                    return CLEAR;
-                case Climate.Beach: //always summer: mostly sunny
-                    if (roll < 0.08) return Rain(intensity, true);
-                    if (roll < 0.15) return Rain(intensity, false);
-                    return CLEAR;
-                case Climate.Forest:
-                    if (roll < 0.20) return Rain(intensity, false);
-                    if (roll < 0.25) return Rain(intensity, true);
-                    return CLEAR;
+                var d = (int)Math.Floor(hour / 24.0);
+                var a = Strength(hour, d, climate, mode);
+                var b = Strength(hour, d - 1, climate, mode);
+                var front = Front(b > a ? d - 1 : d, climate, mode);
+                var precipitation = Math.Max(a, b);
+                if (front.snow) snow += precipitation * 0.14;
+                else snow -= precipitation * 0.10;
+                snow -= Season(d, mode) == 2 ? 0.012 : 0.10;
+                snow = Math.Clamp(snow, 0, 2);
             }
-
-            //Simville and the other neighbourhoods follow the seasons
-            if (month == 11 || month <= 1) //winter
-            {
-                if (roll < 0.35) return Snow(intensity);
-                if (roll < 0.45) return Rain(intensity, false);
-            }
-            else if (month <= 4) //spring
-            {
-                if (roll < 0.30) return Rain(intensity, false);
-                if (roll < 0.35) return Rain(intensity, true);
-                if (month == 2 && roll < 0.40) return Snow(Math.Max(20, intensity - 30));
-            }
-            else if (month <= 7) //summer
-            {
-                if (roll < 0.12) return Rain(intensity, true);
-                if (roll < 0.20) return Rain(intensity, false);
-            }
-            else //autumn
-            {
-                if (roll < 0.35) return Rain(intensity, false);
-                if (roll < 0.45) return Rain(intensity, true);
-            }
-            return CLEAR;
+            return snow >= 0.12;
         }
     }
 }

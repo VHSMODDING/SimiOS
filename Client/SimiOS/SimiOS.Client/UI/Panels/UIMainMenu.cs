@@ -40,7 +40,7 @@ namespace SimiOS.Client.UI.Panels
         private SaveManager.SaveInfo CurrentSave;
         private UIMenuDancers Dancers;
 
-        private const int BUTTON_W = 380, BUTTON_STEP = 92, BUTTON_H = 76, CARD_PAD = 32;
+        private const int BUTTON_W = 380, BUTTON_STEP = 104, BUTTON_H = 76, CARD_PAD = 32;
 
         public static UIMainMenu Current;
         /// <summary>The start menu is on screen (the neighbourhood behind it stays silent).</summary>
@@ -191,14 +191,17 @@ namespace SimiOS.Client.UI.Panels
                                  "Thank you to everyone who worked on FreeSO and Simitone: without them, this work could never have been done.")
                     + "\n\nFreeSO\n" + string.Join(" · ", FreeSOContributors)
                     + "\n\nSimitone\n" + string.Join(" · ", SimitoneContributors)
+                    + "\n\n" + Lang.T("Météo et saisons inspirées de Plumbob Engine", "Weather and seasons inspired by Plumbob Engine")
+                    + " · testinglol (GitHub)"
                     + RemeshCredits(),
                 TextSize = 15, //(the list is long: it must fit on the screen)
                 //the links to the remeshes, then the trademarks in small at the very bottom
                 GenericAddition = new UILinkRow(
                     Lang.T("Les Sims et Les Sims Online sont des marques d'Electronic Arts.", "The Sims and The Sims Online are trademarks of Electronic Arts."),
-                    ("GitHub · FSO.Remeshes", RemeshGitHub), (Lang.T("Forum FreeSO", "FreeSO forum"), RemeshForum)),
+                    ("FSO.Remeshes", RemeshGitHub), (Lang.T("Forum FreeSO", "FreeSO forum"), RemeshForum),
+                    ("Plumbob Engine", "https://github.com/testinglol/plumbob-engine")),
                 Buttons = UIAlertButton.Ok((b) => credits.Close())
-            });
+            }, centerMessage: true);
             LastCredits = credits;
             UIScreen.GlobalShowDialog(credits, true);
         }
@@ -283,15 +286,17 @@ namespace SimiOS.Client.UI.Panels
             var top = Math.Max(20f, (h - 780f) / 2f);
             Logo.Position = new Vector2(w / 2f, top + 130);
             Logo.LogoScale = 0.72f;
-            Greeting.Position = new Vector2(0, top + 265);
+            // Leave a deliberate breathing space between the tag line and the launcher actions.
+            // The first action used to begin practically on the baseline of the greeting.
+            Greeting.Position = new Vector2(0, top + 258);
             MenuBackground.ShadeCenter = Logo.Position + new Vector2(0, 40) - MenuBackground.Position;
             MenuBackground.ShadeSize = new Vector2(1100, 520);
 
             var bx = MathHelper.Clamp(w / 2f - 280f, 20f, Math.Max(20f, w - BUTTON_W - 205f));
-            var by = top + 305;
-            var arc = new[] { 0f, 55f, 110f, 155f, 185f };
+            var by = top + 338;
+            var arc = new[] { 0f, 62f, 124f, 176f, 212f };
             for (var i = 0; i < actions.Length; i++)
-                actions[i].Position = new Vector2(bx + arc[i], by + i * 88);
+                actions[i].Position = new Vector2(bx + arc[i], by + i * BUTTON_STEP);
 
             // dancers: centred between the screen edge and the button column, each side
             Dancers.ScreenW = w;

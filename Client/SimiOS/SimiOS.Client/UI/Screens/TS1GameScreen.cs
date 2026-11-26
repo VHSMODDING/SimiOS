@@ -65,6 +65,7 @@ namespace SimiOS.Client.UI.Screens
         private WeatherType LastWeatherType = WeatherType.Rain;
         private bool LastThunder = false;
         private bool TerrainSnowApplied = false;
+        private int SnowCheck = 59;
         private float ThunderTimer = 0f;
         private Random ThunderRandom = new Random();
         private short? PendingWeatherData = null;
@@ -776,41 +777,46 @@ namespace SimiOS.Client.UI.Screens
                               currentThunder != LastThunder ||
                               Math.Abs(currentIntensity - LastSoundIntensity) > 0.05f;
 
-            if (!stateChanged) return;
+            // Snow cover outlives snowfall and is reconstructed from the shared game clock.
+            var terrain = vm.Context.Blueprint.Terrain;
+            if (terrain != null && vm.SpeedMultiplier > 0)
+            {
+                var wetTarget = currentType == WeatherType.Rain ? currentIntensity : 0f;
+                var rate = wetTarget > terrain.WeatherWetness ? 0.0015f : 0.00025f;
+                terrain.WeatherWetness = Math.Clamp(terrain.WeatherWetness + Math.Clamp(wetTarget - terrain.WeatherWetness, -rate, rate), 0f, 1f);
+            }
+            if (terrain != null && ++SnowCheck >= 60)
+            {
+                SnowCheck = 0;
+                var foliageSeason = WeatherSettings.FoliageSeason(GlobalSettings.Default, vm);
+                terrain.FallenLeafTrees.Clear();
+                foreach (var entity in vm.Entities)
+                {
+                    if (!(entity.WorldUI is FSO.LotView.Components.ObjectComponent tree)) continue;
+                    var name = (entity.Name ?? "").ToLowerInvariant();
+                    var resource = (entity.Object?.Resource?.Name ?? "").ToLowerInvariant();
+                    var isTree = name.Contains("tree") || name.Contains("arbre") || resource.StartsWith("trees");
+                    var evergreen = name.Contains("pine") || name.Contains("fir ") || name.Contains("spruce") ||
+                        name.Contains("palm") || name.Contains("cypress") || name.Contains("cedar") || name.Contains("evergreen") || name.Contains("christmas") || name.Contains("snow");
+                    tree.FoliageSeason = isTree && !evergreen ? foliageSeason : 0;
+                    if (foliageSeason == 1 && isTree && !evergreen && tree.Position.X >= 0 && tree.Position.Y >= 0)
+                        terrain.FallenLeafTrees.Add(new Vector2(tree.Position.X, tree.Position.Y));
+                }
+                var snowy = WeatherSettings.HasSnow(GlobalSettings.Default, vm);
+                if (snowy != TerrainSnowApplied)
+                {
+                    terrain.SetSeasonalSnow(snowy);
+                    TerrainSnowApplied = snowy;
+                }
+            }
 
+            if (!stateChanged) return;
             if (currentType == WeatherType.Rain && currentIntensity > 0.1f)
                 WeatherSounds.PlayRain(currentIntensity);
             else
             {
                 WeatherSounds.StopRain();
                 ThunderTimer = 0f;
-            }
-
-            if (vm?.Context?.Blueprint?.Terrain != null)
-            {
-                if (currentType == WeatherType.Snow && currentIntensity > 0.1f)
-                {
-                    // if it's snowing, make the grass snowy
-                    if (!TerrainSnowApplied)
-                    {
-                        var terrain = vm.Context.Blueprint.Terrain;
-                        terrain.ForceSnow(0);
-                        terrain.UpdateLotType();
-                        terrain.TerrainDirty = true;
-                        TerrainSnowApplied = true;
-                    }
-                }
-                else
-                {   // remove it when it stops #TODO, don't do this on snow vacation lots
-                    if (TerrainSnowApplied)
-                    {
-                        var terrain = vm.Context.Blueprint.Terrain;
-                        terrain.ForceSnow(1);
-                        terrain.UpdateLotType();
-                        terrain.TerrainDirty = true;
-                        TerrainSnowApplied = false;
-                    }
-                }
             }
 
             LastWeatherType = currentType;
@@ -888,6 +894,7 @@ namespace SimiOS.Client.UI.Screens
             LastWeatherType = WeatherType.Rain;
             LastThunder = false;
             TerrainSnowApplied = false;
+            SnowCheck = 59;
             ThunderTimer = 0f;
             PendingWeatherData = null;
 

@@ -137,7 +137,7 @@ namespace FSO.LotView.Model
             {
                 bool isFaded = false;
                 //is the new weather different enough? does the old one need to be refreshed?
-                if (Current != null && (Current.Time > 100 || Math.Abs(Current.WeatherIntensity - WeatherIntensity) > 0.04f))
+                if (Current != null && (Current.Mode != ptype || Current.Time > 100 || Math.Abs(Current.WeatherIntensity - WeatherIntensity) > 0.04f))
                 {
                     Current.FadeProgress = 0;
                     isFaded = true;

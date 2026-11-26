@@ -36,6 +36,8 @@ namespace FSO.LotView.Components
         private IndexBuffer TGridIndexBuffer;
         public VertexBuffer VertexBuffer;
         public float Alpha = 1f;
+        // Wet ground darkens smoothly after rain; kept separate from the terrain data.
+        public float WeatherWetness;
 
         private TerrainType LightType = TerrainType.GRASS;
         /// <summary>
@@ -95,6 +97,27 @@ namespace FSO.LotView.Components
             Bp.SM64?.UpdateTerrain();
         }
 
+        private TerrainType? SeasonalOriginalLight;
+        private TerrainType SeasonalOriginalDark;
+
+        public void SetSeasonalSnow(bool snow)
+        {
+            if (snow && !SeasonalOriginalLight.HasValue)
+            {
+                SeasonalOriginalLight = LightType;
+                SeasonalOriginalDark = DarkType;
+                ForceSnow(0);
+            }
+            else if (!snow && SeasonalOriginalLight.HasValue)
+            {
+                LightType = SeasonalOriginalLight.Value;
+                DarkType = SeasonalOriginalDark;
+                SeasonalOriginalLight = null;
+            }
+            UpdateLotType();
+            TerrainDirty = true;
+        }
+
         public void ForceSnow(float type)
         {
             switch (type)
@@ -121,7 +144,7 @@ namespace FSO.LotView.Components
                     break;
                 default: // Winter
                     if (LightType == TerrainType.GRASS || LightType == TerrainType.SAND) LightType = TerrainType.SNOW;
-                    if (DarkType == TerrainType.SAND) DarkType = TerrainType.SNOW;
+                    if (DarkType == TerrainType.GRASS || DarkType == TerrainType.SAND) DarkType = TerrainType.SNOW;
                     break;
             }
         }
@@ -423,6 +446,92 @@ namespace FSO.LotView.Components
         /// </summary>
         /// <param name="device"></param>
         /// <param name="world"></param>
+        public readonly List<Vector2> FallenLeafTrees = new List<Vector2>();
+
+        // Flat translucent pools are drawn on outdoor ground, after the terrain.
+        private void DrawRainPuddles(GraphicsDevice device, WorldState world, Matrix worldMatrix)
+        {
+            if ((WeatherWetness < 0.12f && FallenLeafTrees.Count == 0) || GroundHeight == null || Bp.RoomMap == null || Bp.RoomMap[0] == null) return;
+            var vertices = new List<VertexPositionColor>();
+            var opacity = Math.Min(1f, (WeatherWetness - 0.12f) / 0.5f);
+            var indoor = Bp.GetIndoors();
+            for (int y = 1; y < Size.Height - 1; y++)
+            for (int x = 1; x < Size.Width - 1; x++)
+            {
+                var hash = unchecked((uint)(x * 73856093 ^ y * 19349663));
+                hash ^= hash >> 13; hash *= 1274126177u; hash ^= hash >> 16;
+                if (indoor[x + y * Bp.Width] != 0) continue;
+                float tx = x + 0.25f + ((hash >> 8) & 255) / 510f;
+                float ty = y + 0.25f + ((hash >> 16) & 255) / 510f;
+                float height = GetElevationPoint(x, y) + 0.035f;
+                if (FallenLeafTrees.Count > 0)
+                {
+                    var nearTree = false;
+                    foreach (var tree in FallenLeafTrees)
+                    {
+                        var dx = tree.X - tx; var dy = tree.Y - ty;
+                        if (dx * dx + dy * dy < 8f) { nearTree = true; break; }
+                    }
+                    if (nearTree)
+                    {
+                        // Small, varied leaf shapes remain anchored to the ground.
+                        for (var n = 0; n < 4; n++)
+                        {
+                            var h = unchecked(hash + (uint)(n * 2654435761L));
+                            h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+                            var lx = (x + 0.1f + ((h >> 8) & 255) / 320f) * 3f;
+                            var lz = (y + 0.1f + ((h >> 16) & 255) / 320f) * 3f;
+                            var leaf = h % 3 == 0 ? new Color(173, 86, 31, 210) :
+                                h % 3 == 1 ? new Color(207, 151, 37, 210) : new Color(145, 66, 31, 210);
+                            var centerLeaf = new Vector3(lx, height + 0.004f, lz);
+                            var size = 0.09f + (h & 7) * 0.012f;
+                            vertices.Add(new VertexPositionColor(centerLeaf + new Vector3(-size, 0, 0), leaf));
+                            vertices.Add(new VertexPositionColor(centerLeaf + new Vector3(size, 0, size * 0.45f), leaf));
+                            vertices.Add(new VertexPositionColor(centerLeaf + new Vector3(size * 0.25f, 0, -size * 0.65f), leaf));
+                        }
+                    }
+                }
+                if (WeatherWetness < 0.12f || hash % 19 != 0) continue;
+                float rx = 0.75f + ((hash >> 4) & 7) * 0.09f;
+                float rz = 0.35f + ((hash >> 12) & 7) * 0.06f;
+                var color = new Color(90, 135, 160, (int)(Math.Min(0.55f, opacity * 0.5f) * 255));
+                var edge = new Color(90, 135, 160, 0);
+                var center = new Vector3(tx * 3f, height, ty * 3f);
+                for (int i = 0; i < 12; i++)
+                {
+                    var a = i * MathHelper.TwoPi / 12;
+                    var b = (i + 1) * MathHelper.TwoPi / 12;
+                    vertices.Add(new VertexPositionColor(center, color));
+                    vertices.Add(new VertexPositionColor(center + new Vector3((float)Math.Cos(a) * rx, 0, (float)Math.Sin(a) * rz), edge));
+                    vertices.Add(new VertexPositionColor(center + new Vector3((float)Math.Cos(b) * rx, 0, (float)Math.Sin(b) * rz), edge));
+                }
+            }
+            if (vertices.Count == 0) return;
+            // Use the terrain effect so the colour and depth targets both receive ground depth.
+            // Cars, Sims and objects can then occlude these marks correctly.
+            var surface = new TerrainParallaxVertex[vertices.Count];
+            for (var i = 0; i < vertices.Count; i++)
+                surface[i] = new TerrainParallaxVertex(vertices[i].Position, vertices[i].Color.ToVector4(), Vector2.Zero, 0f, Vector3.Up);
+            var blend = device.BlendState;
+            var depth = device.DepthStencilState;
+            var raster = device.RasterizerState;
+            device.BlendState = BlendState.NonPremultiplied;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            Effect.World = worldMatrix;
+            Effect.View = world.View;
+            Effect.Projection = world.Projection;
+            Effect.UseTexture = false;
+            Effect.IgnoreColor = false;
+            Effect.SetTechnique(GrassTechniques.DrawBase);
+            var passIndex = world.CameraMode == CameraRenderMode._3D ? 2 : WorldConfig.Current.PassOffset;
+            Effect.CurrentTechnique.Passes[passIndex].Apply();
+            device.DrawUserPrimitives(PrimitiveType.TriangleList, surface, 0, surface.Length / 3);
+            device.BlendState = blend;
+            device.DepthStencilState = depth;
+            device.RasterizerState = raster;
+        }
+
         public override void Draw(GraphicsDevice device, WorldState world){
             var _3d = world.CameraMode == CameraRenderMode._3D;
             var nonIso = world.CameraMode != CameraRenderMode._2D;
@@ -442,10 +551,10 @@ namespace FSO.LotView.Components
             device.RasterizerState = RasterizerState.CullNone;
             PPXDepthEngine.RenderPPXDepth(Effect, true, (depthMode) =>
             {
-            Effect.LightGreen = LightGreen.ToVector4();
-            Effect.DarkGreen = DarkGreen.ToVector4();
-            Effect.DarkBrown = DarkBrown.ToVector4();
-            Effect.LightBrown = LightBrown.ToVector4();
+            Effect.LightGreen = LightGreen.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.DarkGreen = DarkGreen.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.DarkBrown = DarkBrown.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.LightBrown = LightBrown.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
                 var light = new Vector3(0.3f, 1, -0.3f);
 
             Effect.LightVec = LightVec;
@@ -595,6 +704,9 @@ namespace FSO.LotView.Components
                     }
                     device.DepthStencilState = depth;
                 }
+
+                if (world.BuildMode == 0 && (WeatherWetness > 0.12f || FallenLeafTrees.Count > 0))
+                    DrawRainPuddles(device, world, worldmat);
 
                 if (GridPrimitives > 0 && world.BuildMode > 0)
                 {
@@ -774,10 +886,10 @@ namespace FSO.LotView.Components
             device.BlendState = BlendState.NonPremultiplied;
             //device.RasterizerState = RasterizerState.CullNone;
 
-            Effect.LightGreen = LightGreen.ToVector4();
-            Effect.DarkGreen = DarkGreen.ToVector4();
-            Effect.DarkBrown = DarkBrown.ToVector4();
-            Effect.LightBrown = LightBrown.ToVector4();
+            Effect.LightGreen = LightGreen.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.DarkGreen = DarkGreen.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.DarkBrown = DarkBrown.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
+            Effect.LightBrown = LightBrown.ToVector4() * new Vector4(1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f - 0.48f * WeatherWetness, 1f);
             var light = new Vector3(0.3f, 1, -0.3f);
 
             Effect.LightVec = LightVec;

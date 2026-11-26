@@ -247,7 +247,7 @@ namespace FSO.LotView.Components
                 rot.Up = new Vector3(0, 1, 0);
                 var invxz = (cam3d)?Matrix.Invert(rot): Matrix.Identity;
                 effect.Parameters["InvXZRotation"].SetValue(invxz * Matrix.CreateScale(0.5f));
-                effect.Parameters["SubColor"].SetValue(Bp.OutsideColor.ToVector4() * 0.6f * opacity);
+                effect.Parameters["SubColor"].SetValue(Bp.OutsideColor.ToVector4() * 0.1f * opacity);
             } else
             {
                 effect.Parameters["SubColor"].SetValue(Vector4.Zero);
@@ -331,8 +331,8 @@ namespace FSO.LotView.Components
                     effect.Parameters["Parameters4"].SetValue(new Vector4((cam3d)?0.66f:0.8f, 0f, 0f, 0f));
                     break;
                 case ParticleType.RAIN:
-                    effect.Parameters["Parameters1"].SetValue(new Vector4(Volume.Min.Y, Volume.Max.Y - Volume.Min.Y, 0.20f, 0.01f)); //0.1f
-                    effect.Parameters["Parameters2"].SetValue(new Vector4(30f, 10f, 10f, ((cam3d || Indoors == null)? 0.3f:1f)));
+                    effect.Parameters["Parameters1"].SetValue(new Vector4(Volume.Min.Y, Volume.Max.Y - Volume.Min.Y, 0.20f, 0.01f));
+                    effect.Parameters["Parameters2"].SetValue(new Vector4(30f, 10f, 10f, ((cam3d || Indoors == null)? 0.3f:0.65f)));
                     effect.Parameters["Parameters3"].SetValue(new Vector4(Volume.Min.X, Volume.Max.X - Volume.Min.X, Volume.Min.Z, Volume.Max.Z - Volume.Min.Z));
                     break;
                 //(deltax, deltay, deltaz, gravity)

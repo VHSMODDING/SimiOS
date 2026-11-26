@@ -66,6 +66,102 @@ namespace FSO.LotView.Utils
 
         protected ComponentRenderMode _Dirty = ComponentRenderMode.Both;
         private bool _TextureDirty = true;
+        // Seasonal variants are private to this renderer: original object textures stay untouched.
+        private int foliageSeason;
+        private readonly List<Texture2D> foliageTextures = new List<Texture2D>();
+        public int FoliageSeason
+        {
+            get => foliageSeason;
+            set
+            {
+                if (foliageSeason == value) return;
+                foliageSeason = value;
+                _TextureDirty = true;
+                _Dirty |= ComponentRenderMode._2D;
+            }
+        }
+
+        private static bool IsGreenLeaf(Color c) =>
+            c.A > 0 && c.G >= 18 && c.G > c.R * 1.08f && c.G > c.B * 1.06f;
+
+        // Build a small branch skeleton inside the original canopy. Transparent pixels remain
+        // transparent and the existing depth map still matches the original sprite.
+        private static bool MakeWinterBranches(Color[] pixels, int width, int height)
+        {
+            var minX = width; var minY = height; var maxX = -1; var maxY = -1; var leaves = 0;
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                if (!IsGreenLeaf(pixels[y * width + x])) continue;
+                leaves++;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+            }
+            if (leaves < 40 || maxX - minX < 6 || maxY - minY < 6) return false;
+            var spanX = maxX - minX; var spanY = maxY - minY;
+            var center = (minX + maxX) * 0.5f;
+            // Normalised branch endpoints fit each sprite's own canopy rather than a fixed size.
+            var segments = new (float x0, float y0, float x1, float y1, float thickness)[]
+            {
+                (center, maxY, center, minY + spanY * 0.06f, 1.7f),
+                (center, minY + spanY * 0.82f, minX + spanX * 0.08f, minY + spanY * 0.30f, 1.25f),
+                (center, minY + spanY * 0.79f, minX + spanX * 0.92f, minY + spanY * 0.27f, 1.25f),
+                (center, minY + spanY * 0.60f, minX + spanX * 0.20f, minY + spanY * 0.10f, 0.75f),
+                (center, minY + spanY * 0.58f, minX + spanX * 0.78f, minY + spanY * 0.08f, 0.75f),
+                (minX + spanX * 0.25f, minY + spanY * 0.50f, minX + spanX * 0.08f, minY + spanY * 0.15f, 0.55f),
+                (minX + spanX * 0.75f, minY + spanY * 0.48f, minX + spanX * 0.92f, minY + spanY * 0.12f, 0.55f)
+            };
+            float scale = Math.Max(0.65f, spanX / 120f);
+            for (var y = minY; y <= maxY; y++)
+            for (var x = minX; x <= maxX; x++)
+            {
+                var index = y * width + x;
+                var leaf = pixels[index];
+                if (!IsGreenLeaf(leaf)) continue;
+                var branch = false;
+                foreach (var segment in segments)
+                {
+                    var dx = segment.x1 - segment.x0; var dy = segment.y1 - segment.y0;
+                    var length2 = dx * dx + dy * dy;
+                    var t = length2 == 0 ? 0 : Math.Clamp(((x - segment.x0) * dx + (y - segment.y0) * dy) / length2, 0f, 1f);
+                    var ex = x - (segment.x0 + dx * t); var ey = y - (segment.y0 + dy * t);
+                    var radius = Math.Max(0.55f, segment.thickness * scale * (1f - t * 0.55f));
+                    if (ex * ex + ey * ey <= radius * radius) { branch = true; break; }
+                }
+                if (branch)
+                {
+                    var brightness = Math.Min(leaf.A, Math.Clamp((int)(leaf.G * 0.72f), 35, 150));
+                    pixels[index] = new Color(brightness, (int)(brightness * 0.87f), (int)(brightness * 0.70f), (int)leaf.A);
+                }
+                else pixels[index] = Color.Transparent;
+            }
+            return true;
+        }
+
+        private Texture2D SeasonalTexture(Texture2D source, GraphicsDevice device)
+        {
+            if (foliageSeason == 0 || source.Format != SurfaceFormat.Color) return source;
+            var pixels = new Color[source.Width * source.Height];
+            source.GetData(pixels);
+            var changed = false;
+            if (foliageSeason == 2)
+                changed = MakeWinterBranches(pixels, source.Width, source.Height);
+            else
+            {
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var c = pixels[i];
+                    if (!IsGreenLeaf(c)) continue;
+                    pixels[i] = new Color((byte)Math.Min(c.A, c.G * 1.10f), (byte)(c.G * 0.66f), (byte)(c.B * 0.55f), c.A);
+                    changed = true;
+                }
+            }
+            if (!changed) return source;
+            var texture = new Texture2D(device, source.Width, source.Height, false, SurfaceFormat.Color) { Tag = source.Tag };
+            texture.SetData(pixels);
+            foliageTextures.Add(texture);
+            return texture;
+        }
 
         private Direction _Direction;
 
@@ -183,7 +279,7 @@ namespace FSO.LotView.Utils
                                 }
                             }
                             var sprite = new _2DStandaloneSprite(); //do not use sprite pool for DGRP, since we can reliably remember our own sprites.
-                            sprite.Pixel = texture.Pixel;
+                            sprite.Pixel = SeasonalTexture(texture.Pixel, world.Device);
                             sprite.Depth = texture.ZBuffer;
                             if (texture.ZBuffer != null)
                             {
@@ -424,6 +520,8 @@ namespace FSO.LotView.Utils
 
         public void Dispose()
         {
+            foreach (var texture in foliageTextures) texture.Dispose();
+            foliageTextures.Clear();
             foreach (var item in Items)
             {
                 item.Sprite.Dispose();

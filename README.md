@@ -43,5 +43,9 @@ never have been done. The full list of contributors is on the
 [FreeSO](https://github.com/riperiperi/FreeSO/graphs/contributors) and
 [Simitone](https://github.com/riperiperi/Simitone/graphs/contributors) repositories, and in the game's credits.
 
+SimiOS's weather and seasons are inspired by [Plumbob Engine](https://github.com/testinglol/plumbob-engine),
+created by [testinglol](https://github.com/testinglol). Plumbob Engine is distributed under the MIT License;
+its copyright and license notice is included in [Plumbob-Engine-MIT.txt](Client/SimiOS/SimiOS.Client/Content/Licenses/Plumbob-Engine-MIT.txt).
+
 The Sims and The Sims Online are trademarks of Electronic Arts. SimiOS is not affiliated with or endorsed by
 Electronic Arts.
