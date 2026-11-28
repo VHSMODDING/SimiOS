@@ -13,9 +13,7 @@ using System;
 namespace SimiOS.Client.UI.Controls
 {
     /// <summary>
-    /// The start menu's update button (bottom right): a round button with two arrows going round. They turn while
-    /// SimiOS looks for an update or downloads one; a dot shows when an update is ready to install. A click installs
-    /// it (after asking), or looks again. A line beside it says where things stand.
+    /// The start menu update button checks for releases and offers to install them.
     /// </summary>
     public class UIUpdateButton : UIContainer
     {
@@ -52,11 +50,12 @@ namespace SimiOS.Client.UI.Controls
             var latest = UpdateService.Latest?.Version;
             switch (UpdateService.State)
             {
+                case UpdateService.UpdateState.Idle: Status.Caption = Lang.T("Cliquer pour rechercher une mise à jour", "Click to check for updates"); break;
                 case UpdateService.UpdateState.Checking: Status.Caption = Lang.T("Recherche de mises à jour…", "Looking for updates…"); break;
                 case UpdateService.UpdateState.Available: Status.Caption = Lang.T("Mise à jour disponible · " + latest + " (cliquer pour installer)", "Update available · " + latest + " (click to install)"); break;
                 case UpdateService.UpdateState.Downloading: Status.Caption = Lang.T("Téléchargement… ", "Downloading… ") + (int)(UpdateService.Progress * 100) + " %"; break;
                 case UpdateService.UpdateState.Installing: Status.Caption = Lang.T("Installation…", "Installing…"); break;
-                case UpdateService.UpdateState.Failed: Status.Caption = Hovered ? Lang.T("Pas de réponse du serveur : cliquer pour réessayer", "No answer from the server: click to try again") : ""; break;
+                case UpdateService.UpdateState.Failed: Status.Caption = Hovered ? Lang.T("Vérification impossible : cliquer pour réessayer", "Unable to check: click to retry") : ""; break;
                 default: Status.Caption = Lang.T("Version à jour · " + SimiOSVersion.Current, "Up to date · " + SimiOSVersion.Current); break;
             }
         }

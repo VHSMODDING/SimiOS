@@ -13,8 +13,7 @@ namespace SimiOS.Client
     public static class SimiOSVersion
     {
         /// <summary>
-        /// The current version of SimiOS. Packaging/publish-update.sh sets it when publishing an update
-        /// (the game compares it with the server's latest.json, Services/UpdateService).
+        /// The current version of SimiOS, compared with the latest GitHub release tag.
         /// </summary>
         public const string Current = "1.1.6";
     }

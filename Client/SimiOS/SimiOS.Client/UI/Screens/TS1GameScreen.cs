@@ -271,7 +271,7 @@ namespace SimiOS.Client.UI.Screens
                 }
                 else NeighSelection(mode);
 
-                //an update on SimiOS's server? once per launch (the menu's update button shows the result); test runs
+                //an update on GitHub? once per launch (the menu's update button shows the result); test runs
                 //stay offline unless SIMIOS_TEST_UPDATE is set
                 if (SimiOS.Client.Services.UpdateService.State == SimiOS.Client.Services.UpdateService.UpdateState.Idle
                     && (!TestMode.Enabled || Environment.GetEnvironmentVariable("SIMIOS_TEST_UPDATE") != null))

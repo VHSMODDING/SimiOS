@@ -16,19 +16,11 @@ using System.Threading.Tasks;
 
 namespace SimiOS.Client.Services
 {
-    /// <summary>
-    /// SimiOS updates, from the player's own server (UPDATE_URL):
-    ///   latest.json      the newest version: its number, notes, and one package per platform (file, size, SHA-256)
-    ///   latest.json.sig  latest.json signed with the publisher's private key (ECDSA P-256, base64)
-    ///   the packages     SimiOS-x.y.z-mac.zip (the app) and SimiOS-Setup-x.y.z.exe (the Windows installer)
-    /// The site is HTTPS, and on top of that nothing is trusted unless latest.json's signature matches the public key built
-    /// into the game, and a downloaded package's SHA-256 matches the one in that signed file.
-    /// Published with Packaging/publish-update.sh. Checked at each launch; installing is the player's choice.
-    /// </summary>
+    /// <summary>Installs signed update packages published as GitHub Release assets.</summary>
     public static class UpdateService
     {
-        /// <summary>The update folder on SimiOS's server (SIMIOS_UPDATE_URL replaces it for tests).</summary>
-        public static readonly string UPDATE_URL = Environment.GetEnvironmentVariable("SIMIOS_UPDATE_URL") ?? "https://www.lutralink.com/UpdateSimiOS/";
+        private const string API_URL = "https://api.github.com/repos/VHSMODDING/SimiOS/releases/latest";
+        private const string RELEASE_URL = "https://github.com/VHSMODDING/SimiOS/releases/download/";
 
         /// <summary>The publisher's public key (its private half stays on the publisher's computer, ~/.simios/update-key.pem).</summary>
         private const string PUBLIC_KEY = @"-----BEGIN PUBLIC KEY-----
@@ -43,8 +35,6 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
             [JsonProperty("file")] public string File;
             [JsonProperty("sha256")] public string Sha256;
             [JsonProperty("size")] public long Size;
-            /// <summary>Where to download it, relative to UPDATE_URL (the server's gate, simios/get.php); else the file beside latest.json.</summary>
-            [JsonProperty("url")] public string Url;
         }
 
         public class Manifest
@@ -59,12 +49,6 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
             public Package ForThisComputer => OperatingSystem.IsMacOS() ? Mac : OperatingSystem.IsWindows() ? Windows : null;
         }
 
-        /// <summary>
-        /// The game's key for the server's gate (simios/get.php, which keeps the game's files from direct links: only
-        /// the site's code or this key get them). The server only holds its SHA-256.
-        /// </summary>
-        private const string DOWNLOAD_KEY = "REVOKED_SERVER_KEY";
-
         public static UpdateState State { get; private set; } = UpdateState.Idle;
         public static Manifest Latest { get; private set; }
         /// <summary>Download progress, 0 to 1.</summary>
@@ -74,11 +58,9 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
         public static event Action Changed;
 
         private static readonly HttpClient Http = MakeClient();
+        private static string ReleaseBase;
 
-        /// <summary>
-        /// The client says who it is: the server's protection (o2switch's Tiger Protect) answers 429 "too many requests"
-        /// to any request without a User-Agent.
-        /// </summary>
+        /// <summary>GitHub requires a User-Agent for API requests.</summary>
         private static HttpClient MakeClient()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
@@ -103,19 +85,22 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
             {
                 try
                 {
-                    var stamp = "?t=" + DateTime.UtcNow.Ticks; //(no stale copy from a cache on the way)
-                    using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                    using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30)))
                     {
-                        var json = await Http.GetByteArrayAsync(UPDATE_URL + "latest.json" + stamp, cts.Token);
-                        var sig = (await Http.GetStringAsync(UPDATE_URL + "latest.json.sig" + stamp, cts.Token)).Trim();
-                        if (!Verify(json, Convert.FromBase64String(sig))) { Set(UpdateState.Failed, "signature"); return; }
+                        var releaseJson = await Http.GetStringAsync(API_URL, cts.Token);
+                        var release = JsonConvert.DeserializeObject<Release>(releaseJson);
+                        if (string.IsNullOrWhiteSpace(release?.Tag)) throw new FormatException("Missing release tag");
+                        var baseUrl = RELEASE_URL + Uri.EscapeDataString(release.Tag) + "/";
+                        var json = await Http.GetByteArrayAsync(baseUrl + "latest.json", cts.Token);
+                        var sig = (await Http.GetStringAsync(baseUrl + "latest.json.sig", cts.Token)).Trim();
+                        if (!Verify(json, Convert.FromBase64String(sig))) throw new Exception("Invalid update signature");
                         var manifest = JsonConvert.DeserializeObject<Manifest>(Encoding.UTF8.GetString(json));
+                        if (manifest?.Version == null || !System.Text.RegularExpressions.Regex.IsMatch(manifest.Version, @"^\d+\.\d+\.\d+(?:\.\d+)?$") || release.Tag.TrimStart('v', 'V') != manifest.Version)
+                            throw new FormatException("Release and manifest versions differ");
                         Latest = manifest;
-                        var newer = manifest?.Version != null && Compare(manifest.Version, SimiOSVersion.Current) > 0 && manifest.ForThisComputer != null;
+                        ReleaseBase = baseUrl;
+                        var newer = Compare(manifest.Version, SimiOSVersion.Current) > 0 && manifest.ForThisComputer != null;
                         Set(newer ? UpdateState.Available : UpdateState.UpToDate);
-                        Utils.TestMode.Log("update: server has " + manifest?.Version + ", this is " + SimiOSVersion.Current + " -> " + State);
-                        //(tests: SIMIOS_TEST_UPDATE=install installs it at once)
-                        if (newer && Environment.GetEnvironmentVariable("SIMIOS_TEST_UPDATE") == "install") GameThread.NextUpdate(_ => Install());
                     }
                 }
                 catch (Exception e)
@@ -123,6 +108,11 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
                     Set(UpdateState.Failed, e.Message); //(no network, no update published yet...: the game carries on)
                 }
             });
+        }
+
+        private class Release
+        {
+            [JsonProperty("tag_name")] public string Tag;
         }
 
         private static bool Verify(byte[] data, byte[] signature)
@@ -168,9 +158,10 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEujQasUCa+CTCpXdq9Jrq+fM0zxRL
                     if (Directory.Exists(dir)) Directory.Delete(dir, true);
                     Directory.CreateDirectory(dir);
                     var file = Path.Combine(dir, Path.GetFileName(package.File));
-                    var url = string.IsNullOrEmpty(package.Url) ? new Uri(new Uri(UPDATE_URL), Uri.EscapeDataString(package.File)) : new Uri(new Uri(UPDATE_URL), package.Url);
+                    if (string.IsNullOrWhiteSpace(package.File) || Path.GetFileName(package.File) != package.File)
+                        throw new FormatException("Invalid package name");
+                    var url = new Uri(ReleaseBase + Uri.EscapeDataString(package.File));
                     var request = new HttpRequestMessage(HttpMethod.Get, url);
-                    request.Headers.Add("X-SimiOS-Key", DOWNLOAD_KEY);
                     using (var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
                     {
                         response.EnsureSuccessStatusCode();
