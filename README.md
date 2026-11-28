@@ -102,4 +102,4 @@ The Sims and The Sims Online are trademarks of Electronic Arts. SimiOS is not af
 
 ## License
 
-SimiOS is distributed under the [Mozilla Public License 2.0](LICENSE.md). Third-party components and assets may have their own licenses and notices, which must be retained. The source for a release should remain available alongside the executable.
+SimiOS is distributed under the [Mozilla Public License 2.0](LICENSE). Third-party components and assets may have their own licenses and notices, which must be retained. The source for a release should remain available alongside the executable.
