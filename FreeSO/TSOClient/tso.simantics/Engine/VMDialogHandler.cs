@@ -249,7 +249,8 @@ namespace FSO.SimAntics.Engine
                                     var level = VMMemory.GetBigVariable(context, Scopes.VMVariableScope.Local, values[1]);
                                     var jobStr = Content.Content.Get().Jobs.JobStrings(
                                         (short)VMMemory.GetBigVariable(context, Scopes.VMVariableScope.Local, values[0]));
-                                    if (jobStr != null) output.Append(jobStr.GetString(level*3+((cmdString=="JobDesc:")?3:4)));
+                                    //work.iff's career strings: 0 track, 1-2 offers, then per level (from 0, the first job) its title and description
+                                    if (jobStr != null && level >= 0) output.Append(jobStr.GetString(level * 2 + ((cmdString == "JobDesc:") ? 4 : 3)));
                                     break;
                                 case "Param:":
                                     output.Append(VMMemory.GetBigVariable(context, Scopes.VMVariableScope.Parameters, values[0]).ToString()); break;

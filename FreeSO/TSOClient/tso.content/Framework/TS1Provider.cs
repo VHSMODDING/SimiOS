@@ -22,6 +22,27 @@ namespace FSO.Content.Framework
             { ".cfp", new string[] { "GameData/Skins/", "Downloads/" } } //custom animations put their .cfp next to the .cmx in Skins, as TS1 reads them
         };
 
+        /// <summary>
+        /// Objects in an archive named *_overrides.far (shipped in Content/TS1Extra) replace the game's file of the same
+        /// name, wherever that one is: "The Sims: Seasons" draws every tree, shrub and flower for each season, in new
+        /// Trees.iff, Plants.iff... files (seasons_overrides.far).
+        /// </summary>
+        private static void ApplyOverrides(string ext, Dictionary<string, IContentReference> result)
+        {
+            if (ext != ".iff") return;
+            var mine = new Dictionary<string, string>(); //short name -> key
+            foreach (var item in result)
+                if (item.Value is Far1ProviderEntry<object> far && (far.Archive?.FilePath ?? "").EndsWith("_overrides.far", StringComparison.OrdinalIgnoreCase))
+                    mine[Path.GetFileName(far.FarEntry.Filename.Replace('\\', '/')).ToLowerInvariant()] = item.Key;
+            if (mine.Count == 0) return;
+            foreach (var key in new List<string>(result.Keys))
+            {
+                var entry = result[key];
+                var name = Path.GetFileName((entry is Far1ProviderEntry<object> f ? f.FarEntry.Filename : entry.ToString()).Replace('\\', '/')).ToLowerInvariant();
+                if (mine.TryGetValue(name, out var keep) && keep != key) result.Remove(key);
+            }
+        }
+
         private Dictionary<string, FileProvider<object>> FileProvidersByRegex = new Dictionary<string, FileProvider<object>>();
 
         public TS1Provider(Content contentManager)
@@ -68,7 +89,11 @@ namespace FSO.Content.Framework
                 }
             }
 
-            if (entries == null) return result;
+            if (entries == null)
+            {
+                ApplyOverrides(ext, result);
+                return result;
+            }
             foreach (var entry in entries)
             {
                 var name = Path.GetFileName(entry.FarEntry.Filename.ToLowerInvariant().Replace('\\', '/'));
@@ -79,6 +104,7 @@ namespace FSO.Content.Framework
                 var archive = entry.Archive.FilePath.Replace('\\', '/').ToLowerInvariant();
                 result[archive + "\n" + entry.FarEntry.Filename.ToLowerInvariant()] = entry;
             }
+            ApplyOverrides(ext, result);
 
             /*
             var entries3 = FileProvider.GetEntriesForExtension(ext);

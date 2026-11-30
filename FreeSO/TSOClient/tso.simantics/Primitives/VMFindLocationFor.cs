@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using FSO.SimAntics.Engine;
 using FSO.Files.Utils;
 using FSO.SimAntics.Model;
@@ -65,9 +66,129 @@ namespace FSO.SimAntics.Primitives
                             return VMPrimitiveExitCode.GOTO_TRUE;
                     }
                     return VMPrimitiveExitCode.GOTO_FALSE;
+                case 7:
+                case 8:
+                case 9:
+                case 10:
+                case 11:
+                    //"The Sims: Seasons" (fan expansion): snow drifts, leaf piles and snow angels
+                    return FindSnowLocation(obj, operand.UseLocalAsRef ? refObj : null, context.VM.Context, operand.Mode)
+                        ? VMPrimitiveExitCode.GOTO_TRUE : VMPrimitiveExitCode.GOTO_FALSE;
             }
 
             return VMPrimitiveExitCode.GOTO_FALSE;
+        }
+
+        // ---- "The Sims: Seasons" modes, after its engine mod (SimsModLoader mods/seasons, Seasons_FindGoodLocation) ----
+        //  7 OutdoorFloor: a random free outdoor tile with a floor (patio, path, sidewalk)
+        //  8 OutdoorOffRoad: a free outdoor tile, floor or not; nearest to the reference object when given, else random
+        //  9 / 10 OutdoorGround(Small): bare outdoor ground with a snow angel's footprint (adult / child) behind it
+        // 11 OnRoad: no move, true when the object stands on the road
+        // The road never gets snow (cars and the school bus drive there): asphalt (floors 9..11), or a floored tile of the
+        // street strip outside the buildable area other than the sidewalk (12).
+        private static readonly int[][] AdultFootprint = { new[] { 0, 0 }, new[] { -1, 1 }, new[] { 0, 1 }, new[] { 1, 1 }, new[] { -1, 2 }, new[] { 0, 2 }, new[] { 1, 2 } };
+        private static readonly int[][] ChildFootprint = { new[] { 0, 0 }, new[] { -1, 1 }, new[] { 0, 1 }, new[] { 1, 1 }, new[] { 0, 2 } };
+        // tile steps for TS1 directions 0..7 (north, north east, ...), as FSO's Direction flags 1 << dir
+        private static readonly int[] DirX = { 0, 1, 1, 1, 0, -1, -1, -1 };
+        private static readonly int[] DirY = { -1, -1, 0, 1, 1, 1, 0, -1 };
+
+        private static bool IsRoadTile(VMArchitecture arch, int x, int y)
+        {
+            var floor = arch.GetFloor((short)x, (short)y, 1).Pattern;
+            if (floor >= 9 && floor <= 11) return true;
+            var area = arch.BuildableArea;
+            var inside = x >= area.X && y >= area.Y && x < area.X + area.Width && y < area.Y + area.Height;
+            return !inside && floor != 0 && floor != 12;
+        }
+
+        private static bool IsOutdoor(VMArchitecture arch, int x, int y)
+        {
+            var room = (ushort)arch.Rooms[0].Map[y * arch.Width + x];
+            return room < arch.RoomData.Count && arch.RoomData[room].IsOutside;
+        }
+
+        private static bool IsBareOutdoorGround(VMArchitecture arch, int x, int y)
+        {
+            if (x < 1 || y < 1 || x >= arch.Width - 1 || y >= arch.Height - 1) return false;
+            if (arch.GetFloor((short)x, (short)y, 1).Pattern != 0 || IsRoadTile(arch, x, y)) return false;
+            if (arch.GetWall((short)x, (short)y, 1).Segments != 0) return false; //no walls or fences inside the imprint
+            return IsOutdoor(arch, x, y);
+        }
+
+        private static void CellTile(int x, int y, int dir, int[] cell, out int cx, out int cy)
+        {
+            int back = (dir + 4) & 7, side = (dir + 2) & 7;
+            cx = x + cell[1] * DirX[back] + cell[0] * DirX[side];
+            cy = y + cell[1] * DirY[back] + cell[0] * DirY[side];
+        }
+
+        private static int DirIndex(Direction dir)
+        {
+            for (int i = 0; i < 8; i++) if ((int)dir == 1 << i) return i;
+            return 0;
+        }
+
+        public static bool FindSnowLocation(VMEntity obj, VMEntity near, VMContext context, int mode)
+        {
+            var arch = context.Architecture;
+            if (mode == 11)
+            {
+                var p = obj.Position;
+                return p.Level == 1 && p.TileX >= 0 && p.TileY >= 0 && p.TileX < arch.Width && p.TileY < arch.Height && IsRoadTile(arch, p.TileX, p.TileY);
+            }
+            var floorOnly = mode == 7;
+            var cells = mode == 9 ? AdultFootprint : mode == 10 ? ChildFootprint : new int[0][];
+            var dir = DirIndex(obj.Direction);
+            var guid = obj.Object.OBJ.GUID;
+            var others = new List<VMEntity>();
+            if (cells.Length > 0)
+                foreach (var ent in context.VM.Entities)
+                    if (ent != obj && ent.Object.OBJ.GUID == guid && ent.Position != LotTilePos.OUT_OF_WORLD) others.Add(ent);
+
+            var candidates = new List<(int x, int y)>();
+            for (int x = 1; x < arch.Width - 1; x++)
+            {
+                for (int y = 1; y < arch.Height - 1; y++)
+                {
+                    if (floorOnly && arch.GetFloor((short)x, (short)y, 1).Pattern == 0) continue;
+                    var ok = true;
+                    foreach (var cell in cells)
+                    {
+                        CellTile(x, y, dir, cell, out var cx, out var cy);
+                        if (!IsBareOutdoorGround(arch, cx, cy)) { ok = false; break; }
+                        foreach (var other in others)
+                        {
+                            //another imprint's footprint
+                            var od = DirIndex(other.Direction);
+                            foreach (var oc in AdultFootprint)
+                            {
+                                CellTile(other.Position.TileX, other.Position.TileY, od, oc, out var tx, out var ty);
+                                if (tx == cx && ty == cy) { ok = false; break; }
+                            }
+                            if (!ok) break;
+                        }
+                        if (!ok) break;
+                    }
+                    if (!ok || IsRoadTile(arch, x, y) || !IsOutdoor(arch, x, y)) continue;
+                    candidates.Add((x, y));
+                }
+            }
+            if (candidates.Count == 0) return false;
+            int start = 0;
+            if (near != null)
+            {
+                int nx = near.Position.TileX, ny = near.Position.TileY;
+                candidates = candidates.Select((c, i) => (c, i)).OrderBy(t => (t.c.x - nx) * (t.c.x - nx) + (t.c.y - ny) * (t.c.y - ny)).ThenBy(t => t.i).Select(t => t.c).ToList();
+            }
+            else start = (int)context.NextRandom((ulong)candidates.Count);
+            var flags = VMPlaceRequestFlags.AcceptSlots;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var c = candidates[(start + i) % candidates.Count];
+                if (obj.SetPosition(LotTilePos.FromBigTile((short)c.x, (short)c.y, 1), obj.Direction, context, flags).Status == VMPlacementError.Success)
+                    return true;
+            }
+            return false;
         }
 
         private static bool TileOccupied(VMContext context, LotTilePos pos)

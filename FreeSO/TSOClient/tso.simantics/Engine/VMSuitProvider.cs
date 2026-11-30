@@ -90,7 +90,14 @@ namespace FSO.SimAntics.Engine
             else code = (male ? "m" : "f") + code;
 
             VMOutfitReference toHandCopy = null;
-            switch (type)
+            if (id == FSO.SimAntics.Utils.VMSeasons.OutfitRainwear)
+            {
+                //"The Sims: Seasons": the Sim's raincoat; with none installed for it, everyday clothes
+                toHandCopy = FSO.SimAntics.Utils.VMSeasons.RainwearSuit(avatar.Object.OBJ.GUID, avatar.GetPersonData((VMPersonDataVariable)FSO.SimAntics.Utils.VMSeasons.PersonDataRainCoat), male, child, code, skn,
+                    avatar.GetPersonData((VMPersonDataVariable)VMAvatar.CostumeTrunkOffsetStore));
+                if (toHandCopy == null) return new VMOutfitReference(bodyStrings, false);
+            }
+            else switch (type)
             {
                 //todo: (tail etc), cockroach head
 
@@ -152,7 +159,14 @@ namespace FSO.SimAntics.Engine
                     break;
                 case VMPersonSuits.TS1Disco: //???
                 case VMPersonSuits.TS1Winter: //person strings 33 (w###)
-                    toHandCopy = new VMOutfitReference(bodyStrings.GetString(33), false);
+                    if (IsValid(bodyStrings.GetString(33))) toHandCopy = new VMOutfitReference(bodyStrings.GetString(33), false);
+                    else
+                    {
+                        //a Sim who never went to Vacation Island has no winter coat, but winter comes home with "The Sims:
+                        //Seasons": Vacation's coat #2, made for every body type and for children
+                        var winter = child ? ((male ? "m" : "f") + "cchd") : (code.Substring(0, 1) + "a" + code.Substring(1));
+                        toHandCopy = new VMOutfitReference("w502" + winter + "_winter2,BODY=w502" + winter + skn + "_winter2", false);
+                    }
                     break;
                 case VMPersonSuits.TS1HighFashion: //person strings 34 (h###)
                     toHandCopy = new VMOutfitReference(bodyStrings.GetString(34), false);

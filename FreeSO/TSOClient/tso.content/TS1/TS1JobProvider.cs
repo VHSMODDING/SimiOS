@@ -13,6 +13,18 @@ namespace FSO.Content.TS1
         public TS1JobProvider(TS1Provider provider)
         {
             JobResource = (IffFile)provider.Get("work.iff");
+            //"The Sims: Seasons" (fan expansion) adds careers 22..26 (SeasonsCareers.iff, in Content/TS1Extra/seasons_content.far)
+            try
+            {
+                if ((provider.Get("SeasonsCareers.iff") ?? provider.Get("seasonscareers.iff")) is IffFile extra)
+                {
+                    foreach (var carr in extra.List<CARR>() ?? new System.Collections.Generic.List<CARR>())
+                        if (JobResource.Get<CARR>(carr.ChunkID) == null && carr.Name != null) JobResource.AddChunk(carr); //(Name: read the chunk while its file is its parent)
+                    foreach (var str in extra.List<STR>() ?? new System.Collections.Generic.List<STR>())
+                        if (JobResource.Get<STR>(str.ChunkID) == null && str.Length >= 0) JobResource.AddChunk(str);
+                }
+            }
+            catch (System.Exception e) { System.Console.WriteLine("Seasons careers not loaded: " + e); }
             NumJobs = JobResource.List<CARR>().Count-1; //loads all jobs
         }
 
@@ -28,7 +40,8 @@ namespace FSO.Content.TS1
 
         public short SetToNext(short current)
         {
-            return (short)(JobResource.List<CARR>().FirstOrDefault(x => x.ChunkID > current)?.ChunkID ?? -1);
+            //in id order, without work.iff's placeholder 65535 (read as -1, it ended the list after career 10)
+            return (short)(JobResource.List<CARR>().Where(x => x.ChunkID > current && x.ChunkID < 0x8000).OrderBy(x => x.ChunkID).FirstOrDefault()?.ChunkID ?? -1);
         }
 
         public string JobOffer(short jobID, int jobLevel)

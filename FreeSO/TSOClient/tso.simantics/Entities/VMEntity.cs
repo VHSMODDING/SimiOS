@@ -221,7 +221,21 @@ namespace FSO.SimAntics
             RTTI = new VMEntityRTTI();
             var numAttributes = obj.OBJ.NumAttributes;
 
-            if (obj.OBJ.UsesFnTable == 0) EntryPoints = GenerateFunctionTable(obj.OBJ);
+            if (obj.OBJ.UsesFnTable == 0)
+            {
+                EntryPoints = GenerateFunctionTable(obj.OBJ);
+                //objects built with ts1-compiler (eg. "The Sims: Seasons") keep their entry points only in an OBJf and
+                //leave the flag clear; TS1 runs them anyway, so the OBJf's entries fill the table
+                var objf = obj.Resource.Get<OBJf>(obj.OBJ.ChunkID);
+                if (objf?.functions != null)
+                {
+                    for (int i = 0; i < Math.Min(EntryPoints.Length, objf.functions.Length); i++)
+                    {
+                        var f = objf.functions[i];
+                        if (f.ActionFunction != 0 || f.ConditionFunction != 0) EntryPoints[i] = f;
+                    }
+                }
+            }
             else
             {
                 var OBJfChunk = obj.Resource.Get<OBJf>(obj.OBJ.ChunkID); //objf has same id as objd

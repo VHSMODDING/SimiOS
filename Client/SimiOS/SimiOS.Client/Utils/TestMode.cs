@@ -1,4 +1,4 @@
-using FSO.Client;
+﻿using FSO.Client;
 using FSO.SimAntics;
 using FSO.SimAntics.Model;
 using FSO.SimAntics.NetPlay.Model.Commands;
@@ -101,6 +101,8 @@ namespace SimiOS.Client.Utils
             var message = (info.Message ?? "").Replace("\r", "").Replace("\n", " ");
             Log("dialog " + type + " \"" + info.Title + "\": " + message + " [id 0x" + info.DialogID.ToString("X16") + " caller " + info.Caller + " icon " + info.Icon + "]");
             if (!AutoDialogs) return false;
+            //the rain gear choice (clothing types 6 / 7) opens for real, so "gearchoice" can answer it
+            if (type == VMDialogType.TS1Clothes && info.Caller?.Thread != null && info.Caller.Thread.TempRegisters[0] >= 6) return false;
             if (info.Block) AnswerDialog(vm, info, type);
             return true;
         }
@@ -249,6 +251,7 @@ namespace SimiOS.Client.Utils
                     if ((DateTime.Now - NetStart2).TotalSeconds > 20)
                     {
                         Log("guest visiting: " + lotSims());
+                        Log("guest seasons: " + SeasonsLine(screen.vm));
                         PendingShot = Path.Combine(OutDir, "guest_visit.png");
                         //control: another Sim of ours (allowed), then one of the host's (refused)
                         var mineOther = screen.vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>().FirstOrDefault(x => screen.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && x != screen.SelectedAvatar);
@@ -276,6 +279,31 @@ namespace SimiOS.Client.Utils
                 case 8: if ((DateTime.Now - NetStart2).TotalSeconds > 58) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
                 case 20: if ((DateTime.Now - NetStart2).TotalSeconds > 15) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
                 case 30: if ((DateTime.Now - NetStart2).TotalSeconds > 8) { CityNet.Stop(); Quitting = true; FSO.Client.GameFacade.Game.Exit(); NetStep++; } break;
+            }
+        }
+        /// <summary>The "The Sims: Seasons" state of a lot, to compare the host's and a visitor's.</summary>
+        public static string SeasonsLine(FSO.SimAntics.VM vm)
+        {
+            if (vm == null) return "no lot";
+            var g = vm.GlobalState;
+            return "time " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes + " days=" + g[28] + " season=" + g[38] + " weather=" + g[39] + "/" + g[40]
+                + " snow=" + g[41] + "(" + g[50] + ") leaves=" + g[42] + "(" + g[51] + ") heartbeat=" + g[43] + " off=" + g[52] + " edition=0x" + g[20].ToString("X")
+                + " controllers=" + vm.Entities.Count(x => x.Object.OBJ.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID);
+        }
+        private static FSO.LotView.Model.LotTilePos? GoOutFrom;
+        private static List<FSO.SimAntics.VMEntity> SeasonsPlaced = new List<FSO.SimAntics.VMEntity>();
+        private static Dictionary<string, string> SeasonsUsed = new Dictionary<string, string>();
+        private static HashSet<string> SeasonsRan = new HashSet<string>();
+        /// <summary>seasonsuse: notes which queued interactions became active (called every frame while a test runs).</summary>
+        private static void TrackSeasonsRan(FSO.SimAntics.VM vm)
+        {
+            if (SeasonsUsed.Count == 0 || vm == null) return;
+            foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<FSO.SimAntics.VMAvatar>())
+            {
+                var act = sim.Thread?.ActiveAction;
+                if (act?.Callee == null) continue;
+                var key = act.Callee.MultitileGroup.BaseObject + " / " + act.Name;
+                if (SeasonsUsed.ContainsKey(key)) SeasonsRan.Add(key);
             }
         }
         private static DateTime NetStart2;
@@ -466,6 +494,7 @@ namespace SimiOS.Client.Utils
             var vm = screen.vm;
             if (Enabled && vm == null && screen.TS1NeighPanel?.Parent != null) { UpdateMap(screen); return; }
             if (!Enabled || vm == null || !vm.Ready) return;
+            TrackSeasonsRan(vm);
 
             //SIMIOS_TEST_MOTIVES=max: the household's needs stay full, so long tests don't tire them out (or kill them)
             //(not on a visitor's copy of a lot: changing it apart from the lot's host breaks the lockstep)
@@ -627,6 +656,199 @@ namespace SimiOS.Client.Utils
                     Log("weather date " + wClock.DayOfMonth + "/" + wClock.Month + "/" + wClock.Year + " " + wClock.Hours + "h house " + vm.GetGlobalValue(10)
                         + " data 0x" + wData.ToString("X4") + " manual " + ((wData >> 8) & 1) + " type " + ((wData >> 9) & 3) + " thunder " + ((wData >> 11) & 1) + " intensity " + (wData & 0xFF));
                     break;
+                case "seasons": //"The Sims: Seasons": the globals it shares with objects, the calendar and its controllers
+                    {
+                        var g = vm.GlobalState;
+                        var cal = FSO.SimAntics.Utils.VMSeasons.GetCalendar(vm);
+                        Log("seasons installed=" + FSO.SimAntics.Utils.VMSeasons.Installed + " globals=" + g.Length + " edition=0x" + g[20].ToString("X")
+                            + " days=" + g[28] + " season=" + g[38] + " weather=" + g[39] + " intensity=" + g[40] + " snow=" + g[41] + " leaves=" + g[42]
+                            + " heartbeat=" + g[43] + " winterwear=" + g[44] + " loaded=" + g[45] + " rainwear=" + g[48]
+                            + " controllerActive=" + FSO.SimAntics.Utils.VMSeasons.ControllerActive(vm)
+                            + " controllers=" + vm.Entities.Count(x => x.Object.OBJ.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID)
+                            + " | calendar season " + cal.Season + " day " + cal.DayInSeason + "/" + cal.Length + " holiday=" + cal.Holiday
+                            + " toHoliday=" + cal.DaysToHoliday + " toNext=" + cal.DaysToNextSeason + " forced=" + cal.Forced + " ctl=" + cal.Controller
+                            + " | seasons objects: " + string.Join(", ", vm.Entities.Where(x => (x.Object.Resource?.Name ?? "").IndexOf("seasons_objects", StringComparison.OrdinalIgnoreCase) >= 0 || x.Object.OBJ.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID)
+                                .GroupBy(x => x.ToString()).Select(x => x.Key + " x" + x.Count())));
+                        foreach (var ctl in vm.Entities.Where(x => x.Object.OBJ.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID))
+                        {
+                            var stack = ctl.Thread?.Stack;
+                            Log("seasons controller " + ctl.ObjectID + " pos=" + ctl.Position + " attrs=" + string.Join(",", Enumerable.Range(0, 45).Select(i => ctl.GetAttribute(i)))
+                                + " stack=" + (stack == null ? "none" : string.Join(" > ", stack.Select(f => f.Routine?.Rti?.Name?.TrimEnd('\0') + ":" + f.InstructionPointer)))
+                                + " queue=" + (ctl.Thread?.Queue?.Count ?? -1) + " dead=" + ctl.Dead);
+                        }
+                    }
+                    break;
+                case "jobs": //the career tracks the game knows
+                    {
+                        var jobs = FSO.Content.Content.Get().Jobs;
+                        var list = new List<string>();
+                        for (short id = jobs.SetToNext(-1); id >= 0; id = jobs.SetToNext(id)) list.Add(id + " " + jobs.GetJob((ushort)id)?.Name + " (" + jobs.GetJobLevel(id, 1)?.JobName + ")");
+                        Log("jobs " + list.Count + ": " + string.Join(" | ", list));
+                    }
+                    break;
+                case "seasonsline": Log("host seasons: " + SeasonsLine(vm)); break;
+                case "setglobal": //setglobal I V
+                    {
+                        var p2 = arg.Split(' ');
+                        vm.GlobalState[int.Parse(p2[0])] = short.Parse(p2[1]);
+                        Log("setglobal " + arg);
+                    }
+                    break;
+                case "outfits": //each Sim's outfit and its side of the door (person data 8, 242, 243)
+                    Log("outfits (door spins " + FSO.SimAntics.Utils.VMSeasons.DoorSpins + "): " + string.Join(" | ", vm.Context.ObjectQueries.Avatars.OfType<FSO.SimAntics.VMAvatar>().Select(x => x.Name + " outfit=" + x.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.CurrentOutfit)
+                        + " tryon=" + x.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)244) + " coat=" + x.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)240) + " before=" + x.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)242) + " side=" + x.GetPersonData((FSO.SimAntics.Model.VMPersonDataVariable)243)
+                        + " body=" + x.BodyOutfit?.OftData?.TS1AppearanceID)));
+                    break;
+                case "outfit": //outfit N: the selected Sim changes into person outfit N
+                    screen.SelectedAvatar?.SetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.CurrentOutfit, short.Parse(arg));
+                    Log("outfit " + arg + " -> " + screen.SelectedAvatar?.BodyOutfit?.OftData?.TS1AppearanceID + " / " + screen.SelectedAvatar?.BodyOutfit?.OftData?.TS1TextureID);
+                    Log("outfit body now: " + screen.SelectedAvatar?.Avatar?.Body?.TS1AppearanceID + " tex=" + screen.SelectedAvatar?.Avatar?.Body?.TS1TextureID
+                        + " at " + screen.SelectedAvatar?.Position);
+                    break;
+                case "apr": //apr name: can the game load this appearance (and the BCF file listed for it)?
+                    {
+                        object apr = null; string err = "";
+                        try { apr = FSO.Content.Content.Get().AvatarAppearances.Get(arg + ".apr"); } catch (Exception e) { err = e.Message; }
+                        var names = FSO.Content.Content.Get().BCFGlobal.BCFProvider.GetAllNames().Where(x => x.Contains(arg)).ToList();
+                        Log("apr " + arg + ": " + (apr != null) + " " + err + " files=" + string.Join(",", names));
+                    }
+                    break;
+                case "mesh": //mesh name: can the game load this skin mesh / texture?
+                    {
+                        object m = null, t = null; string err = "";
+                        try { m = FSO.Content.Content.Get().AvatarMeshes.Get(arg); } catch (Exception e) { err += " mesh: " + e.GetType().Name + " " + e.Message; }
+                        try { t = FSO.Content.Content.Get().AvatarTextures.Get(arg); } catch (Exception e) { err += " tex: " + e.Message; }
+                        Log("mesh " + arg + ": mesh=" + (m != null) + " tex=" + (t != null) + err);
+                    }
+                    break;
+                case "goout": //goout / goin: the selected Sim to a free outdoor tile, or back to where it was
+                case "goin":
+                    {
+                        var goSim = screen.SelectedAvatar;
+                        if (goSim == null) break;
+                        var arch = vm.Context.Architecture;
+                        if (name == "goin" && GoOutFrom.HasValue)
+                        {
+                            goSim.SetPosition(GoOutFrom.Value, goSim.Direction, vm.Context);
+                        }
+                        else
+                        {
+                            GoOutFrom = goSim.Position;
+                            for (int i = 0; i < 2000; i++)
+                            {
+                                var x = (short)(2 + (i * 7) % (arch.Width - 4)); var y = (short)(2 + (i * 13) % (arch.Height - 4));
+                                var pos = FSO.LotView.Model.LotTilePos.FromBigTile(x, y, 1);
+                                var room = vm.Context.GetRoomAt(pos);
+                                if (room >= arch.RoomData.Count || !arch.RoomData[room].IsOutside) continue;
+                                if (goSim.SetPosition(pos, goSim.Direction, vm.Context).Status == FSO.SimAntics.Model.VMPlacementError.Success) break;
+                            }
+                        }
+                        Log(name + ": " + goSim.Name + " at " + goSim.Position + " room " + vm.Context.GetObjectRoom(goSim));
+                    }
+                    break;
+                case "livepanel": //livepanel N: open live mode's subpanel N (0 needs, 1 job, 2 personality, 3 relationships, 4 inventory)
+                    screen.Frontend?.MainPanel?.SetMode(UIMainPanelMode.LIVE);
+                    screen.Frontend?.MainPanel?.Open();
+                    screen.Frontend?.MainPanel?.Switcher_OnCategorySelect(int.Parse(arg));
+                    break;
+                case "seasonsplace": //seasonsplace FROM TO: place "The Sims: Seasons" catalog objects FROM..TO-1 near the selected Sim
+                    {
+                        var spSe = arg.Split(' ').Select(int.Parse).ToArray();
+                        var spProv = FSO.Content.Content.Get().WorldObjects as FSO.Content.TS1.TS1ObjectProvider;
+                        var spItems = spProv.All().Where(x => spProv.Entries.TryGetValue(x.GUID, out var r) && (r.FileName ?? "").IndexOf("seasons_objects", StringComparison.OrdinalIgnoreCase) >= 0)
+                            .OrderBy(x => x.GUID).ToList();
+                        var spAnchor = screen.SelectedAvatar;
+                        var spPlaced = new List<string>(); var spFailed = new List<string>();
+                        for (int i = spSe[0]; i < Math.Min(spSe[1], spItems.Count); i++)
+                        {
+                            var spIt = spItems[i];
+                            var spG = vm.Context.CreateObjectInstance(spIt.GUID, FSO.LotView.Model.LotTilePos.OUT_OF_WORLD, FSO.LotView.Model.Direction.NORTH);
+                            if (spG == null) { spFailed.Add(spIt.Name + "(create)"); continue; }
+                            //spread over the lot (random free tiles), so the Sims are not boxed in; else next to the Sim
+                            var spOk = false;
+                            var spArch = vm.Context.Architecture;
+                            for (int tries = 0; tries < 60 && !spOk; tries++)
+                            {
+                                var tx = (short)(2 + vm.Context.NextRandom((ulong)Math.Max(1, spArch.Width - 4)));
+                                var ty = (short)(2 + vm.Context.NextRandom((ulong)Math.Max(1, spArch.Height - 4)));
+                                spOk = spG.BaseObject.SetPosition(FSO.LotView.Model.LotTilePos.FromBigTile(tx, ty, 1), FSO.LotView.Model.Direction.NORTH, vm.Context).Status == FSO.SimAntics.Model.VMPlacementError.Success;
+                            }
+                            if (!spOk) spOk = FSO.SimAntics.Primitives.VMFindLocationFor.FindLocationFor(spG.BaseObject, spAnchor, vm.Context, FSO.SimAntics.Model.VMPlaceRequestFlags.Default);
+                            if (spOk) { spPlaced.Add(spIt.Name); SeasonsPlaced.Add(spG.BaseObject); }
+                            else { spFailed.Add(spIt.Name + "(no spot)"); spG.Delete(vm.Context); }
+                        }
+                        Log("seasonsplace " + arg + " of " + spItems.Count + ": spPlaced " + spPlaced.Count + " [" + string.Join(", ", spPlaced) + "] spFailed " + spFailed.Count + " [" + string.Join(", ", spFailed) + "]");
+                    }
+                    break;
+                case "seasonsuse": //seasonsuse: every Sim of the household queues the interactions of what seasonsplace placed (2 per object, round robin)
+                    {
+                        var sims = vm.Context.ObjectQueries.Avatars.OfType<FSO.SimAntics.VMAvatar>()
+                            .Where(x => screen.ActiveFamily != null && screen.ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID)).ToList();
+                        if (sims.Count == 0) { Log("seasonsuse: no Sims"); break; }
+                        int n = 0;
+                        var queued = new List<string>();
+                        foreach (var o in SeasonsPlaced)
+                        {
+                            if (o.Dead) continue;
+                            var who = sims[n % sims.Count];
+                            var menu = o.MultitileGroup.Objects.SelectMany(p => p.GetPieMenu(vm, who, false, true).Select(m => (p, m)))
+                                .Where(x => !System.Text.RegularExpressions.Regex.IsMatch(x.m.Name ?? "", "^(Repair|Réparer|Clean|Nettoyer|Sell|Vendre|Debug|Déboguer)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                                .Take(2).ToList();
+                            if (menu.Count == 0) { queued.Add(o + ": -"); continue; }
+                            foreach (var pick in menu)
+                            {
+                                var actor = sims[n++ % sims.Count];
+                                vm.SendCommand(new VMNetInteractionCmd { Interaction = pick.m.ID, ActorUID = actor.PersistID, CalleeID = pick.p.ObjectID, Param0 = pick.m.Param0, Global = pick.m.Global });
+                                SeasonsUsed[o.ToString() + " / " + pick.m.Name] = actor.Name;
+                            }
+                            queued.Add(o + ": " + string.Join(", ", menu.Select(x => x.m.Name)));
+                        }
+                        Log("seasonsuse " + sims.Count + " Sims: " + string.Join(" | ", queued));
+                    }
+                    break;
+                case "seasonsdone": //what the Sims ran from seasonsuse (an interaction counts once it has been active)
+                    {
+                        var ran = SeasonsRan.Count;
+                        Log("seasonsdone entities=" + vm.Entities.Count + " goto=" + vm.Entities.Count(x => x.Object.OBJ.GUID == 0x000007C4) + " ran " + ran + " of " + SeasonsUsed.Count + "; not run: " + string.Join(" | ", SeasonsUsed.Keys.Where(k => !SeasonsRan.Contains(k)).Take(60)));
+                        SeasonsUsed.Clear(); SeasonsRan.Clear();
+                    }
+                    break;
+                case "seasonsclear": //removes what seasonsplace placed
+                    foreach (var o in SeasonsPlaced) if (!o.Dead) o.MultitileGroup.Delete(vm.Context);
+                    Log("seasonsclear " + SeasonsPlaced.Count);
+                    SeasonsPlaced.Clear();
+                    break;
+                case "calendar": //the flip clock calendar
+                    SimiOS.Client.UI.Panels.UISeasonClock.Show(vm);
+                    break;
+                case "waitgear": //wait until a raincoat / umbrella choice is open
+                    Waiting = (sc) => SimiOS.Client.UI.Panels.LotControls.UISelectSkinAlert.LastGear != null;
+                    break;
+                case "gearchoice": //gearchoice N: answer the open raincoat / umbrella choice with carousel entry N
+                    {
+                        var gear = SimiOS.Client.UI.Panels.LotControls.UISelectSkinAlert.LastGear;
+                        if (gear == null) { Log("gearchoice: none open"); break; }
+                        Log("gearchoice " + arg + " of " + gear.NPanel.ActiveBodies.Count + ": " + string.Join(" ", gear.NPanel.ActiveBodyTex.Take(12)));
+                        gear.NPanel.Answer(short.Parse(arg));
+                        SimiOS.Client.UI.Panels.LotControls.UISelectSkinAlert.LastGear = null;
+                    }
+                    break;
+                case "ctlattr": //ctlattr I V: set attribute I of the Seasons Controller (1 = weather mode: 0 clear, 1 rain, 2 snow, 3 auto, 4 storm)
+                    {
+                        var p = arg.Split(' ');
+                        foreach (var ctl in vm.Entities.Where(x => x.Object.OBJ.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID))
+                            ctl.SetAttribute(int.Parse(p[0]), short.Parse(p[1]));
+                        Log("ctlattr " + arg);
+                    }
+                    break;
+                case "setday": //setday N: move the clock to DaysRunning N (day 1 = 1 June 1997), same hour
+                    {
+                        var c = vm.Context.Clock;
+                        var dayIndex = 1997 * 360 + 5 * 30 + int.Parse(arg) - 1;
+                        c.Year = dayIndex / 360; c.Month = (dayIndex % 360) / 30 + 1; c.DayOfMonth = dayIndex % 30 + 1;
+                        Log("setday " + arg + " -> " + c.DayOfMonth + "/" + c.Month + "/" + c.Year);
+                    }
+                    break;
                 case "weatherstats":
                     //weather over a simulated year on this lot (clock restored afterwards)
                     var sClock = vm.Context.Clock;
@@ -786,6 +1008,24 @@ namespace SimiOS.Client.Utils
                         FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState((int)(float.Parse(mxy[0], CultureInfo.InvariantCulture) * mscale), (int)(float.Parse(mxy[1], CultureInfo.InvariantCulture) * mscale), 0,
                             Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
                             Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                    }
+                    break;
+                case "rpress": //rpress / rrelease: the right mouse button at the test mouse position
+                case "rrelease":
+                    {
+                        var rcur = FSO.Common.Rendering.Framework.GameScreen.TestMouse ?? new Microsoft.Xna.Framework.Input.MouseState();
+                        var rbtn = name == "rpress" ? Microsoft.Xna.Framework.Input.ButtonState.Pressed : Microsoft.Xna.Framework.Input.ButtonState.Released;
+                        FSO.Common.Rendering.Framework.GameScreen.TestMouse = new Microsoft.Xna.Framework.Input.MouseState(rcur.X, rcur.Y, 0, Microsoft.Xna.Framework.Input.ButtonState.Released,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, rbtn,
+                            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+                    }
+                    break;
+                case "camera": //what the camera follows and where it looks
+                    {
+                        var camAnchor = screen.World?.State.ScrollAnchor;
+                        var followed = camAnchor == null ? null : vm.Context.ObjectQueries.Avatars.FirstOrDefault(x => x.WorldUI == camAnchor);
+                        Log("camera follows " + (followed?.Name ?? "nobody") + " center " + screen.World?.State.CenterTile
+                            + (followed != null ? " sim at " + followed.VisualPosition : ""));
                     }
                     break;
                 case "press":
@@ -1137,6 +1377,15 @@ namespace SimiOS.Client.Utils
                     Log("companions " + arg + ": " + (compChoice == null ? "cancelled" : string.Join(", ", compChoice.Select(x => x.Name))));
                     compDialog.Finish(compChoice);
                     break;
+                case "agnes": //Agnes Crumplebottom: her neighbour entry and how many of her are on the lot
+                    {
+                        var nb = FSO.Content.Content.Get().Neighborhood.Neighbors.Entries.FirstOrDefault(x => x.GUID == 0xD0DCA5AE);
+                        var fam2000 = FSO.Content.Content.Get().Neighborhood.GetFamily(2000);
+                        var here = vm.Context.ObjectQueries.Avatars.Count(x => x.Object.OBJ.GUID == 0xD0DCA5AE);
+                        Log("agnes: neighbour " + nb?.NeighbourID + " family " + nb?.PersonData?[61] + " fam2000 members " + (fam2000?.FamilyGUIDs.Length ?? -1)
+                            + " on lot " + vm.GetGlobalValue(10) + ": " + here + " at " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes);
+                    }
+                    break;
                 case "golot": //golot N: the household on the lot leaves for lot N (-1: home), as a trip does
                     {
                         var fam = vm.TS1State?.CurrentFamily;
@@ -1322,6 +1571,18 @@ namespace SimiOS.Client.Utils
                     vm.Context.Clock.Hours = int.Parse(arg);
                     vm.Context.Clock.Minutes = 0;
                     Log("clock " + vm.Context.Clock.Hours);
+                    break;
+                case "roadinfo": //the road's rows, the game's car portals and every car's parts
+                    {
+                        var arch = vm.Context.Architecture;
+                        var mid = arch.Width / 2;
+                        var rowsY = string.Join(" ", Enumerable.Range(0, arch.Width).Select(x => x + ":" + arch.GetFloor((short)x, (short)mid, 1).Pattern).Where(t => !t.EndsWith(":0")));
+                        var rowsX = string.Join(" ", Enumerable.Range(0, arch.Height).Select(y => y + ":" + arch.GetFloor((short)mid, (short)y, 1).Pattern).Where(t => !t.EndsWith(":0")));
+                        Log("road floors at y=" + mid + " by x: " + rowsY);
+                        Log("road floors at x=" + mid + " by y: " + rowsX);
+                        foreach (var e in vm.Entities.Where(x => (x.Object.Resource?.Name ?? "").IndexOf("car", StringComparison.OrdinalIgnoreCase) >= 0 || x.ToString().IndexOf("portal", StringComparison.OrdinalIgnoreCase) >= 0 || x.ToString().IndexOf("taxi", StringComparison.OrdinalIgnoreCase) >= 0 || x.ToString().IndexOf("bus", StringComparison.OrdinalIgnoreCase) >= 0))
+                            Log("road obj " + e + " guid=" + e.Object.OBJ.GUID.ToString("X8") + " pos=" + e.Position + " vis=" + e.VisualPosition + " dir=" + e.Direction + " traffic=" + (screen.Traffic?.Owns(e) ?? false));
+                    }
                     break;
                 case "traffic":
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer

@@ -364,6 +364,11 @@ namespace FSO.LotView.Utils
             }
         }
 
+        // [PIER-DBG] one-shot per (GUID, zoom). Removable; set SIMIOS_PIER_DEBUG=0 to silence.
+        private static readonly HashSet<ulong> _pierLogged = new HashSet<ulong>();
+        private static readonly bool _pierDebug =
+            (Environment.GetEnvironmentVariable("SIMIOS_PIER_DEBUG") ?? "1") != "0";
+
         public void Draw3D(WorldState world)
         {
             if (DrawGroup == null) return;
@@ -371,6 +376,25 @@ namespace FSO.LotView.Utils
             {
                 Mesh = Content.Content.Get().RCMeshes.Get(DrawGroup, Source);
                 _Dirty &= ~ComponentRenderMode._3D;
+            }
+
+            if (_pierDebug && Source != null && Source.ChunkLabel != null &&
+                Source.ChunkLabel.StartsWith("Fishing Pier"))
+            {
+                ulong key = ((ulong)Source.GUID << 8) | (uint)world.Zoom;
+                if (_pierLogged.Add(key))
+                {
+                    int geomCount = Mesh?.Geoms?.Count ?? -1;
+                    int totalGeoms = 0;
+                    if (Mesh?.Geoms != null)
+                        foreach (var g in Mesh.Geoms) totalGeoms += g.Count;
+                    Console.WriteLine(
+                        $"[PIER-DBG] guid={Source.GUID:X8} label='{Source.ChunkLabel}' zoom={world.Zoom} " +
+                        $"room={Room} level={Level} dynFlags={DynamicSpriteFlags:X} " +
+                        $"maskType={Mesh?.MaskType} hasDepthMask={Mesh?.DepthMask != null} " +
+                        $"geomSlots={geomCount} totalGeoms={totalGeoms} " +
+                        $"worldTranslate=({World.M41:F3},{World.M42:F3},{World.M43:F3})");
+                }
             }
 
             //immedately draw the mesh.

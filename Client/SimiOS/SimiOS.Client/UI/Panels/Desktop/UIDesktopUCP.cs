@@ -41,6 +41,8 @@ namespace SimiOS.Client.UI.Panels.Desktop
         public UIButton OptionsButton;
 
         public UILabel MoneyLabel;
+        private UIStencilButton SeasonButton;
+        private int LastSeason = -2;
         public UILabel TimeLabel;
         public UILabel TimeLabelShadow;
         public UILabel FriendsLabel;
@@ -210,6 +212,24 @@ namespace SimiOS.Client.UI.Panels.Desktop
                 CaptionStyle = whiteStyle
             });
 
+            //"The Sims: Seasons": a small icon of the season at the right end of the funds; a click on it (or on the
+            //date) shows the calendar
+            Add(SeasonButton = new UIStencilButton(SeasonIcons.Get(gd, 0))
+            {
+                Position = new Vector2(123, 246),
+                ScaleX = 0.6f,
+                ScaleY = 0.6f,
+                Color = Color.White,
+                HoverColor = new Color(255, 255, 230),
+                ActiveColor = new Color(200, 200, 200),
+                Visible = false
+            });
+            SeasonButton.OnButtonClick += (btn) => ShowSeasonCalendar();
+            TimeLabel.ListenForMouse(new Rectangle(0, 0, 114, 16), (type, state) =>
+            {
+                if (type == FSO.Common.Rendering.Framework.IO.UIMouseEventType.MouseUp && SeasonButton.Visible) ShowSeasonCalendar();
+            });
+
             Add(FriendsLabelShadow = new UILabel()
             {
                 Position = new Vector2(176, 184+2),
@@ -297,6 +317,18 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
         private string LastClock = "";
         private int LastSpeed = -1;
+        private static string[] SeasonNames => new[] { Utils.Lang.T("Été", "Summer"), Utils.Lang.T("Automne", "Autumn"), Utils.Lang.T("Hiver", "Winter"), Utils.Lang.T("Printemps", "Spring") };
+
+        /// <summary>The season on lots that follow the seasons of "The Sims: Seasons" (with seasons on), else -1.</summary>
+        private static int CurrentSeason(FSO.SimAntics.VM vm)
+        {
+            if (!FSO.SimAntics.Utils.VMSeasons.Installed || !FSO.SimAntics.Utils.VMSeasons.IsSeasonalHouse(vm.GetGlobalValue(10))
+                || !Utils.WeatherSettings.SeasonsOn(GlobalSettings.Default) || !FSO.SimAntics.Utils.VMSeasons.ControllerActive(vm)) return -1;
+            return FSO.SimAntics.Utils.VMSeasons.GetCalendar(vm).Season;
+        }
+
+        private void ShowSeasonCalendar() => UISeasonClock.Show(Game.vm);
+
         private int LastCut = -1;
         private int LastMoney = 0;
         private sbyte LastFloor = 0;
@@ -313,6 +345,18 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             //date and time, as in TS1's own clock
             var text = SimiOS.Client.Utils.WorldClock.Display(vm.Context.Clock);
+
+            var season = CurrentSeason(vm);
+            if (season != LastSeason)
+            {
+                LastSeason = season;
+                SeasonButton.Visible = season >= 0;
+                if (season >= 0)
+                {
+                    SeasonButton.Texture = SeasonIcons.Get(GameFacade.GraphicsDevice, season);
+                    SeasonButton.Tooltip = SeasonNames[season];
+                }
+            }
 
             if (text != LastClock)
             {

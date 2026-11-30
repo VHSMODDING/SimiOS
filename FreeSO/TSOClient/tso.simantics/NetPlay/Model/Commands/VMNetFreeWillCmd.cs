@@ -12,11 +12,14 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
     {
         public bool Enabled = true;
         public bool SlowNeeds;
+        /// <summary>SimiOS's seasons setting turned off: "The Sims: Seasons" objects see no seasons (see VMSeasons).</summary>
+        public bool SeasonsOff;
 
         public override bool Execute(VM vm, VMAvatar caller)
         {
             var state = vm.TS1State;
             if (state != null) { state.FreeWillOff = !Enabled; state.SlowNeeds = SlowNeeds; }
+            if (vm.TS1) Utils.VMSeasons.SetOff(vm, SeasonsOff);
             return true;
         }
 
@@ -28,6 +31,7 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             base.SerializeInto(writer);
             writer.Write(Enabled);
             writer.Write(SlowNeeds);
+            writer.Write(SeasonsOff);
         }
 
         public override void Deserialize(BinaryReader reader)
@@ -35,6 +39,7 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             base.Deserialize(reader);
             Enabled = reader.ReadBoolean();
             SlowNeeds = reader.ReadBoolean();
+            if (reader.BaseStream.Position < reader.BaseStream.Length) SeasonsOff = reader.ReadBoolean();
         }
     }
 }

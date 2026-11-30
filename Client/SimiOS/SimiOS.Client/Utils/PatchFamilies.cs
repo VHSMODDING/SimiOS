@@ -243,6 +243,118 @@ namespace SimiOS.Client.Utils
             try { File.WriteAllText(marker, fixedNames.Count + " names fixed\n" + string.Join("\n", fixedNames) + "\n"); } catch { }
         }
 
+        private const string AGNES_FILE = "SimiOSAgnesTownie.txt";
+        private const uint AgnesGUID = 0xD0DCA5AE; //Hot Date's "NPC - Downtown - Prude - Female", Agnes Crumplebottom (Agnès Ladentelle)
+        private const ushort TownieFamily = 2000;   //Hot Date's townies: downtown brings them as visitors, the phone can invite them
+
+        /// <summary>
+        /// Agnes Crumplebottom becomes a townie: her own neighbour entry (the one the downtown prude uses, so one person
+        /// everywhere with the same relationships) joins the townie family 2000, made without a house if the city has
+        /// none. Her object and its behaviour are unchanged (she inspects, checks for dirt and scolds the Sims who get
+        /// too friendly in public); downtown checks she is not there already before bringing her. Once per save, after
+        /// the expansions' NPCs are added to the neighbourhood (Neighborhood.AddMissingNeighbors).
+        /// </summary>
+        private const string HD_TOWNIES_FILE = "SimiOSHotDateTownies.txt";
+
+        /// <summary>
+        /// Hot Date's townies: TS1 keeps a character template for each (TemplateNPCs/HDT_*: the bombshells, Don Juans,
+        /// femmes fatales, lounge lizards, party animals and wallflowers, in each skin tone), which become the
+        /// neighbourhood's townie family 2000 - the people downtown brings as visitors. A city made by SimiOS had none:
+        /// each template joins its Characters (same GUID, name, looks and behaviour), its neighbour entry and the
+        /// townie family. Ones the city already has are left alone. Once per save.
+        /// </summary>
+        public static void HotDateTownies()
+        {
+            var neigh = Content.Get().Neighborhood;
+            var userPath = neigh?.UserPath;
+            if (userPath == null) return;
+            var marker = Path.Combine(userPath, HD_TOWNIES_FILE);
+            if (File.Exists(marker)) return;
+            var templates = Path.Combine(Content.Get().TS1BasePath, "TemplateNPCs");
+            var characters = Path.Combine(userPath, "Characters");
+            if (!Directory.Exists(templates) || !Directory.Exists(characters)) return;
+            var objects = Content.Get().WorldObjects;
+            var known = new HashSet<uint>(neigh.Neighbors.Entries.Select(n => n.GUID));
+            var next = Directory.GetFiles(characters, "User*.iff").Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f).Substring(4), out var n) ? n : -1).DefaultIfEmpty(-1).Max() + 1;
+            var added = new List<uint>();
+            foreach (var file in Directory.GetFiles(templates, "HDT_*.iff").Where(f => !Path.GetFileName(f).Equals("HDT_Generic.iff", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f))
+            {
+                try
+                {
+                    var objd = new IffFile(file).List<OBJD>()?.FirstOrDefault();
+                    if (objd == null || known.Contains(objd.GUID) || objects.Entries.ContainsKey(objd.GUID)) continue;
+                    File.Copy(file, Path.Combine(characters, "User" + next.ToString("00000") + ".iff"));
+                    next++;
+                    added.Add(objd.GUID);
+                }
+                catch (Exception e) { TestMode.Log("Hot Date townie " + Path.GetFileName(file) + " failed: " + e.Message); }
+            }
+            if (added.Count > 0)
+            {
+                neigh.LoadCharacters(true);
+                neigh.AddMissingNeighbors();
+                var fami = TownieFamilyOf(neigh);
+                foreach (var guid in added)
+                {
+                    var nb = neigh.Neighbors.Entries.FirstOrDefault(n => n.GUID == guid);
+                    if (nb?.PersonData != null) nb.PersonData[(int)VMPersonDataVariable.TS1FamilyNumber] = (short)TownieFamily;
+                }
+                fami.FamilyGUIDs = fami.FamilyGUIDs.Concat(added.Where(g => !fami.FamilyGUIDs.Contains(g))).ToArray();
+                neigh.SaveNeighbourhood(true);
+            }
+            TestMode.Log("Hot Date townies: " + added.Count + " added");
+            try { File.WriteAllText(marker, added.Count + " Hot Date townies added to family " + TownieFamily + "\n"); } catch { }
+        }
+
+        /// <summary>The townie family (2000), made without a house if the city has none.</summary>
+        private static FAMI TownieFamilyOf(FSO.Content.TS1.TS1NeighborhoodProvider neigh)
+        {
+            var fami = neigh.GetFamily(TownieFamily);
+            if (fami != null) return fami;
+            var families = neigh.MainResource.List<FAMI>() ?? new List<FAMI>();
+            fami = new FAMI
+            {
+                ChunkLabel = "", ChunkID = TownieFamily, ChunkProcessed = true, ChunkType = "FAMI", ChunkParent = neigh.MainResource, AddedByPatch = true,
+                HouseNumber = 0,
+                FamilyNumber = (families.Count == 0 ? 0 : families.Max(x => x.FamilyNumber)) + 1,
+                Unknown = 0, //(townies)
+                FamilyGUIDs = new uint[0],
+            };
+            neigh.MainResource.AddChunk(fami);
+            if (neigh.MainResource.Get<FAMs>(TownieFamily) == null)
+            {
+                var fams = new FAMs { ChunkLabel = "", ChunkID = TownieFamily, ChunkProcessed = true, ChunkType = "FAMs", ChunkParent = neigh.MainResource, AddedByPatch = true };
+                fams.InsertString(0, new STRItem { Comment = "", Value = Lang.T("Habitants", "Townies") });
+                neigh.MainResource.AddChunk(fams);
+            }
+            return fami;
+        }
+
+        public static void AgnesTownie()
+        {
+            var userPath = Content.Get().Neighborhood?.UserPath;
+            if (userPath == null) return;
+            var marker = Path.Combine(userPath, AGNES_FILE);
+            if (File.Exists(marker)) return;
+            var neigh = Content.Get().Neighborhood;
+            var agnes = neigh?.Neighbors?.Entries.FirstOrDefault(n => n.GUID == AgnesGUID);
+            if (agnes == null) return; //(no Hot Date: nothing to do yet, ask again next time)
+            if (agnes.PersonData == null)
+            {
+                agnes.PersonData = new short[88];
+                agnes.PersonData[(int)VMPersonDataVariable.PersonsAge] = 27;
+                agnes.PersonData[(int)VMPersonDataVariable.Gender] = 1;
+                if (agnes.PersonMode == 0) agnes.PersonMode = 9;
+            }
+            agnes.PersonData[(int)VMPersonDataVariable.TS1FamilyNumber] = (short)TownieFamily;
+
+            var fami = TownieFamilyOf(neigh);
+            if (!fami.FamilyGUIDs.Contains(AgnesGUID)) fami.FamilyGUIDs = fami.FamilyGUIDs.Concat(new[] { AgnesGUID }).ToArray();
+            neigh.SaveNeighbourhood(true);
+            TestMode.Log("Agnes townie: neighbour " + agnes.NeighbourID + " in family " + TownieFamily + " (" + fami.FamilyGUIDs.Length + " members)");
+            try { File.WriteAllText(marker, "Agnes Crumplebottom (neighbour " + agnes.NeighbourID + ") joined the townies (family " + TownieFamily + ")\n"); } catch { }
+        }
+
         private const string PET_FIX_FILE = "SimiOSPetFix.txt";
 
         /// <summary>

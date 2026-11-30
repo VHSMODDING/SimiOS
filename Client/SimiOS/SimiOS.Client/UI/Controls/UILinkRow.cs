@@ -55,6 +55,21 @@ namespace SimiOS.Client.UI.Controls
         /// <summary>Centres the links (and the note) in the given width.</summary>
         public void Layout(int width)
         {
+            //too wide for the dialog: the links get a smaller font until they fit (with a margin on each side)
+            for (int size = 21; size >= 12; size--)
+            {
+                float sum = -GAP;
+                for (int i = 0; i < Links.Count; i++)
+                {
+                    var (label, url, _) = Links[i];
+                    label.CaptionStyle.Size = size;
+                    var w = label.CaptionStyle.MeasureString(label.Caption).X;
+                    label.Size = new Vector2(w, ROW_HEIGHT - 8);
+                    Links[i] = (label, url, w);
+                    sum += w + GAP;
+                }
+                if (sum <= width - 80) break;
+            }
             float total = -GAP;
             foreach (var l in Links) total += l.width + GAP;
             float x = (width - total) / 2;

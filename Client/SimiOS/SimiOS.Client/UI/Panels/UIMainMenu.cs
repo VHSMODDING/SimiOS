@@ -183,25 +183,37 @@ namespace SimiOS.Client.UI.Panels
         public static UIMobileAlert LastCredits; //(tests)
         public void ShowCredits()
         {
-            UIMobileAlert credits = null;
-            credits = new UIMobileAlert(new UIAlertOptions
-            {
-                Title = Lang.T("Crédits", "Credits"),
-                Message = Lang.T("Merci à toutes les personnes qui ont travaillé sur FreeSO et Simitone : sans elles, ce travail n'aurait pas pu voir le jour.",
+            var message = Lang.T("Merci à toutes les personnes qui ont travaillé sur FreeSO et Simitone : sans elles, ce travail n'aurait pas pu voir le jour.",
                                  "Thank you to everyone who worked on FreeSO and Simitone: without them, this work could never have been done.")
-                    + "\n\nFreeSO\n" + string.Join(" · ", FreeSOContributors)
-                    + "\n\nSimitone\n" + string.Join(" · ", SimitoneContributors)
-                    + "\n\n" + Lang.T("Météo et saisons inspirées de Plumbob Engine", "Weather and seasons inspired by Plumbob Engine")
-                    + " · testinglol (GitHub)"
-                    + RemeshCredits(),
-                TextSize = 15, //(the list is long: it must fit on the screen)
-                //the links to the remeshes, then the trademarks in small at the very bottom
-                GenericAddition = new UILinkRow(
-                    Lang.T("Les Sims et Les Sims Online sont des marques d'Electronic Arts.", "The Sims and The Sims Online are trademarks of Electronic Arts."),
-                    ("FSO.Remeshes", RemeshGitHub), (Lang.T("Forum FreeSO", "FreeSO forum"), RemeshForum),
-                    ("Plumbob Engine", "https://github.com/testinglol/plumbob-engine")),
-                Buttons = UIAlertButton.Ok((b) => credits.Close())
-            }, centerMessage: true);
+                + "\n\nFreeSO\n" + string.Join(" · ", FreeSOContributors)
+                + "\n\nSimitone\n" + string.Join(" · ", SimitoneContributors)
+                + "\n\n" + Lang.T("Saisons", "Seasons")
+                + "\n" + Lang.T("Météo et saisons inspirées de Plumbob Engine", "Weather and seasons inspired by Plumbob Engine") + " · testinglol (GitHub)"
+                + "\n" + Lang.T("Objets, calendrier, carrières et fêtes de « The Sims: Seasons », extension non officielle de SimReMods (moteur d'après SimsModLoader) · objets créés avec ts1-compiler et ts1-renderer de mixiate",
+                                 "Objects, calendar, careers and holidays from \"The Sims: Seasons\", the unofficial expansion by SimReMods (engine after SimsModLoader) · objects made with mixiate's ts1-compiler and ts1-renderer")
+                + RemeshCredits();
+            //the list is long: the text gets smaller until the window fits on the screen
+            UIMobileAlert credits = null;
+            var screenH = UIScreen.Current?.ScreenHeight ?? 720;
+            for (int size = 15; size >= 9; size--)
+            {
+                UIMobileAlert made = null;
+                made = new UIMobileAlert(new UIAlertOptions
+                {
+                    Title = Lang.T("Crédits", "Credits"),
+                    Message = message,
+                    TextSize = size,
+                    //the links, then the trademarks in small at the very bottom
+                    GenericAddition = new UILinkRow(
+                        Lang.T("Les Sims et Les Sims Online sont des marques d'Electronic Arts.", "The Sims and The Sims Online are trademarks of Electronic Arts."),
+                        ("FSO.Remeshes", RemeshGitHub), (Lang.T("Forum FreeSO", "FreeSO forum"), RemeshForum),
+                        ("Plumbob Engine", "https://github.com/testinglol/plumbob-engine"),
+                        ("The Sims: Seasons", "https://github.com/SimReMods/Seasons")),
+                    Buttons = UIAlertButton.Ok((b) => made.Close())
+                }, centerMessage: true);
+                credits = made;
+                if (made.Height <= screenH - 30) break;
+            }
             LastCredits = credits;
             UIScreen.GlobalShowDialog(credits, true);
         }
