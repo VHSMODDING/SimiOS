@@ -43,7 +43,7 @@
 
 1. Select **Multiplayer** in the main menu, then create or join a game.
 2. To join over a local network, enter the host's local IP address.
-3. To play over the internet, enter the host's public IP address or domain name. The host must forward TCP port `37570` or use a VPN such as Tailscale.
+3. To play over the internet, enter the host's public IP address or domain name. Forward TCP port `37570` on the city host and the appropriate lot port (`37572`, `37573`, or `37574`) on each player hosting a lot, or use a VPN such as Tailscale.
 4. Choose a household, explore the shared city and visit other players' lots.
 
 > Multiplayer is evolving. Keep backups of your saves.

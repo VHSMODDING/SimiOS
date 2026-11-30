@@ -11,6 +11,17 @@ namespace FSO.SimAntics.Primitives
     {
         public override VMPrimitiveExitCode Execute(VMStackFrame context, VMPrimitiveOperand args)
         {
+            // The TS1 rabbit's move setup has error breakpoints which point back to
+            // themselves when a reserved tile cannot be reached. With no debugger
+            // attached, taking that branch freezes its thread. Fail this move so
+            // the main routine can release control and try again later.
+            var instruction = context.GetCurrentInstruction();
+            if (context.VM.TS1 && context.Routine.ID == 4100 &&
+                instruction.TruePointer == context.InstructionPointer &&
+                string.Equals(Path.GetFileNameWithoutExtension(context.CodeOwner?.Resource?.Name),
+                    "BunnyRabbit", System.StringComparison.OrdinalIgnoreCase))
+                return VMPrimitiveExitCode.GOTO_FALSE;
+
             //todo: check condition
             return VMPrimitiveExitCode.GOTO_TRUE;
         }

@@ -49,7 +49,7 @@ namespace SimiOS.Client.Utils
         }
 
         /// <summary>Host: merges the guest's household into the city save (on disk and in memory).</summary>
-        public static string Apply(byte[] data)
+        public static string Apply(byte[] data, string playerName)
         {
             var neigh = Content.Get().Neighborhood;
             var save = neigh.UserPath;
@@ -59,8 +59,13 @@ namespace SimiOS.Client.Utils
             using (var mem = new MemoryStream(data))
             using (var zip = new ZipArchive(mem, ZipArchiveMode.Read))
             {
+                if (zip.Entries.Count > 1000) throw new InvalidDataException("too many household files");
+                long total = 0;
                 foreach (var entry in zip.Entries)
                 {
+                    if (entry.Length > 64L * 1024 * 1024 || (total += entry.Length) > 256L * 1024 * 1024)
+                        throw new InvalidDataException("household is too large");
+                    if (files.ContainsKey(entry.FullName)) throw new InvalidDataException("duplicate household file");
                     using (var stream = entry.Open())
                     using (var copy = new MemoryStream())
                     {
@@ -69,7 +74,7 @@ namespace SimiOS.Client.Utils
                     }
                 }
             }
-            if (!files.TryGetValue("household.txt", out var header) || !files.ContainsKey("Neighborhood.iff")) return "paquet incomplet";
+            if (!files.TryGetValue("household.txt", out var header) || !files.ContainsKey("Neighborhood.iff")) throw new InvalidDataException("incomplete household");
             foreach (var line in Encoding.UTF8.GetString(header).Split('\n'))
             {
                 var kv = line.Trim('\uFEFF', ' ', '\r').Split('=');
@@ -80,30 +85,85 @@ namespace SimiOS.Client.Utils
             guestNgbh = new IffFile();
             guestNgbh.Read(new MemoryStream(files["Neighborhood.iff"]));
             var guestFamily = guestNgbh.Get<FAMI>((ushort)familyID);
-            if (guestFamily == null) return "famille " + familyID + " introuvable";
+            if (guestFamily == null) throw new InvalidDataException("household not found");
 
-            //the household into the neighbourhood in memory, then on disk
-            Merge(neigh.MainResource, guestNgbh, guestFamily);
-            neigh.SaveNeighbourhood(false);
+            if (familyID <= 0 || familyID > ushort.MaxValue || house <= 0 || house > short.MaxValue || guestFamily.HouseNumber != house)
+                throw new InvalidDataException("invalid household or house");
+            var existingFamily = neigh.MainResource.Get<FAMI>((ushort)familyID);
+            var owner = SaveManager.GetOwner(familyID);
+            var occupant = neigh.GetFamilyForHouse((short)house);
+            var player = CityNet.PlayerNamed(playerName);
+            if (string.IsNullOrEmpty(playerName) || player == null || player.House != house ||
+                (owner != null && owner != playerName) || (occupant != null && occupant.ChunkID != familyID) ||
+                (existingFamily != null && existingFamily.HouseNumber != house))
+                throw new InvalidDataException("household does not belong to this player");
 
-            //its house and Sims (never the lot the host is playing right now)
             var hostScreen = FSO.Client.GameFacade.Screens?.CurrentUIScreen as SimiOS.Client.UI.Screens.TS1GameScreen;
             var hostHouse = hostScreen?.vm?.GetGlobalValue(10) ?? 0;
-            if (files.TryGetValue("house.iff", out var houseData) && house > 0 && house != hostHouse)
-                File.WriteAllBytes(HouseFile(save, house), houseData);
-            var chars = 0;
-            //only the household's own Sims' files (never another household's Sims)
+            if (house == hostHouse) throw new InvalidDataException("house is active on the host");
             var own = new HashSet<string>(guestFamily.FamilyGUIDs
                 .Select(guid => Content.Get().WorldObjects.Get(guid)?.Resource?.Name)
                 .Where(x => x != null).Select(x => Path.GetFileName(x)), StringComparer.OrdinalIgnoreCase);
-            foreach (var file in files.Where(x => x.Key.StartsWith("Characters/")))
+            var writes = new Dictionary<string, byte[]>();
+            if (files.TryGetValue("house.iff", out var houseData)) writes[HouseFile(save, house)] = houseData;
+            var chars = 0;
+            foreach (var file in files.Where(x => x.Key.StartsWith("Characters/", StringComparison.Ordinal)))
             {
                 var name = Path.GetFileName(file.Key);
-                if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
+                if (name != file.Key.Substring("Characters/".Length) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new InvalidDataException("invalid character filename");
                 var existing = Path.Combine(save, "Characters", name);
-                if (File.Exists(existing) && !own.Contains(name)) continue;
-                File.WriteAllBytes(Path.Combine(save, "Characters", name), file.Value);
+                if (File.Exists(existing) && !own.Contains(name)) throw new InvalidDataException("character belongs to another household");
+                writes[existing] = file.Value;
                 chars++;
+            }
+
+            // Keep recoverable copies until every file is written. The neighbourhood is
+            // committed last, so a failed house/character write never publishes its merge.
+            var transaction = Path.Combine(save, ".household-backup-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(transaction);
+            var neighborhoodPath = Path.Combine(save, "Neighborhood.iff");
+            var originals = new Dictionary<string, string>();
+            var targets = writes.Keys.Concat(new[] { neighborhoodPath }).ToArray();
+            foreach (var target in targets)
+            {
+                if (File.Exists(target))
+                {
+                    var backup = Path.Combine(transaction, "original", Path.GetRelativePath(save, target));
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                    File.Copy(target, backup);
+                    originals[target] = backup;
+                }
+                else originals[target] = null;
+            }
+            try
+            {
+                Merge(neigh.MainResource, guestNgbh, guestFamily);
+                foreach (var write in writes)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(write.Key));
+                    var temp = write.Key + ".simios-tmp-" + Guid.NewGuid().ToString("N");
+                    try { File.WriteAllBytes(temp, write.Value); File.Move(temp, write.Key, true); }
+                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                }
+                var stagedNeighborhood = Path.Combine(transaction, "Neighborhood.new");
+                using (var output = File.Create(stagedNeighborhood)) neigh.MainResource.Write(output);
+                File.Move(stagedNeighborhood, neighborhoodPath, true);
+                neigh.FamilyForHouse[(short)house] = neigh.MainResource.Get<FAMI>((ushort)familyID);
+                if (owner == null) SaveManager.SetOwner(familyID, playerName);
+                Directory.Delete(transaction, true);
+            }
+            catch
+            {
+                foreach (var original in originals)
+                {
+                    if (original.Value == null) { if (File.Exists(original.Key)) File.Delete(original.Key); }
+                    else File.Copy(original.Value, original.Key, true);
+                }
+                // Restore the in-memory neighbourhood as well as the files.
+                neigh.InitFolder(save);
+                Directory.Delete(transaction, true);
+                throw;
             }
             TestMode.Log("household files: " + string.Join(", ", files.Keys) + " ; host house " + hostHouse);
             return "famille " + familyID + ", maison " + house + ", " + chars + " personnage(s)";

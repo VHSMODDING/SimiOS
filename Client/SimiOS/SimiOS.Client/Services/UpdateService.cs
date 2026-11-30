@@ -218,22 +218,24 @@ mkdir -p ""$(dirname ""$LOG"")""
 exec >>""$LOG"" 2>&1
 echo ""--- install $(date) pid=$PID ---""
 set -x
-# Force the restart: give the old app a short grace to quit cleanly, then kill
-# it, so a lingering thread (Game.Exit not fully terminating) can never block
-# the swap. The update always goes through.
+# Wait for a clean shutdown. Never interrupt an in-progress save.
 i=0
 while kill -0 ""$PID"" 2>/dev/null; do
-    sleep 0.5; i=$((i + 1))
-    if [ ""$i"" -ge 6 ]; then echo ""forcing quit of pid $PID""; kill -9 ""$PID"" 2>/dev/null; sleep 1; break; fi
+    sleep 1; i=$((i + 1))
+    if [ ""$i"" -ge 60 ]; then echo ""game did not exit; update cancelled""; exit 1; fi
 done
 PREV=""$(dirname ""$APP"")/SimiOS.previous.app""
-rm -rf ""$PREV""
+# Copy first: a failed copy must leave the original and its player data intact.
+if [ -d ""$APP/Contents/Data"" ]; then
+    rm -rf ""$NEW/Contents/Data""
+    /usr/bin/ditto ""$APP/Contents/Data"" ""$NEW/Contents/Data"" || { echo ""data copy failed; update cancelled""; exit 1; }
+fi
+# Do not remove an earlier backup until the new bundle and data are ready.
+rm -rf ""$PREV"" || exit 1
 mv ""$APP"" ""$PREV"" || { echo ""could not move old app aside""; open ""$APP""; exit 1; }
-if [ -d ""$PREV/Contents/Data"" ]; then mv ""$PREV/Contents/Data"" ""$NEW/Contents/Data""; fi
 if ! mv ""$NEW"" ""$APP""; then
     echo ""could not move new app into place; rolling back""
-    mv ""$NEW/Contents/Data"" ""$PREV/Contents/Data"" 2>/dev/null
-    mv ""$PREV"" ""$APP""
+    mv ""$PREV"" ""$APP"" || { echo ""rollback failed; old app remains at $PREV""; exit 1; }
 fi
 xattr -dr com.apple.quarantine ""$APP"" 2>/dev/null
 echo ""opening $APP""

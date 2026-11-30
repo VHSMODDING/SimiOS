@@ -30,13 +30,17 @@ ditto "$built" "$staging"
 rm -rf "$staging/Contents/Data"
 
 if [ -d "$dest" ]; then
-    # the player's data moves into the new app (a move on the same disk: instant, nothing copied)
+    # Copy before moving anything so an interrupted installation leaves the current app intact.
     if [ -d "$dest/Contents/Data" ]; then
-        mv "$dest/Contents/Data" "$staging/Contents/Data"
+        ditto "$dest/Contents/Data" "$staging/Contents/Data"
     fi
     rm -rf "$previous"
     mv "$dest" "$previous"
 fi
-mv "$staging" "$dest"
+if ! mv "$staging" "$dest"; then
+    if [ -d "$previous" ] && [ ! -e "$dest" ]; then mv "$previous" "$dest"; fi
+    echo "Installation failed; previous application restored when possible." >&2
+    exit 1
+fi
 echo "Installed $dest"
 if [ -d "$dest/Contents/Data" ]; then echo "Player data kept: $dest/Contents/Data"; fi

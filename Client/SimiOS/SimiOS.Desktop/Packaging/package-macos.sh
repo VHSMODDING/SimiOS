@@ -12,7 +12,9 @@ dotnet_bin=${DOTNET_BIN:-dotnet}
 runtime_root=${DOTNET_RUNTIME_ROOT:-}
 
 if [ -z "$runtime_root" ]; then
-    runtime_root=$(CDPATH= cd -- "$(dirname -- "$dotnet_bin")" && pwd)
+    runtime_path=$("$dotnet_bin" --list-runtimes | sed -n 's/^Microsoft.NETCore.App 9\.[^ ]* \[\(.*\)\]$/\1/p' | head -n 1)
+    if [ -z "$runtime_path" ]; then echo "Cannot locate the .NET 9 runtime; install it or set DOTNET_RUNTIME_ROOT." >&2; exit 1; fi
+    runtime_root=$(CDPATH= cd -- "$runtime_path/../.." && pwd)
 fi
 
 # The desktop bundle copies project references from their non-RID Release
@@ -29,6 +31,10 @@ macos="$app/Contents/MacOS"
 resources="$app/Contents/Resources"
 test -d "$macos"
 test -x "$runtime_root/dotnet"
+if ! ls -d "$runtime_root"/shared/Microsoft.NETCore.App/9.* >/dev/null 2>&1; then
+    echo "The bundled runtime must include Microsoft.NETCore.App 9.x: $runtime_root" >&2
+    exit 1
+fi
 
 # Eto overwrites the executable during every build. Preserve it for debugging,
 # then install our launcher which uses the runtime embedded in this bundle.

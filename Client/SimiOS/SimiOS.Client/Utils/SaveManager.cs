@@ -310,7 +310,7 @@ namespace SimiOS.Client.Utils
             string name;
             do name = cityName + " (" + n++ + ")"; while (existing.Contains(name));
 
-            var folder = "save-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            var folder = "save-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
             if (!string.IsNullOrWhiteSpace(chosenName)) name = chosenName.Trim().Length > 40 ? chosenName.Trim().Substring(0, 40) : chosenName.Trim();
             var info = new SaveInfo { Path = Normalize(System.IO.Path.Combine(SavesRoot, folder)), Name = name, City = city, Multiplayer = multiplayer ? "host" : "",
                 Named = true }; //named when created (an empty answer keeps the automatic name, not asked again)

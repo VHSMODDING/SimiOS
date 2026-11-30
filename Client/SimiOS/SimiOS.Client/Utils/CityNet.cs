@@ -8,6 +8,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -26,7 +27,7 @@ namespace SimiOS.Client.Utils
     public static class CityNet
     {
         public const int TCP_PORT = 37570, DISCOVERY_PORT = 37571;
-        public const string PROTOCOL = "simios-city-6"; //6: host plus two guests, roster and relayed presence
+        public const string PROTOCOL = "simios-city-7"; //7: validated household transfers and transactional city reception
         public const int MAX_PLAYERS = 3;
 
         public sealed class PlayerInfo
@@ -114,7 +115,7 @@ namespace SimiOS.Client.Utils
         }
         public static int HostWeatherIntensity = 50;
 
-        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12, Invite = 13, Roster = 14 }
+        private enum Msg : byte { Hello = 1, Welcome = 2, SaveData = 3, Clock = 4, Presence = 5, Refused = 6, Bye = 7, FamilyUpdate = 8, FamilySynced = 9, Busy = 10, Weather = 11, Pause = 12, Invite = 13, Roster = 14, FamilySyncFailed = 15 }
 
         private sealed class PeerLink
         {
@@ -343,6 +344,7 @@ namespace SimiOS.Client.Utils
                     if (length < 1 || length > limit) throw new Exception("bad frame");
                     var type = (Msg)reader.ReadByte();
                     var payload = reader.ReadBytes(length - 1);
+                    if (payload.Length != length - 1) throw new EndOfStreamException("incomplete frame");
                     if (!Allowed(link, type)) { Log("ignored " + type + " before being let in"); continue; }
                     Handle(link, type, payload);
                 }
@@ -424,9 +426,9 @@ namespace SimiOS.Client.Utils
         private static void Handle(PeerLink link, Msg type, byte[] payload)
         {
             if (Mode == NetMode.Host && (type == Msg.Welcome || type == Msg.SaveData || type == Msg.Clock
-                || type == Msg.Weather || type == Msg.Roster || type == Msg.FamilySynced || type == Msg.Refused)) return;
+                || type == Msg.Weather || type == Msg.Roster || type == Msg.FamilySynced || type == Msg.FamilySyncFailed || type == Msg.Refused)) return;
             if (Mode == NetMode.Guest && (type == Msg.Hello || type == Msg.FamilyUpdate)) return;
-            var text = (type == Msg.SaveData) ? null : Encoding.UTF8.GetString(payload);
+            var text = (type == Msg.SaveData || type == Msg.FamilyUpdate) ? null : Encoding.UTF8.GetString(payload);
             switch (type)
             {
                 case Msg.Hello: //host side
@@ -523,9 +525,17 @@ namespace SimiOS.Client.Utils
                 case Msg.FamilyUpdate: //host: the guest saved their household
                     GameThread.NextUpdate((s) =>
                     {
-                        var result = CitySync.Apply(payload);
-                        Log("guest household saved into the city: " + result);
-                        Send(link, Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
+                        try
+                        {
+                            var result = CitySync.Apply(payload, link.Name);
+                            Log("guest household saved into the city: " + result);
+                            Send(link, Msg.FamilySynced, Encoding.UTF8.GetBytes(result));
+                        }
+                        catch (Exception e)
+                        {
+                            Log("guest household rejected: " + e.Message);
+                            Send(link, Msg.FamilySyncFailed, Encoding.UTF8.GetBytes(e.Message));
+                        }
                     });
                     break;
                 case Msg.Busy: //the Sims the other player has (NPC registry)
@@ -539,6 +549,22 @@ namespace SimiOS.Client.Utils
                     foreach (var part in busyText.Split(',')) if (uint.TryParse(part, out var guid)) busy.Add(guid);
                     UpdatePlayer(busyName, null, busy, null);
                     if (Mode == NetMode.Host) BroadcastExcept(link, Msg.Busy, Encoding.UTF8.GetBytes(busyName + "|" + busyText));
+                    break;
+                case Msg.FamilySyncFailed:
+                    Status = Lang.T("La sauvegarde n'a pas été transmise à l'hôte : ", "The save was not sent to the host: ") + text;
+                    Log(Status);
+                    Changed();
+                    GameThread.NextUpdate((s) =>
+                    {
+                        SimiOS.Client.UI.Panels.UIMobileAlert alert = null;
+                        alert = new SimiOS.Client.UI.Panels.UIMobileAlert(new FSO.Client.UI.Controls.UIAlertOptions
+                        {
+                            Title = Lang.T("Synchronisation impossible", "Sync failed"),
+                            Message = Status,
+                            Buttons = FSO.Client.UI.Controls.UIAlertButton.Ok((b) => alert.Close())
+                        });
+                        FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(alert, true);
+                    });
                     break;
                 case Msg.FamilySynced: //guest: the host has it
                     Log("household saved by the host: " + text);
@@ -739,28 +765,44 @@ namespace SimiOS.Client.Utils
 
         private static string Unpack(byte[] data)
         {
-            //one folder per hosted city: joining again refreshes it with the host's save
-            var name = "city-" + new string(PeerName.Where(char.IsLetterOrDigit).ToArray()) + "-" + new string((SaveName ?? "").Where(char.IsLetterOrDigit).ToArray());
-            var folder = Path.Combine(FSOEnvironment.UserDir, "Saves", name);
-            if (Directory.Exists(folder))
+            var identity = (PeerName ?? "") + "\n" + (SaveName ?? "");
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).Substring(0, 24);
+            var root = Path.Combine(FSOEnvironment.UserDir, "Saves");
+            Directory.CreateDirectory(root);
+            var folder = Path.Combine(root, "city-" + hash);
+            var staging = Path.Combine(root, ".city-staging-" + Guid.NewGuid().ToString("N"));
+            var backupRoot = Path.Combine(FSOEnvironment.UserDir, "CityBackups");
+            Directory.CreateDirectory(backupRoot);
+            var backup = Path.Combine(backupRoot, "city-" + hash);
+            try
             {
-                try { Directory.Delete(folder, true); } catch (Exception) { }
-            }
-            Directory.CreateDirectory(folder);
-            using (var mem = new MemoryStream(data))
-            using (var zip = new ZipArchive(mem, ZipArchiveMode.Read))
-            {
-                foreach (var entry in zip.Entries)
+                Directory.CreateDirectory(staging);
+                using (var mem = new MemoryStream(data))
+                using (var zip = new ZipArchive(mem, ZipArchiveMode.Read))
                 {
-                    var target = Path.GetFullPath(Path.Combine(folder, entry.FullName));
-                    //no paths outside the save (with the separator: "city-a-b" must not let "city-a-bc" through)
-                    var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                    if (!target.StartsWith(root)) continue;
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    if (entry.Name != "") entry.ExtractToFile(target, true);
+                    if (zip.Entries.Count > 10000) throw new InvalidDataException("too many save files");
+                    long total = 0;
+                    foreach (var entry in zip.Entries)
+                    {
+                        if (entry.Length > 256L * 1024 * 1024 || (total += entry.Length) > 1024L * 1024 * 1024)
+                            throw new InvalidDataException("city save is too large");
+                        var target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
+                        var prefix = Path.GetFullPath(staging).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        if (!target.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                            throw new InvalidDataException("invalid save path");
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        if (entry.Name != "") entry.ExtractToFile(target, false);
+                    }
                 }
+                if (!File.Exists(Path.Combine(staging, "Neighborhood.iff"))) throw new InvalidDataException("missing neighborhood");
+                // Preserve the last known good copy until the replacement is fully extracted.
+                if (Directory.Exists(backup)) Directory.Delete(backup, true);
+                if (Directory.Exists(folder)) Directory.Move(folder, backup);
+                try { Directory.Move(staging, folder); }
+                catch { if (Directory.Exists(backup) && !Directory.Exists(folder)) Directory.Move(backup, folder); throw; }
+                return folder;
             }
-            return folder;
+            finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
         }
 
         private static PlayerInfo Clone(PlayerInfo player)
