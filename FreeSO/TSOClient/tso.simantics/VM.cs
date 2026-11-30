@@ -261,6 +261,8 @@ namespace FSO.SimAntics
         public int LastSpeedMultiplier;
         private int LastFrameSpeed = 1;
         private float Fraction;
+        /// <summary>SimiOS: how far into the next tick the frame is (0..1), for things moved on the game's time (traffic).</summary>
+        public float TickFraction => Fraction;
         public VMEntity GlobalBlockingDialog;
 
         public void ResetTickAlign()

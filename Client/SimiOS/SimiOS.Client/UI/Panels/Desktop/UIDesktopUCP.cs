@@ -196,7 +196,7 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             Add(TimeLabelShadow = new UILabel()
             {
-                Position = new Vector2(157, 221+2),
+                Position = new Vector2(TimeX, 221+2),
                 Size = new Vector2(114, 16),
                 Alignment = TextAlignment.Middle | TextAlignment.Center,
                 Caption = "12:00AM",
@@ -205,20 +205,20 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
             Add(TimeLabel = new UILabel()
             {
-                Position = new Vector2(157, 221),
+                Position = new Vector2(TimeX, 221),
                 Size = new Vector2(114, 16),
                 Alignment = TextAlignment.Middle | TextAlignment.Center,
                 Caption = "12:00AM",
                 CaptionStyle = whiteStyle
             });
 
-            //"The Sims: Seasons": a small icon of the season at the right end of the funds; a click on it (or on the
-            //date) shows the calendar
-            Add(SeasonButton = new UIStencilButton(SeasonIcons.Get(gd, 0))
+            //the season's icon with the time (there are no months, as in The Sims 3: Seasons); a click on it (or on
+            //the time) shows the calendar
+            Add(SeasonButton = new UIStencilButton(SeasonIcons.Get(gd, 0, SeasonIconSize))
             {
-                Position = new Vector2(123, 246),
-                ScaleX = 0.6f,
-                ScaleY = 0.6f,
+                Position = new Vector2(SeasonIconX, 219),
+                Shadow = true,
+                ShadowParam = new Vector3(1, 1, 0.6f),
                 Color = Color.White,
                 HoverColor = new Color(255, 255, 230),
                 ActiveColor = new Color(200, 200, 200),
@@ -317,14 +317,26 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
         private string LastClock = "";
         private int LastSpeed = -1;
-        private static string[] SeasonNames => new[] { Utils.Lang.T("Été", "Summer"), Utils.Lang.T("Automne", "Autumn"), Utils.Lang.T("Hiver", "Winter"), Utils.Lang.T("Printemps", "Spring") };
+        //the time sits centred in 157..271; with the season icon it moves right to make room
+        private const int TimeX = 157, SeasonIconX = 163;
+        private const int TimeShift = 9, SeasonIconSize = 19;
 
-        /// <summary>The season on lots that follow the seasons of "The Sims: Seasons" (with seasons on), else -1.</summary>
+        /// <summary>The season on lots that follow the seasons (with seasons on), else -1.</summary>
         private static int CurrentSeason(FSO.SimAntics.VM vm)
         {
-            if (!FSO.SimAntics.Utils.VMSeasons.Installed || !FSO.SimAntics.Utils.VMSeasons.IsSeasonalHouse(vm.GetGlobalValue(10))
-                || !Utils.WeatherSettings.SeasonsOn(GlobalSettings.Default) || !FSO.SimAntics.Utils.VMSeasons.ControllerActive(vm)) return -1;
+            if (vm.GlobalState == null || vm.GlobalState.Length < FSO.SimAntics.Utils.VMSeasons.GlobalCount
+                || !FSO.SimAntics.Utils.VMSeasons.IsSeasonalHouse(vm.GetGlobalValue(10))
+                || !Utils.WeatherSettings.SeasonsOn(GlobalSettings.Default)) return -1;
             return FSO.SimAntics.Utils.VMSeasons.GetCalendar(vm).Season;
+        }
+
+        /// <summary>The icon's tooltip: "Été · jour 3 sur 7 · 18 °C".</summary>
+        private static string SeasonTooltip(FSO.SimAntics.VM vm)
+        {
+            var cal = FSO.SimAntics.Utils.VMSeasons.GetCalendar(vm);
+            var text = UISeasonClock.NameOfSeason(cal.Season) + " · " + Utils.Lang.T("jour " + cal.DayInSeason + " sur " + cal.Length, "day " + cal.DayInSeason + " of " + cal.Length);
+            text += " · " + Utils.WeatherSettings.FormatTemperature(FSO.SimAntics.Utils.VMSeasons.TemperatureNow(vm));
+            return text;
         }
 
         private void ShowSeasonCalendar() => UISeasonClock.Show(Game.vm);
@@ -351,12 +363,12 @@ namespace SimiOS.Client.UI.Panels.Desktop
             {
                 LastSeason = season;
                 SeasonButton.Visible = season >= 0;
-                if (season >= 0)
-                {
-                    SeasonButton.Texture = SeasonIcons.Get(GameFacade.GraphicsDevice, season);
-                    SeasonButton.Tooltip = SeasonNames[season];
-                }
+                if (season >= 0) SeasonButton.Texture = SeasonIcons.Get(GameFacade.GraphicsDevice, season, SeasonIconSize);
+                var x = TimeX + (season >= 0 ? TimeShift : 0);
+                TimeLabel.X = x;
+                TimeLabelShadow.X = x;
             }
+            if (season >= 0 && text != LastClock) SeasonButton.Tooltip = SeasonTooltip(vm);
 
             if (text != LastClock)
             {
@@ -499,10 +511,10 @@ namespace SimiOS.Client.UI.Panels.Desktop
 
         private UIMainPanelMode CurrentMode = UIMainPanelMode.LIVE;
 
-        /// <summary>A speed button: in buy or build mode, a play speed goes back to live mode and plays (no need to click live mode first).</summary>
+        /// <summary>A speed button: in buy, build or options mode, a play speed goes back to live mode and plays (no need to click live mode first).</summary>
         public void SpeedClicked(int speed)
         {
-            if (speed != 4 && (CurrentMode == UIMainPanelMode.BUY || CurrentMode == UIMainPanelMode.BUILD) && !LiveButton.Disabled)
+            if (speed != 4 && (CurrentMode == UIMainPanelMode.BUY || CurrentMode == UIMainPanelMode.BUILD || CurrentMode == UIMainPanelMode.OPTIONS) && !LiveButton.Disabled)
             {
                 OnModeClick?.Invoke(UIMainPanelMode.LIVE);
                 if (Game.vm.SpeedMultiplier == -1) Game.vm.SpeedMultiplier = 0; //(buy/build mode's lock, lifted: live mode now)

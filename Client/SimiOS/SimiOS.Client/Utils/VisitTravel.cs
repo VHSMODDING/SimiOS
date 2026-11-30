@@ -14,8 +14,8 @@ using System.Linq;
 namespace SimiOS.Client.Utils
 {
     /// <summary>
-    /// Visiting another household: TS1 never lets Sims go to another family's house, so the phone
-    /// gets Lang.T("Rendre visite…", "Visit…") (pick a house on the map, choose who goes along) and, while visiting,
+    /// Visiting another household: by taxi or by the trolley then a house in Old Town (TS1GameScreen makes any trip to
+    /// another family's house a visit: the player keeps their household). While visiting, the phone has
     /// Lang.T("Rentrer à la maison", "Go Home"). The household living there is at home and lives on by itself; the
     /// house cannot be saved, built or bought on while visiting.
     /// </summary>
@@ -42,10 +42,39 @@ namespace SimiOS.Client.Utils
             //the player's household (on a visited lot, the lot's own household is the game's current family)
             var family = screen.ActiveFamily ?? screen.vm.TS1State?.CurrentFamily;
             if (family == null || !family.FamilyGUIDs.Contains(sim.Object.OBJ.GUID)) return;
-            if (Visiting)
-                menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer à la maison", "Go Home"), ClientAction = () => GoHome(screen, sim) });
-            else if (!screen.Downtown)
-                menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rendre visite…", "Visit…"), ClientAction = () => PickHouse(screen, sim) });
+            //a visit is a taxi ride: "Visit…" goes in the phone's taxi menu, next to the game's own trips (Old Town,
+            //Downtown, vacation...). On a visited lot the game shows no taxi menu: SimiOS gives the same one, with the
+            //way home.
+            if (screen.Downtown && !Visiting) return; //(public lots: the game's taxi home)
+            var taxi = TaxiMenu(menu);
+            var at = menu.FindIndex(x => x.Name != null && x.Name.StartsWith(taxi));
+            if (at < 0) at = 0;
+            var entries = new List<VMPieMenuInteraction>();
+            if (Visiting) entries.Add(new VMPieMenuInteraction { Name = taxi + Lang.T("Rentrer à la maison", "Go Home"), ClientAction = () => GoHome(screen, sim) });
+            entries.Add(new VMPieMenuInteraction { Name = taxi + Lang.T("Rendre visite…", "Visit…"), ClientAction = () => PickHouse(screen, sim) });
+            if (Visiting && !sim.IsChild) entries.AddRange(VehicleTravel.TaxiDestinations(screen, sim, taxi));
+            menu.InsertRange(at, entries);
+        }
+
+        /// <summary>The phone's taxi menu ("Appeler taxi.../"), as the game names it in its language.</summary>
+        private static string TaxiMenu(List<VMPieMenuInteraction> menu)
+        {
+            foreach (var entry in menu)
+            {
+                var slash = entry.Name?.IndexOf('/') ?? -1;
+                if (slash > 0 && entry.Name.Substring(0, slash).IndexOf("taxi", StringComparison.OrdinalIgnoreCase) >= 0) return entry.Name.Substring(0, slash + 1);
+            }
+            return Lang.T("Appeler taxi.../", "Call Taxi.../");
+        }
+
+        /// <summary>A house where another household lives (a visit), not a public lot or an empty house.</summary>
+        public static bool IsOtherHousehold(short house, FSO.Files.Formats.IFF.Chunks.FAMI family)
+        {
+            var neigh = Content.Get().Neighborhood;
+            if (!neigh.ZoningDictionary.TryGetValue(house, out var zone)) zone = 0;
+            if (zone != 0) return false;
+            var living = neigh.GetFamilyForHouse(house);
+            return living != null && living.FamilyGUIDs.Length > 0 && (family == null || living.ChunkID != family.ChunkID);
         }
 
         /// <summary>The household Sims on the lot who could go along.</summary>

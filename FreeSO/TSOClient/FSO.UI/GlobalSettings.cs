@@ -137,6 +137,16 @@ namespace FSO.Client
             { "ArchiveClientGUID", "" },
             { "TS1FreeWill", "true" },
             { "TS1SlowNeeds", "false" },
+            //SimiOS: the seasons, as in The Sims 3: Seasons (days of each, 0 = off) and the weathers
+            { "SeasonSummerDays", "7" },
+            { "SeasonAutumnDays", "7" },
+            { "SeasonWinterDays", "7" },
+            { "SeasonSpringDays", "7" },
+            { "WeatherRain", "true" },
+            { "WeatherSnow", "true" },
+            { "WeatherHail", "true" },
+            { "WeatherFog", "true" },
+            { "TemperatureFahrenheit", "false" },
         };
 
         public override Dictionary<string, string> DefaultValues
@@ -245,6 +255,19 @@ namespace FSO.Client
         public bool TS1FreeWill { get; set; }
         /// <summary>SimiOS: needs drop at 2/3 of the speed (less harsh, as in the later games), see VMTS1MotiveDecay.</summary>
         public bool TS1SlowNeeds { get; set; }
+
+        /// <summary>SimiOS: the length of each season in days (3..28), 0 when it is off (see VMSeasons).</summary>
+        public int SeasonSummerDays { get; set; }
+        public int SeasonAutumnDays { get; set; }
+        public int SeasonWinterDays { get; set; }
+        public int SeasonSpringDays { get; set; }
+        /// <summary>SimiOS: the weathers that can happen (seasons on).</summary>
+        public bool WeatherRain { get; set; }
+        public bool WeatherSnow { get; set; }
+        public bool WeatherHail { get; set; }
+        public bool WeatherFog { get; set; }
+        /// <summary>SimiOS: temperatures in °F instead of °C.</summary>
+        public bool TemperatureFahrenheit { get; set; }
 
         public static int TARGET_COMPAT_STATE = 2;
     }

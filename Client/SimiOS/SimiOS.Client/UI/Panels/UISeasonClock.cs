@@ -41,6 +41,12 @@ namespace SimiOS.Client.UI.Panels
         }
 
         private static string[] SeasonNames => new[] { Lang.T("Été", "Summer"), Lang.T("Automne", "Autumn"), Lang.T("Hiver", "Winter"), Lang.T("Printemps", "Spring") };
+        public static string NameOfSeason(int season) => SeasonNames[Math.Clamp(season, 0, 3)];
+
+        /// <summary>Each season's holiday (the Seasons Controller's: no school or work those days).</summary>
+        public static string HolidayName(int season) => new[] { Lang.T("la fête de l'été", "the Summer Festival"),
+            Lang.T("la fête des récoltes", "the Harvest Festival"), Lang.T("les Lumières d'hiver", "Winter Lights"),
+            Lang.T("la fête du printemps", "the Spring Festival") }[Math.Clamp(season, 0, 3)];
 
         public UISeasonClock(VM vm)
         {
@@ -50,7 +56,7 @@ namespace SimiOS.Client.UI.Panels
             Icon = SeasonIcons.Get(gd, Cal.Season, 112);
 
             Title = MakeLabel(22, Color.White, TextAlignment.Center | TextAlignment.Middle, new Vector2(0, -52), new Vector2(W, 30));
-            Title.Caption = Lang.T("Calendrier", "Calendar");
+            Title.Caption = WorldClock.WeekdayLong(vm.Context.Clock) + "  ·  " + WeatherSettings.FormatTemperature(VMSeasons.TemperatureNow(vm));
 
             //left flap: the season's name in small, under the icon (drawn in Draw)
             SeasonName = MakeLabel(20, Color.White, TextAlignment.Center | TextAlignment.Middle, new Vector2(70, 196), new Vector2(210, 26));
@@ -69,18 +75,17 @@ namespace SimiOS.Client.UI.Panels
             DrumNow.Caption = drumDay(Cal.DayInSeason);
             DrumPrev.Caption = drumDay(Cal.DayInSeason - 1);
 
-            //under the clock: the holidays and the next season
-            var holidays = new[] { Lang.T("vacances d'été", "summer holidays"), Lang.T("vacances d'automne", "autumn holidays"),
-                Lang.T("vacances d'hiver", "winter holidays"), Lang.T("vacances de printemps", "spring holidays") };
-            var h = holidays[Cal.Season];
+            //under the clock: the season's holiday and the next season
+            var h = HolidayName(Cal.Season);
             string first;
-            if (!Cal.Controller) first = Lang.T("Pas de vacances sans le contrôleur des saisons.", "No holidays without the Seasons Controller.");
-            else if (Cal.Holiday) first = Lang.T("Aujourd'hui : " + h + ", ni école ni travail.", "It's the " + h + " today: no school or work.");
-            else if (Cal.DaysToHoliday == 1) first = Lang.T("Demain : " + h + ", ni école ni travail.", "The " + h + " start tomorrow: no school or work.");
-            else if (Cal.DaysToHoliday > 1) first = Lang.T("Les " + h + " commencent dans " + Cal.DaysToHoliday + " jours.", "The " + h + " start in " + Cal.DaysToHoliday + " days.");
-            else first = Lang.T("Plus de vacances cette saison.", "No more holidays this season.");
-            var next = SeasonNames[(Cal.Season + 1) % 4];
+            if (!Cal.Controller) first = Lang.T("Pas de fêtes sans le contrôleur des saisons.", "No holidays without the Seasons Controller.");
+            else if (Cal.Holiday) first = Lang.T("Aujourd'hui, c'est " + h + " : ni école ni travail.", "It's " + h + " today: no school or work.");
+            else if (Cal.DaysToHoliday == 1) first = Lang.T("Demain, c'est " + h + " : ni école ni travail.", h + " is tomorrow: no school or work.");
+            else if (Cal.DaysToHoliday > 1) first = Lang.T(Capital(h) + " : dans " + Cal.DaysToHoliday + " jours.", Capital(h) + " in " + Cal.DaysToHoliday + " days.");
+            else first = Lang.T("Plus de fête cette saison.", "No more holidays this season.");
+            var next = Lang.French ? new[] { "L'été", "L'automne", "L'hiver", "Le printemps" }[Cal.NextSeason] : SeasonNames[Cal.NextSeason];
             string second = Cal.Forced ? Lang.T("Saison réglée sur le thermostat.", "Season set on the thermostat.")
+                : Cal.NextSeason == Cal.Season ? Lang.T("Une seule saison : elle dure toute l'année.", "One season only: it lasts all year.")
                 : Cal.DaysToNextSeason == 1 ? Lang.T(next + " commence demain.", next + " begins tomorrow.")
                 : Lang.T(next + " commence dans " + Cal.DaysToNextSeason + " jours.", next + " begins in " + Cal.DaysToNextSeason + " days.");
             Line1 = MakeLabel(20, Color.White, TextAlignment.Center | TextAlignment.Middle, new Vector2(0, H + 26), new Vector2(W, 28));
@@ -88,6 +93,8 @@ namespace SimiOS.Client.UI.Panels
             Line1.Caption = first;
             Line2.Caption = second;
         }
+
+        private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
         private UILabel MakeLabel(int size, Color color, TextAlignment align, Vector2 pos, Vector2 boxSize)
         {

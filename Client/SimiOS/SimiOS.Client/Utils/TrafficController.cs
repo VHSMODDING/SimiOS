@@ -28,9 +28,16 @@ namespace SimiOS.Client.Utils
             "carvacationwagon.iff", "carvivan.iff", "carcircus.iff", "carclown.iff", "carstudio.iff",
         };
 
+        //the game's other vehicles: not sent by the traffic, but driving on the road all the same
+        private static readonly string[] OTHER_VEHICLE_FILES = { "carstudiocarpool.iff", "cartruck.iff", "carmagicwagon.iff" };
+
         public bool Enabled = true;
-        public float MinInterval = 6, MaxInterval = 20; //seconds between cars
-        public float Speed = 6f;                         //tiles per second (real time)
+        //SimiOS: the traffic runs on the game's time, as the game's own cars (car pool, taxis, buses): measured, they
+        //cruise at 2 to 3.3 tiles per second of game time (30 ticks); at speed 3 everything goes ten times as fast
+        public float MinInterval = 8, MaxInterval = 24; //game seconds between cars
+        public float Speed = 3f;                         //tiles per game second
+        private const float TicksPerSecond = 30f;
+        private double LastTick = -1;
 
         private VM VM;
         private Random Rand = new Random();
@@ -42,9 +49,14 @@ namespace SimiOS.Client.Utils
         private class Road
         {
             public bool AlongY;        //the road runs along the y axis (columns)
-            public float LaneA, LaneB; //lane centre lines, across the road (tiles)
+            public float LaneA, LaneB; //lane centre lines, across the road (tiles): where a car's middle goes
             public float Centre;       //the road's centre line, across
             public int Length;         //lot size along the road
+            /// <summary>The way the game's cars drive in their lane (from the car portal), +1 or -1 along the road.</summary>
+            public int GameDir = 1;
+            /// <summary>The lane the game's cars use (LaneA or LaneB) is the one for GameDir.</summary>
+            public bool GameLaneIsB;
+            public float LaneFor(int dir) => (dir == GameDir) != GameLaneIsB ? LaneA : LaneB;
         }
 
         private class Driving
@@ -73,6 +85,9 @@ namespace SimiOS.Client.Utils
             return Active.Any(c => c.Group == group);
         }
 
+        /// <summary>The traffic's cars on the road now (tests).</summary>
+        public IEnumerable<VMMultitileGroup> ActiveGroups => Active.Select(c => c.Group);
+
         public TrafficController(VM vm)
         {
             VM = vm;
@@ -85,7 +100,9 @@ namespace SimiOS.Client.Utils
         /// The game's car portal stands on the lane its cars (car pool, taxi, visitors) drive in: that lane, and its
         /// mirror across the centre line for the other direction.
         /// </summary>
-        private const float MinLaneGap = 2f; //tiles between the two ways' lanes
+        //tiles between the two ways' lanes: vehicles are three tiles wide, so three keeps them apart. On a lot's edge the
+        //other way runs partly past the lot, where the road goes on in the neighbourhood (the user's choice)
+        private const float MinLaneGap = 3f;
 
         private static void AlignToCarPortal(VM vm, Road road)
         {
@@ -94,14 +111,29 @@ namespace SimiOS.Client.Utils
             {
                 var label = ent.Object.OBJ.ChunkLabel ?? "";
                 if (label.IndexOf("Portal - Car", StringComparison.OrdinalIgnoreCase) < 0 || ent.Position == LotTilePos.OUT_OF_WORLD) continue;
-                var across = road.AlongY ? ent.VisualPosition.X : ent.VisualPosition.Y;
-                if (Math.Abs(across - road.Centre) < 0.4f || Math.Abs(across - road.Centre) > 3f) continue; //(not on one of the road's lanes)
-                var mirror = 2 * road.Centre - across;
-                //cars are drawn wider than a tile: two lanes a tile apart (downtown's portal is next to the centre line of
-                //its wide road) would have them run into each other. The other way keeps two tiles from the portal's lane.
-                if (Math.Abs(across - mirror) < MinLaneGap) mirror = across + (mirror < across ? -MinLaneGap : MinLaneGap);
-                road.LaneA = Math.Min(across, mirror);
-                road.LaneB = Math.Max(across, mirror);
+                var lead = road.AlongY ? ent.VisualPosition.X : ent.VisualPosition.Y;
+                if (Math.Abs(lead - road.Centre) > 3.5f) continue; //(not on the road)
+                //the game's cars come out of the portal facing its way and drive on that way (measured: always)
+                int dx = 0, dy = 0;
+                switch (ent.Direction)
+                {
+                    case Direction.SOUTH: dy = 1; break;
+                    case Direction.NORTH: dy = -1; break;
+                    case Direction.EAST: dx = 1; break;
+                    case Direction.WEST: dx = -1; break;
+                    default: continue;
+                }
+                if ((road.AlongY && dy == 0) || (!road.AlongY && dx == 0)) continue; //(facing across the road)
+                road.GameDir = road.AlongY ? dy : dx;
+                //their lead tile is on the portal; a car is three tiles wide, its middle a tile to the side
+                //(facing +y the tiles go to -x: the side is the way rotated a quarter turn, (-dy, dx))
+                var side = road.AlongY ? -dy : dx;
+                var game = lead + side;
+                //the other way two tiles over, towards the rest of the road (cars are drawn wider than a tile)
+                var other = game + (road.Centre >= game ? MinLaneGap : -MinLaneGap);
+                road.LaneA = Math.Min(game, other);
+                road.LaneB = Math.Max(game, other);
+                road.GameLaneIsB = game > other;
                 return;
             }
         }
@@ -192,8 +224,8 @@ namespace SimiOS.Client.Utils
         private static IEnumerable<uint> FindCarObjects()
         {
             var entries = Content.Get().WorldObjects.Entries.Values;
-            return entries.Where(x => x.FileName != null && CAR_FILES.Contains(
-                Path.GetFileName(x.FileName.Replace('\\', '/').Split('\n').Last()).ToLowerInvariant()))
+            return entries.Where(x => x.FileName != null && (CAR_FILES.Contains(Path.GetFileName(x.FileName.Replace('\\', '/').Split('\n').Last()).ToLowerInvariant())
+                || OTHER_VEHICLE_FILES.Contains(Path.GetFileName(x.FileName.Replace('\\', '/').Split('\n').Last()).ToLowerInvariant())))
                 .Select(x => (uint)x.ID);
         }
 
@@ -295,8 +327,13 @@ namespace SimiOS.Client.Utils
         public void Update(float seconds, bool paused)
         {
             KeepGameCarsDynamic(seconds);
+            //the game's time since the last frame (its ticks, and the part of the next one already shown)
+            var tick = VM.Scheduler.CurrentTickID + (double)Math.Clamp(VM.TickFraction, 0f, 1f);
+            var ticks = LastTick < 0 ? 0 : Math.Max(0, tick - LastTick);
+            LastTick = tick;
+            seconds = (float)Math.Min(ticks / TicksPerSecond, 2.0); //(game seconds; a long hitch doesn't teleport cars)
             if (MyRoad == null || Cars.Count == 0) return;
-            if (paused) return;
+            if (paused || seconds <= 0) return;
             if (CarGUIDs == null) CarGUIDs = new HashSet<uint>(FindCarObjects());
             FindObstacles();
 
@@ -341,7 +378,8 @@ namespace SimiOS.Client.Utils
                 if (car.Velocity < target) car.Velocity = Math.Min(target, car.Velocity + ACCEL * seconds);
                 else car.Velocity = Math.Max(target, car.Velocity - BRAKE * seconds);
 
-                car.Along += car.Dir * car.Velocity * seconds;
+                //(never past what is ahead, even in a big step at high speed)
+                car.Along += car.Dir * Math.Min(car.Velocity * seconds, Math.Max(0, gap - STOP_GAP * 0.5f));
                 if (car.Along < 0.5f || car.Along > MyRoad.Length - 0.5f || car.Group.Objects.Count == 0)
                 {
                     Remove(car);
@@ -356,7 +394,7 @@ namespace SimiOS.Client.Utils
         {
             var guid = forceCar != 0 ? forceCar : Cars[Rand.Next(Cars.Count)];
             var dir = forceDir != 0 ? forceDir : (Rand.Next(2) == 0) ? 1 : -1;
-            var lane = (dir > 0) ? MyRoad.LaneA : MyRoad.LaneB;
+            var lane = MyRoad.LaneFor(dir);
             var entry = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f;
             foreach (var o in Obstacles)
             {
@@ -382,8 +420,8 @@ namespace SimiOS.Client.Utils
                 Honk = HonkFor(entry2?.FileName),
                 Group = group,
                 Dir = dir,
-                //drive on the right
-                Lane = (dir > 0) ? MyRoad.LaneA : MyRoad.LaneB,
+                //the game's way in the game's lane (an extension of its traffic), the other way alongside
+                Lane = MyRoad.LaneFor(dir),
                 Along = (dir > 0) ? 0.6f : MyRoad.Length - 0.6f,
                 Speed = Speed * (0.85f + (float)Rand.NextDouble() * 0.3f)
             };

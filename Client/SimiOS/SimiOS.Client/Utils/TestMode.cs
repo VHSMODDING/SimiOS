@@ -818,6 +818,53 @@ namespace SimiOS.Client.Utils
                     Log("seasonsclear " + SeasonsPlaced.Count);
                     SeasonsPlaced.Clear();
                     break;
+                case "settingstab": //settingstab N: the settings dialog on tab N (0 game, 1 seasons, 2 display)
+                    if (SimiOS.Client.UI.Panels.UISettingsDialog.Current == null)
+                        FSO.Client.UI.Framework.UIScreen.GlobalShowDialog(new SimiOS.Client.UI.Panels.UISettingsDialog(), true);
+                    SimiOS.Client.UI.Panels.UISettingsDialog.Current.ShowTab(int.Parse(arg));
+                    break;
+                case "seasondays": //seasondays SUMMER,AUTUMN,WINTER,SPRING[,WEATHEROFF]: the season settings (0 = off), sent to the lot
+                    {
+                        var p = arg.Split(',').Select(int.Parse).ToArray();
+                        var st = GlobalSettings.Default;
+                        st.SeasonSummerDays = p[0]; st.SeasonAutumnDays = p[1]; st.SeasonWinterDays = p[2]; st.SeasonSpringDays = p[3];
+                        if (p.Length > 4) { st.WeatherRain = (p[4] & 1) == 0; st.WeatherSnow = (p[4] & 2) == 0; st.WeatherHail = (p[4] & 4) == 0; st.WeatherFog = (p[4] & 8) == 0; }
+                        SimiOS.Client.Utils.FreeWill.Apply(GameFacade.Screens.CurrentUIScreen as SimiOS.Client.UI.Screens.TS1GameScreen);
+                        Log("seasondays " + arg);
+                    }
+                    break;
+                case "calsweep": //calsweep A B: SimiOS's calendar for days A..B (weekday, season, day, holiday, controller day, weather, fog, temperature)
+                    {
+                        var p = arg.Split(' ').Select(int.Parse).ToArray();
+                        var len = FSO.SimAntics.Utils.VMSeasons.Lengths(vm.GlobalState);
+                        var off = FSO.SimAntics.Utils.VMSeasons.WeatherOffFlags(vm.GlobalState);
+                        var names = new[] { "Sum", "Aut", "Win", "Spr" };
+                        for (int d = p[0]; d <= p[1]; d++)
+                        {
+                            var sd = FSO.SimAntics.Utils.VMSeasons.DayOf(d, len);
+                            var (h, hl) = FSO.SimAntics.Utils.VMSeasons.HolidayDays(sd.Length);
+                            var cday = FSO.SimAntics.Utils.VMSeasons.ControllerDay(sd);
+                            var f = FSO.SimAntics.Utils.VMSeasons.FrontOf(d, len, off);
+                            int cs = ((cday - 1) / 90) % 4, cin = (cday - 1) % 90 + 1;
+                            Log("cal day " + d + " " + (System.DayOfWeek)(((d - 1) % 7 + 7) % 7) + " " + names[sd.Season] + " " + (sd.Index + 1) + "/" + sd.Length + " y" + sd.Year
+                                + (sd.Index >= h && sd.Index <= hl ? " HOLIDAY" : "") + " ctlDay " + cday + " (ctl season " + names[cs] + " day " + cin + (cin == 24 || cin == 25 ? " holiday" : "") + ")"
+                                + " front " + (f.Duration == 0 ? "-" : (f.Hail ? "hail" : f.Snow ? "snow" : f.Storm ? "storm" : "rain") + "@" + f.Start.ToString("0"))
+                                + " fog8h " + FSO.SimAntics.Utils.VMSeasons.FogPercent(d, 8, len, off) + " t15h " + FSO.SimAntics.Utils.VMSeasons.Temperature(d, 15, len, off));
+                        }
+                    }
+                    break;
+                case "seasonstatus": //the thermostat's status messages as SimiOS words them, and the routine hooks so far
+                    Log("status: " + FSO.SimAntics.Utils.VMSeasons.DialogText?.Invoke(vm, 4115, null)?.Replace("\n", " | "));
+                    Log("winterlights: " + FSO.SimAntics.Utils.VMSeasons.DialogText?.Invoke(vm, 4256, new short[] { 5, 0, 0, 0, 0, 0, 0, 0, 0, 8, 12 })?.Replace("\n", " | "));
+                    Log("hooks season_of/leaves/apple: " + string.Join("/", FSO.SimAntics.Utils.VMSeasons.HookHits)
+                        + " calendar file: " + (File.Exists(Path.Combine(FSO.Content.Content.Get().Neighborhood.UserPath ?? "", "SimiOSSeasons.txt")) ? File.ReadAllText(Path.Combine(FSO.Content.Content.Get().Neighborhood.UserPath, "SimiOSSeasons.txt")).Trim() : "none"));
+                    break;
+                case "clockline": //the clock's caption and the season icon's tooltip
+                    Log("clock " + SimiOS.Client.Utils.WorldClock.Display(vm.Context.Clock) + " weekend=" + SimiOS.Client.Utils.Weekend.IsWeekend(vm.Context.Clock)
+                        + " fog=" + WeatherSettings.Fog(GlobalSettings.Default, vm) + " temp=" + WeatherSettings.FormatTemperature(FSO.SimAntics.Utils.VMSeasons.TemperatureNow(vm))
+                        + " code=0x" + WeatherSettings.Code(GlobalSettings.Default, vm).ToString("X4") + " hailG=" + vm.GlobalState[59] + " fogG=" + vm.GlobalState[60]
+                        + " g54-58=" + string.Join(",", Enumerable.Range(54, 5).Select(i => vm.GlobalState[i])));
+                    break;
                 case "calendar": //the flip clock calendar
                     SimiOS.Client.UI.Panels.UISeasonClock.Show(vm);
                     break;
@@ -1132,6 +1179,9 @@ namespace SimiOS.Client.Utils
                             + " last=" + kids.LastOrDefault()?.GetType().Name);
                     }
                     break;
+                case "notesoff": //hide the notifications (screenshots)
+                    screen.Notifications.Visible = false;
+                    break;
                 case "notify":
                     var nParts = arg.Split('|');
                     screen.Notifications.Add(nParts[0], nParts.Length > 1 ? nParts[1] : "");
@@ -1358,11 +1408,66 @@ namespace SimiOS.Client.Utils
                         Log("pielist " + plObj + ": " + string.Join(" | ", plMenu.Select(x => x.Name + "#" + x.ID + "/" + x.Param0)));
                     }
                     break;
+                case "nativetrip": //nativetrip H: a trip of the game's own (as the trolley, then a house in Old Town) to house H
+                    {
+                        var cross = FSO.Content.Content.Get().Neighborhood.GameState;
+                        cross.LotTransitInfo = 0;
+                        cross.TravelSubset = null;
+                        if (screen.SelectedAvatar != null) cross.DowntownSimGUID = screen.SelectedAvatar.Object.OBJ.GUID;
+                        Log("nativetrip " + arg);
+                        vm.SignalLotSwitch((uint)short.Parse(arg));
+                    }
+                    break;
+                case "whoami": //the household played, the house, the visit, the Sim controlled and who is on the lot
+                    Log("whoami family=" + screen.ActiveFamily?.ChunkID + " house=" + vm.GetGlobalValue(10) + " visiting=" + SimiOS.Client.Utils.VisitTravel.VisitedHouse
+                        + " downtown=" + screen.Downtown + " selected=" + screen.SelectedAvatar?.Name + " lotFamily=" + vm.TS1State?.CurrentFamily?.ChunkID
+                        + " buildbuy=" + vm.Context.Architecture?.BuildBuyEnabled
+                        + " sims=" + string.Join(", ", vm.Context.ObjectQueries.Avatars.Select(x => x.Name + "#" + x.Object.OBJ.GUID.ToString("X8") + "/n" + ((VMAvatar)x).GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.NeighborId) + (screen.ActiveFamily?.FamilyGUIDs.Contains(x.Object.OBJ.GUID) == true ? "*" : ""))));
+                    break;
+                case "gamecars": //gamecars N: N samples (one a second) of every vehicle of the game on the lot: tick, position, facing
+                    {
+                        var carFiles = new[] { "car", "bus", "taxi", "trolley", "limo", "truck", "wagon" };
+                        Func<FSO.SimAntics.VMEntity, bool> isCar = (e) =>
+                        {
+                            FSO.Content.Content.Get().WorldObjects.Entries.TryGetValue(e.Object.OBJ.GUID, out var wo);
+                            var f = System.IO.Path.GetFileName((wo?.FileName ?? "").Replace('\\', '/').Split('\n').Last()).ToLowerInvariant();
+                            return e is VMGameObject && e.MultitileGroup?.BaseObject == e && !f.StartsWith("cart") && carFiles.Any(f.Contains) && (e.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD || screen.Traffic?.Owns(e) == true);
+                        };
+                        var line = "gamecars tick " + vm.Scheduler.CurrentTickID + " speed " + vm.SpeedMultiplier + ":";
+                        foreach (var e in vm.Entities.Where(isCar))
+                            line += " | " + e.ToString() + " " + e.ObjectID + " pos " + e.VisualPosition.X.ToString("0.00") + "," + e.VisualPosition.Y.ToString("0.00")
+                                + " dir " + e.Direction + (screen.Traffic?.Owns(e) == true ? " (ours)" : "");
+                        //vehicles overlapping (their tiles, a little smaller than a tile so neighbours don't count)
+                        var vehicles = vm.Entities.Where(isCar).Where(e => !e.ToString().StartsWith("*")).ToList();
+                        if (screen.Traffic != null) vehicles.AddRange(screen.Traffic.ActiveGroups.Where(g => g.BaseObject != null).Select(g => g.BaseObject));
+                        foreach (var g in screen.Traffic?.ActiveGroups ?? new FSO.SimAntics.Entities.VMMultitileGroup[0])
+                            if (g.BaseObject != null) line += " | ours " + g.BaseObject + " pos " + g.BaseObject.VisualPosition.X.ToString("0.00") + "," + g.BaseObject.VisualPosition.Y.ToString("0.00") + " dir " + g.BaseObject.Direction;
+                        var boxes = vehicles.Select(e =>
+                        {
+                            float x0 = 999, x1 = -999, y0 = 999, y1 = -999;
+                            foreach (var part in e.MultitileGroup.Objects)
+                            {
+                                var p = part.VisualPosition;
+                                x0 = Math.Min(x0, p.X - 0.35f); x1 = Math.Max(x1, p.X + 0.35f); y0 = Math.Min(y0, p.Y - 0.35f); y1 = Math.Max(y1, p.Y + 0.35f);
+                            }
+                            return (e, x0, x1, y0, y1, ours: screen.Traffic?.Owns(e) == true);
+                        }).ToList();
+                        for (int i = 0; i < boxes.Count; i++)
+                            for (int j = i + 1; j < boxes.Count; j++)
+                            {
+                                var A = boxes[i]; var Bx = boxes[j];
+                                if (A.x0 < Bx.x1 && Bx.x0 < A.x1 && A.y0 < Bx.y1 && Bx.y0 < A.y1)
+                                    Log("gamecars OVERLAP " + A.e + (A.ours ? "(ours)" : "") + " [" + A.x0.ToString("0.0") + "-" + A.x1.ToString("0.0") + "," + A.y0.ToString("0.0") + "-" + A.y1.ToString("0.0") + "] x "
+                                        + Bx.e + (Bx.ours ? "(ours)" : "") + " [" + Bx.x0.ToString("0.0") + "-" + Bx.x1.ToString("0.0") + "," + Bx.y0.ToString("0.0") + "-" + Bx.y1.ToString("0.0") + "]");
+                            }
+                        Log(line);
+                    }
+                    break;
                 case "phonemenu":
                     {
-                        var ph = vm.Entities.FirstOrDefault(x => SimiOS.Client.Utils.VisitTravel.IsPhone(x));
+                        var ph = vm.Entities.FirstOrDefault(x => SimiOS.Client.Utils.VisitTravel.IsPhone(x) && !x.ToString().StartsWith("*"));
                         var phMenu = ph?.GetPieMenu(vm, screen.SelectedAvatar, false, true) ?? new List<VMPieMenuInteraction>();
-                        SimiOS.Client.Utils.VisitTravel.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar);
+                        SimiOS.Client.Utils.VisitTravel.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar); SimiOS.Client.Utils.VehicleTravel.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar); SimiOS.Client.Utils.PhoneInvite.AddPieEntries(screen, phMenu, ph, screen.SelectedAvatar);
                         Log("phonemenu " + ph + " semi=" + ph?.Object.Resource.SemiGlobal?.Iff?.Filename + ": " + string.Join(" | ", phMenu.Select(x => x.Name)));
                     }
                     break;

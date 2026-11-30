@@ -25,7 +25,9 @@ namespace FSO.SimAntics.NetPlay.Model.Commands
             //(player ids start at 65537: the local player, 70001+ visitors; lower ones are leftovers)
             if (target.PersistID >= 65537 && target.PersistID != ActorUID) return false;
             var current = vm.TS1State?.CurrentFamily;
-            if (caller != null && current != null && target is VMAvatar
+            //(only a player joining over the network, 70001+: the local player arriving on a visit may still hold the
+            //resident who was selected when the house was saved, and must get their own household back)
+            if (ActorUID > 65537 && caller != null && current != null && target is VMAvatar
                 && !current.FamilyGUIDs.Contains(caller.Object.OBJ.GUID) && current.FamilyGUIDs.Contains(target.Object.OBJ.GUID))
                 return false; //a visitor never takes the residents of the lot
 

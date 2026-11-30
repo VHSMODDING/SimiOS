@@ -97,10 +97,11 @@ namespace FSO.LotView.Model
 
                 var type = WeatherType;
                 WeatherIntensity = (WeatherData & 0xFF) / 100f;
-                Darken = (type == WeatherType.Rain) ? WeatherIntensity : 0;
+                Darken = (type == WeatherType.Rain) ? WeatherIntensity : (type == WeatherType.Hail) ? WeatherIntensity * 0.7f : 0;
 
                 switch (type)
                 {
+                    case WeatherType.Hail: //SimiOS: white pellets falling fast
                     case WeatherType.Snow:
                         ptype = ParticleType.SNOW;
                         break;
@@ -133,11 +134,12 @@ namespace FSO.LotView.Model
                 Bp.OutsideWeatherTintP = Darken;
             }
 
+            var speed = (IsManual && WeatherType == WeatherType.Hail) ? 5f : 1f;
             if (WeatherIntensity > 0.01f && enabled)
             {
                 bool isFaded = false;
                 //is the new weather different enough? does the old one need to be refreshed?
-                if (Current != null && (Current.Mode != ptype || Current.Time > 100 || Math.Abs(Current.WeatherIntensity - WeatherIntensity) > 0.04f))
+                if (Current != null && (Current.Mode != ptype || Current.SpeedFactor != speed || Current.Time > 100 || Math.Abs(Current.WeatherIntensity - WeatherIntensity) > 0.04f))
                 {
                     Current.FadeProgress = 0;
                     isFaded = true;
@@ -147,6 +149,7 @@ namespace FSO.LotView.Model
                 {
                     Current = new ParticleComponent(Bp, Particles);
                     Current.Mode = ptype;
+                    Current.SpeedFactor = speed;
                     Current.FadeProgress = isFaded ? (float?)-1 : null;
                     Current.WeatherIntensity = WeatherIntensity;
                     Particles.Add(Current);

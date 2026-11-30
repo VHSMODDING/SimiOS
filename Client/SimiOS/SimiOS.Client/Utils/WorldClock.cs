@@ -51,34 +51,31 @@ namespace SimiOS.Client.Utils
             Live = new Time { Year = c.Year, Month = c.Month, Day = c.DayOfMonth, Hour = c.Hours, Minute = c.Minutes };
         }
 
-        private static readonly string[] MONTHS_EN = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-        private static readonly string[] MONTHS = { "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc." };
-
         private static readonly string[] DAYS = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
         private static readonly string[] DAYS_EN = { "Sun.", "Mon.", "Tue.", "Wed.", "Thu.", "Fri.", "Sat." };
+        private static readonly string[] DAYS_LONG = { "Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi" };
+        private static readonly string[] DAYS_LONG_EN = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
 
-        /// <summary>The day of the week of the in-game date (the calendar's).</summary>
+        /// <summary>
+        /// The day of the week of the in-game day. SimiOS has no months (as in The Sims 3: Seasons): the week simply
+        /// runs on, Monday to Sunday, from the game's first day (a Sunday, 1 June 1997 in TS1).
+        /// </summary>
         public static DayOfWeek DayOfWeek(VMClock clock)
         {
-            try
-            {
-                var month = ((clock.Month - 1) % 12 + 12) % 12 + 1;
-                var year = Math.Clamp(clock.Year, 1, 9999);
-                var day = Math.Clamp(clock.DayOfMonth, 1, DateTime.DaysInMonth(year, month));
-                return new DateTime(year, month, day).DayOfWeek;
-            }
-            catch (Exception) { return System.DayOfWeek.Monday; }
+            var days = FSO.SimAntics.Utils.VMSeasons.Days(clock);
+            return (DayOfWeek)(((days - 1) % 7 + 7) % 7);
         }
 
         /// <summary>The day of the week for the clock, e.g. "Lun.".</summary>
         public static string Weekday(VMClock clock) => (Lang.French ? DAYS : DAYS_EN)[(int)DayOfWeek(clock)];
 
-        /// <summary>The in-game date and time for the clock display, e.g. "Lun. 21 juin 18:12".</summary>
+        /// <summary>The day of the week in full, e.g. "Lundi".</summary>
+        public static string WeekdayLong(VMClock clock) => (Lang.French ? DAYS_LONG : DAYS_LONG_EN)[(int)DayOfWeek(clock)];
+
+        /// <summary>The in-game day and time for the clock display, e.g. "Lun. 18:12" (no months, see DayOfWeek).</summary>
         public static string Display(VMClock clock)
         {
-            var month = (Lang.French ? MONTHS : MONTHS_EN)[((clock.Month - 1) % 12 + 12) % 12];
-            var weekday = Weekday(clock);
-            return (weekday != "" ? weekday + " " : "") + clock.DayOfMonth + " " + month + " " + clock.Hours + ":" + clock.Minutes.ToString().PadLeft(2, '0');
+            return Weekday(clock) + " " + clock.Hours + ":" + clock.Minutes.ToString().PadLeft(2, '0');
         }
 
         /// <summary>Multiplayer host: the city's time right now, as sent to the guest.</summary>

@@ -255,6 +255,7 @@ namespace SimiOS.Client.UI.Screens
                 SaveManager.EnsureCurrentLoaded();
                 Vehicles.Register(); //the vehicles sold in buy mode
                 Weekend.Register(); //no school bus or carpool on weekends
+                SeasonDialogs.Register(); //the Seasons Controller's status messages, in SimiOS's calendar
                 var testCity = Environment.GetEnvironmentVariable("SIMIOS_TEST_NEWCITY");
                 if (testCity != null && !TestNewCityDone) { TestNewCityDone = true; SaveManager.Create(testCity); }
                 if (mode == NeighSelectionMode.Normal && !MainMenuShown && (!TestMode.Enabled || TestMode.ShowMenu))
@@ -719,6 +720,44 @@ namespace SimiOS.Client.UI.Screens
 
             if (SwitchLot > 0)
             {
+                //the travellers keep their names (a Sim made anew on the other lot takes its character file's name in
+                //the game's language, which may not be the one the household knows it by)
+                TravelNames.Clear();
+                if (ActiveFamily != null)
+                    foreach (var sim in vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+                        if (ActiveFamily.FamilyGUIDs.Contains(sim.Object.OBJ.GUID) && !string.IsNullOrEmpty(sim.Name)) TravelNames[sim.Object.OBJ.GUID] = sim.Name;
+                //another household's house is always a visit, however the Sims got there (taxi, the trolley then a
+                //house in Old Town, the game's own trips): the player keeps their household. Changing household is
+                //only done from the title screen or the neighbourhood.
+                if (ActiveFamily != null && SwitchLot != ActiveFamily.HouseNumber && VisitTravel.IsOtherHousehold((short)SwitchLot, ActiveFamily))
+                {
+                    var travellers = vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>()
+                        .Where(x => ActiveFamily.FamilyGUIDs.Contains(x.Object.OBJ.GUID) && !x.Dead && x.Position != FSO.LotView.Model.LotTilePos.OUT_OF_WORLD)
+                        .ToList();
+                    var cross = Content.Get().Neighborhood.GameState;
+                    var leader = travellers.FirstOrDefault(x => x.Object.OBJ.GUID == cross.DowntownSimGUID) ?? travellers.FirstOrDefault();
+                    //the other player is there: join them live instead
+                    var occupant = CityNet.PlayerAtHouse(SwitchLot);
+                    if (occupant != null && occupant.Address != null && leader != null)
+                    {
+                        var visitHouse = (short)SwitchLot;
+                        SwitchLot = -1;
+                        TestMode.Log("visit: joining " + occupant.Name + " live at house " + visitHouse);
+                        StartRemoteVisit(occupant.Address, leader, visitHouse, travellers.Where(x => x != leader).ToList(), occupant.UID);
+                        return;
+                    }
+                    VisitTravel.VisitedHouse = (short)SwitchLot;
+                    if (cross.LotTransitInfo != 1 || cross.TravelSubset == null || cross.TravelSubset.Length == 0)
+                    {
+                        //(a trip of the game's own: everyone of the household who is here goes along)
+                        cross.ActiveFamily = ActiveFamily;
+                        cross.LotTransitInfo = 1;
+                        cross.TravelSubset = travellers.Select(x => x.Object.OBJ.GUID).ToArray();
+                        if (leader != null) cross.DowntownSimGUID = leader.Object.OBJ.GUID;
+                    }
+                    TestMode.Log("visit: house " + SwitchLot + " with " + string.Join(", ", travellers.Select(x => x.Name)));
+                }
+                else if (ActiveFamily != null && SwitchLot != ActiveFamily.HouseNumber) VisitTravel.VisitedHouse = 0; //(a public lot)
                 if (!Downtown) SavedLot = vm.Save();
                 else LeaveVacationLot();
                 if (SwitchLot == ActiveFamily.HouseNumber && SavedLot != null)
@@ -937,6 +976,10 @@ namespace SimiOS.Client.UI.Screens
 
             LotControl = new UILotControl(vm, World);
             this.AddAt(0, LotControl);
+            //the morning fog, over the lot and under everything else
+            if (Fog == null) Fog = new SimiOS.Client.UI.Panels.UIFogOverlay(() => (LotControl != null && LotControl.Visible) ? vm : null);
+            if (Fog.Parent != null) Remove(Fog);
+            this.AddAt(0, Fog);
 
             if (m_ZoomLevel > 3)
             {
@@ -1067,6 +1110,8 @@ namespace SimiOS.Client.UI.Screens
                             var strangers = VacationStay.RemoveStrangers(tripScreen.vm, ActiveFamily);
                             if (strangers > 0) TestMode.Log("vacation: removed " + strangers + " Sims of other households from the hotel");
                             tripScreen.vm.TS1State.VerifyFamily(tripScreen.vm);
+                            foreach (var sim in tripScreen.vm.Context.ObjectQueries.Avatars.OfType<VMAvatar>())
+                                if (TravelNames.TryGetValue(sim.Object.OBJ.GUID, out var travelName) && sim.Name != travelName) sim.Name = travelName;
                             //the travellers arrive with the motives they left with
                             if (arriving != null)
                                 foreach (var guid in arriving)
@@ -1210,6 +1255,9 @@ namespace SimiOS.Client.UI.Screens
             if (weather.WeatherData != code) weather.SetWeather(code);
         }
         public AgingController Aging;
+        private SimiOS.Client.UI.Panels.UIFogOverlay Fog;
+        /// <summary>The names of the household Sims who left the last lot (see SwitchLot).</summary>
+        private static readonly Dictionary<uint, string> TravelNames = new Dictionary<uint, string>();
 
         public void LoadSurrounding(short houseID)
         {

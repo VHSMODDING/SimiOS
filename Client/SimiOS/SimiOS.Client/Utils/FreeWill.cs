@@ -27,8 +27,11 @@ namespace SimiOS.Client.Utils
         public static void Apply(TS1GameScreen screen)
         {
             if (screen?.vm == null || screen.RemoteVisit || !(screen.Driver is VMServerDriver)) return;
+            //the season lengths, with the shift that keeps today's season (see WeatherSettings.CalendarFor)
+            var calendar = WeatherSettings.CalendarFor(GlobalSettings.Default, FSO.SimAntics.Utils.VMSeasons.Days(screen.vm.Context.Clock));
             screen.vm.SendCommand(new VMNetFreeWillCmd { Enabled = VM.FreeWillEnabled, SlowNeeds = GlobalSettings.Default.TS1SlowNeeds,
-                SeasonsOff = GlobalSettings.Default.WeatherMode == "off" });
+                SeasonsOff = GlobalSettings.Default.WeatherMode == "off",
+                SeasonDays = calendar.days, CalendarShift = calendar.shift, WeatherOff = WeatherSettings.WeatherOffFlags(GlobalSettings.Default) });
             TestMode.Log("free will: " + (VM.FreeWillEnabled ? "on" : "off") + " for the lot");
         }
     }

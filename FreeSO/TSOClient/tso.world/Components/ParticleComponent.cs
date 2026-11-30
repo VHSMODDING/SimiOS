@@ -102,14 +102,16 @@ namespace FSO.LotView.Components
 
         public float Time;
         public float TimeRate;
+        /// <summary>SimiOS: falls this many times faster (hail: snow pellets falling fast).</summary>
+        public float SpeedFactor = 1f;
         public float StopTime = float.PositiveInfinity;
         public bool Dead;
 
         public override void Update(GraphicsDevice device, WorldState world)
         {
             base.Update(device, world);
-            if (world != null) TimeRate = world.SimSpeed;
-            else TimeRate = 1f;
+            if (world != null) TimeRate = world.SimSpeed * SpeedFactor;
+            else TimeRate = SpeedFactor;
             Time += TimeRate*((Mode < ParticleType.GENERIC_BOX)?(0.001f / FSOEnvironment.RefreshRate):(1f / FSOEnvironment.RefreshRate));
 
             if (Time > StopTime + Duration)

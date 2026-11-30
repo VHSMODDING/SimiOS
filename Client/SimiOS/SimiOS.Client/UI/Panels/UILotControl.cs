@@ -208,6 +208,12 @@ namespace SimiOS.Client.UI.Panels
         public static bool ShowSimanticsExceptions = true;
         void vm_OnDialog(FSO.SimAntics.Model.VMDialogInfo info)
         {
+            //"The Sims: Seasons" welcome letter: the season icon is next to the time in SimiOS, not the funds
+            if (info?.Message != null)
+                info.Message = info.Message.Replace("Le petit bouton à côté des fonds de votre famille indique la saison en cours.",
+                        "La petite icône à côté de l'heure indique la saison en cours ; un clic dessus ouvre le calendrier.")
+                    .Replace("The little button next to your family funds shows the current season.",
+                        "The little icon next to the time shows the current season; click it for the calendar.");
             if (info != null && info.DialogID == LastDialogID && info.DialogID != 0 && info.Block
                 && (LastDialogTick == 0 || vm.Scheduler.CurrentTickID - LastDialogTick < 30)) return;
             if (info != null && info.Block && info.IsTravel && vm.TS1 && AskTravelCompanions(info)) return;

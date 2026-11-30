@@ -40,7 +40,7 @@ namespace SimiOS.Client.UI.Controls
                             //centred coordinates in -1..1
                             var px = ((x + (sx + 0.5f) / ss) / Size) * 2 - 1;
                             var py = ((y + (sy + 0.5f) / ss) / Size) * 2 - 1;
-                            var c = Coverage(season, px, py, Math.Max(0.045f, 5f / Size));
+                            var c = Coverage(season, px, py, Math.Max(0.045f, (Size < 28 ? 0.9f : 5f) / Size) /*(a thin outline on the small icons, or it eats them)*/);
                             if (c == 2) inside++;
                             else if (c == 1) edge++;
                         }

@@ -28,6 +28,13 @@ namespace FSO.SimAntics
             instruction = frame.GetCurrentInstruction();
             var opcode = instruction.Opcode;
 
+            if ((opcode == 4178 || opcode == 4181 || opcode == 4103) && frame.VM.TS1)
+            {
+                //SimiOS: the Seasons Controller's seasons follow SimiOS's calendar (VMSeasons)
+                var hooked = FSO.SimAntics.Utils.VMSeasons.RoutineHook(frame, opcode, instruction.Operand as Primitives.VMSubRoutineOperand);
+                if (hooked != null) return hooked.Value;
+            }
+
             if (opcode >= 4096 && opcode < 8192 && VMThread.RoutineOverride != null)
             {
                 //SimiOS: some private routines can be skipped (weekends: no carpool)

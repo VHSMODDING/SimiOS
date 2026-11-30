@@ -80,6 +80,24 @@ namespace SimiOS.Client.Utils
                 menu.Insert(0, new VMPieMenuInteraction { Name = Lang.T("Rentrer en voiture", "Go home by car"), ClientAction = () => GoHome(screen, sim) });
         }
 
+        /// <summary>
+        /// The taxi trips from a visited house (the game's taxi menu is for home only): Downtown, Vacation Island,
+        /// Studio Town, Magic Town, under the phone's taxi menu "prefix".
+        /// </summary>
+        public static List<VMPieMenuInteraction> TaxiDestinations(TS1GameScreen screen, VMAvatar sim, string prefix)
+        {
+            var result = new List<VMPieMenuInteraction>();
+            var neighbourhoods = Content.Get().Neighborhood.LotLocations;
+            foreach (var dest in Destinations)
+            {
+                if (dest.Mode == 4) continue; //(another house: "Visit…")
+                if (neighbourhoods?.Get<FSO.Files.Formats.IFF.Chunks.STR>(dest.Mode) == null) continue;
+                var d = dest;
+                result.Add(new VMPieMenuInteraction { Name = prefix + d.Name, ClientAction = () => PickLot(screen, sim, null, d.Mode) });
+            }
+            return result;
+        }
+
         private static void PickLot(TS1GameScreen screen, VMAvatar sim, VMEntity car, ushort mode)
         {
             var home = screen.ActiveFamily?.HouseNumber ?? -1;
@@ -180,6 +198,14 @@ namespace SimiOS.Client.Utils
             short zone;
             if (!neigh.ZoningDictionary.TryGetValue(house, out zone)) zone = 0;
             VisitTravel.VisitedHouse = (zone == 0 && family != null && family.FamilyGUIDs.Length > 0) ? house : (short)0;
+            //the other player is there: join them live
+            var occupant = VisitTravel.Visiting ? CityNet.PlayerAtHouse(house) : null;
+            if (occupant != null && occupant.Address != null && travellers.Count > 0)
+            {
+                TestMode.Log("vehicle trip: joining " + occupant.Name + " live at house " + house);
+                screen.StartRemoteVisit(occupant.Address, travellers[0], house, travellers.Skip(1).ToList(), occupant.UID);
+                return;
+            }
             TestMode.Log("vehicle trip: leaving for house " + house + (VisitTravel.Visiting ? " (visit)" : ""));
             VMTS1Travel.Depart(screen.vm, house, travellers);
         }

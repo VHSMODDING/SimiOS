@@ -41,6 +41,9 @@ namespace FSO.SimAntics.Engine
                 Cancel = (operand.CancelStringID == 0) ? null : ParseDialogString(context, source.GetString(operand.CancelStringID - 1), source),
                 DialogID = (context.CodeOwner.GUID << 32) | ((ulong)context.Routine.ID << 16) | context.InstructionPointer
             };
+            //SimiOS: the Seasons Controller's status messages, in SimiOS's words and calendar
+            if (context.VM.TS1 && context.CodeOwner?.GUID == FSO.SimAntics.Utils.VMSeasons.ControllerGUID && FSO.SimAntics.Utils.VMSeasons.DialogText != null)
+                info.Message = FSO.SimAntics.Utils.VMSeasons.DialogText(context.VM, context.Routine.ID, context.Locals) ?? info.Message;
             if (context.VM.TS1 && operand.Type == VMDialogType.YesNo)
                 info.IsTravel = FSO.SimAntics.Utils.VMTravelDetect.IsTravelQuestion(context);
             context.VM.SignalDialog(info);
