@@ -15,6 +15,6 @@ namespace SimiOS.Client
         /// <summary>
         /// The current version of SimiOS, compared with the latest GitHub release tag.
         /// </summary>
-        public const string Current = "1.1.8";
+        public const string Current = "1.1.9";
     }
 }
