@@ -1377,6 +1377,16 @@ namespace SimiOS.Client.Utils
                     Log("companions " + arg + ": " + (compChoice == null ? "cancelled" : string.Join(", ", compChoice.Select(x => x.Name))));
                     compDialog.Finish(compChoice);
                     break;
+                case "townies": //the townies (family 2000) on the lot now, and all the Sims there
+                    {
+                        var tf = FSO.Content.Content.Get().Neighborhood.GetFamily(2000);
+                        var tset = new HashSet<uint>(tf?.FamilyGUIDs ?? new uint[0]);
+                        var tav = vm.Context.ObjectQueries.Avatars.ToList();
+                        Log("townies at " + vm.Context.Clock.Hours + ":" + vm.Context.Clock.Minutes.ToString("00") + ": "
+                            + tav.Count(x => tset.Contains(x.Object.OBJ.GUID)) + " of " + tset.Count + " [" + string.Join(", ", tav.Where(x => tset.Contains(x.Object.OBJ.GUID)).Select(x => x.Name)) + "]"
+                            + " | all sims: " + string.Join(", ", tav.Select(x => x.Name)));
+                    }
+                    break;
                 case "agnes": //Agnes Crumplebottom: her neighbour entry and how many of her are on the lot
                     {
                         var nb = FSO.Content.Content.Get().Neighborhood.Neighbors.Entries.FirstOrDefault(x => x.GUID == 0xD0DCA5AE);
@@ -1588,6 +1598,7 @@ namespace SimiOS.Client.Utils
                     //"traffic spawn" sends a car now; "traffic" logs the cars and their render layer
                     if (arg == "spawn") screen.Traffic?.SpawnNow();
                     if (arg == "spawn+") screen.Traffic?.SpawnNow(1);
+                    if (arg == "spawn-") screen.Traffic?.SpawnNow(-1);
                     if (arg == "block") Log("traffic " + screen.Traffic?.PlaceTestBlocker());
                     if (arg.StartsWith("car ")) Log("traffic " + screen.Traffic?.SpawnCar(arg.Substring(4)));
                     Log("traffic " + (screen.Traffic?.DebugInfo() ?? "none"));

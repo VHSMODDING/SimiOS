@@ -85,6 +85,8 @@ namespace SimiOS.Client.Utils
         /// The game's car portal stands on the lane its cars (car pool, taxi, visitors) drive in: that lane, and its
         /// mirror across the centre line for the other direction.
         /// </summary>
+        private const float MinLaneGap = 2f; //tiles between the two ways' lanes
+
         private static void AlignToCarPortal(VM vm, Road road)
         {
             if (road == null) return;
@@ -95,6 +97,9 @@ namespace SimiOS.Client.Utils
                 var across = road.AlongY ? ent.VisualPosition.X : ent.VisualPosition.Y;
                 if (Math.Abs(across - road.Centre) < 0.4f || Math.Abs(across - road.Centre) > 3f) continue; //(not on one of the road's lanes)
                 var mirror = 2 * road.Centre - across;
+                //cars are drawn wider than a tile: two lanes a tile apart (downtown's portal is next to the centre line of
+                //its wide road) would have them run into each other. The other way keeps two tiles from the portal's lane.
+                if (Math.Abs(across - mirror) < MinLaneGap) mirror = across + (mirror < across ? -MinLaneGap : MinLaneGap);
                 road.LaneA = Math.Min(across, mirror);
                 road.LaneB = Math.Max(across, mirror);
                 return;
