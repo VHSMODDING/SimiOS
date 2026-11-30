@@ -269,9 +269,13 @@ namespace SimiOS.Client.Utils
             var userPath = neigh?.UserPath;
             if (userPath == null) return;
             var marker = Path.Combine(userPath, HD_TOWNIES_FILE);
-            if (File.Exists(marker)) return;
-            var templates = Path.Combine(Content.Get().TS1BasePath, "TemplateNPCs");
             var characters = Path.Combine(userPath, "Characters");
+            if (File.Exists(marker))
+            {
+                RepairHotDateTownies(neigh, userPath, characters);
+                return;
+            }
+            var templates = Path.Combine(Content.Get().TS1BasePath, "TemplateNPCs");
             if (!Directory.Exists(templates) || !Directory.Exists(characters)) return;
             var objects = Content.Get().WorldObjects;
             var known = new HashSet<uint>(neigh.Neighbors.Entries.Select(n => n.GUID));
@@ -283,12 +287,15 @@ namespace SimiOS.Client.Utils
                 {
                     var objd = new IffFile(file).List<OBJD>()?.FirstOrDefault();
                     if (objd == null || known.Contains(objd.GUID) || objects.Entries.ContainsKey(objd.GUID)) continue;
-                    File.Copy(file, Path.Combine(characters, "User" + next.ToString("00000") + ".iff"));
+                    var copy = Path.Combine(characters, "User" + next.ToString("00000") + ".iff");
+                    File.Copy(file, copy);
+                    MakePerson(copy);
                     next++;
                     added.Add(objd.GUID);
                 }
                 catch (Exception e) { TestMode.Log("Hot Date townie " + Path.GetFileName(file) + " failed: " + e.Message); }
             }
+            try { File.WriteAllText(Path.Combine(userPath, HD_TOWNIES_REPAIR_FILE), "copies made as people\n"); } catch { }
             if (added.Count > 0)
             {
                 neigh.LoadCharacters(true);
@@ -304,6 +311,67 @@ namespace SimiOS.Client.Utils
             }
             TestMode.Log("Hot Date townies: " + added.Count + " added");
             try { File.WriteAllText(marker, added.Count + " Hot Date townies added to family " + TownieFamily + "\n"); } catch { }
+        }
+
+        private const string HD_TOWNIES_REPAIR_FILE = "SimiOSHotDateTownies2.txt";
+
+        /// <summary>
+        /// The templates are character templates (OBJD type 1024), which the original game turns into people when it
+        /// makes its townies. Copied as they were (SimiOS 1.1.8), the game took them for objects: no neighbour entry,
+        /// so downtown never brought them. Their copies become people (type 2), get their neighbour entry and join the
+        /// townie family. Once per save.
+        /// </summary>
+        private static void RepairHotDateTownies(FSO.Content.TS1.TS1NeighborhoodProvider neigh, string userPath, string characters)
+        {
+            var marker = Path.Combine(userPath, HD_TOWNIES_REPAIR_FILE);
+            if (File.Exists(marker) || !Directory.Exists(characters)) return;
+            var fixedGuids = new List<uint>();
+            foreach (var file in Directory.GetFiles(characters, "User*.iff"))
+            {
+                try { if (MakePerson(file) is uint guid) fixedGuids.Add(guid); }
+                catch (Exception e) { TestMode.Log("Hot Date townie repair " + Path.GetFileName(file) + " failed: " + e.Message); }
+            }
+            if (fixedGuids.Count > 0)
+            {
+                neigh.LoadCharacters(true);
+                neigh.AddMissingNeighbors();
+                var fami = TownieFamilyOf(neigh);
+                foreach (var guid in fixedGuids)
+                {
+                    var nb = neigh.Neighbors.Entries.FirstOrDefault(n => n.GUID == guid);
+                    if (nb?.PersonData != null) nb.PersonData[(int)VMPersonDataVariable.TS1FamilyNumber] = (short)TownieFamily;
+                }
+                fami.FamilyGUIDs = fami.FamilyGUIDs.Concat(fixedGuids.Where(g => !fami.FamilyGUIDs.Contains(g))).ToArray();
+                neigh.SaveNeighbourhood(true);
+            }
+            TestMode.Log("Hot Date townies repaired: " + fixedGuids.Count);
+            try { File.WriteAllText(marker, fixedGuids.Count + " Hot Date townies made people\n"); } catch { }
+        }
+
+        /// <summary>
+        /// Makes a copied character template (OBJD type 1024) a person (type 2), in place: only that field changes, the
+        /// rest of the file stays byte for byte. Returns its GUID if it was a template.
+        /// </summary>
+        private static uint? MakePerson(string path)
+        {
+            var data = File.ReadAllBytes(path);
+            var p = 64;
+            while (p + 76 <= data.Length)
+            {
+                var size = (data[p + 4] << 24) | (data[p + 5] << 16) | (data[p + 6] << 8) | data[p + 7];
+                if (size < 76 || p + size > data.Length) break;
+                if (data[p] == 'O' && data[p + 1] == 'B' && data[p + 2] == 'J' && data[p + 3] == 'D' && size >= 76 + 24)
+                {
+                    var body = p + 76;
+                    var type = BitConverter.ToUInt16(data, body + 18);
+                    if (type != 1024) return null;
+                    data[body + 18] = 2; data[body + 19] = 0;
+                    File.WriteAllBytes(path, data);
+                    return BitConverter.ToUInt32(data, body + 28);
+                }
+                p += size;
+            }
+            return null;
         }
 
         /// <summary>The townie family (2000), made without a house if the city has none.</summary>
