@@ -154,6 +154,7 @@ namespace SimiOS.Client.UI.Panels
                 Settings.WeatherMode = Settings.WeatherMode == "off" ? "auto" : "off";
                 refreshWeather();
                 (GameFacade.Screens.CurrentUIScreen as TS1GameScreen)?.ApplySettings();
+                SimiOS.Client.Utils.FreeWill.Apply(GameFacade.Screens.CurrentUIScreen as TS1GameScreen); //(the lot's objects follow it too)
             };
             refreshWeather();
             Add(weather);

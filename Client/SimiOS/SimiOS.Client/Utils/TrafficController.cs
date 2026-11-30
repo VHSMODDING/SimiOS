@@ -43,6 +43,7 @@ namespace SimiOS.Client.Utils
         {
             public bool AlongY;        //the road runs along the y axis (columns)
             public float LaneA, LaneB; //lane centre lines, across the road (tiles)
+            public float Centre;       //the road's centre line, across
             public int Length;         //lot size along the road
         }
 
@@ -59,6 +60,7 @@ namespace SimiOS.Client.Utils
             public float Speed;        //cruising speed
             public float Velocity;     //current speed, lower when something is ahead
             public float HalfLength = 1.5f;
+            public float AcrossFix;    //from the lane to where the car's lead tile goes, so the car's middle is on the lane
             public float CenterOffset;  //from the lead tile to the middle of the car, along the road
             public float Center => Along + CenterOffset;
         }
@@ -75,7 +77,28 @@ namespace SimiOS.Client.Utils
         {
             VM = vm;
             MyRoad = FindRoad(vm);
+            AlignToCarPortal(vm, MyRoad);
             Cars = FindCars();
+        }
+
+        /// <summary>
+        /// The game's car portal stands on the lane its cars (car pool, taxi, visitors) drive in: that lane, and its
+        /// mirror across the centre line for the other direction.
+        /// </summary>
+        private static void AlignToCarPortal(VM vm, Road road)
+        {
+            if (road == null) return;
+            foreach (var ent in vm.Entities)
+            {
+                var label = ent.Object.OBJ.ChunkLabel ?? "";
+                if (label.IndexOf("Portal - Car", StringComparison.OrdinalIgnoreCase) < 0 || ent.Position == LotTilePos.OUT_OF_WORLD) continue;
+                var across = road.AlongY ? ent.VisualPosition.X : ent.VisualPosition.Y;
+                if (Math.Abs(across - road.Centre) < 0.4f || Math.Abs(across - road.Centre) > 3f) continue; //(not on one of the road's lanes)
+                var mirror = 2 * road.Centre - across;
+                road.LaneA = Math.Min(across, mirror);
+                road.LaneB = Math.Max(across, mirror);
+                return;
+            }
         }
 
         public static List<uint> FindCars()
@@ -129,8 +152,10 @@ namespace SimiOS.Client.Utils
                         if (width >= 3 && width > bestWidth)
                         {
                             bestWidth = width;
+                            //one lane each side of the centre line, on the middle of a row of tiles, as the game's cars drive
                             var centre = runStart + width / 2f;
-                            best = new Road { AlongY = alongY, LaneA = centre - width * 0.17f, LaneB = centre + width * 0.17f, Length = length };
+                            best = new Road { AlongY = alongY, Centre = centre, Length = length,
+                                LaneA = (float)Math.Floor(centre - 1f) + 0.5f, LaneB = (float)Math.Floor(centre + 1f) + 0.5f };
                         }
                         runStart = -1;
                     }
@@ -364,6 +389,15 @@ namespace SimiOS.Client.Utils
                 if (obj.WorldUI is ObjectComponent comp) comp.ForceDynamic = true;
             Active.Add(car);
             Place(car);
+            //its middle on the lane: the lead tile is not the middle of a wide vehicle, and the side it is on depends on
+            //the way the car faces
+            float acrossSum = 0; int parts = 0;
+            foreach (var part in group.Objects) { acrossSum += AcrossOf(part.VisualPosition); parts++; }
+            if (parts > 0)
+            {
+                car.AcrossFix = car.Lane - acrossSum / parts;
+                if (Math.Abs(car.AcrossFix) > 0.001f) Place(car);
+            }
             PlaySound("carpool_small_leave"); //(its engine, driving by)
             //its length on the road, from where its tiles ended up
             float lo = float.MaxValue, hi = float.MinValue;
@@ -385,14 +419,15 @@ namespace SimiOS.Client.Utils
         {
             Direction facing;
             Vector3 pos;
+            var lane = car.Lane + car.AcrossFix;
             if (MyRoad.AlongY)
             {
-                pos = new Vector3(car.Lane, car.Along, 0);
+                pos = new Vector3(lane, car.Along, 0);
                 facing = (car.Dir > 0) ? Direction.SOUTH : Direction.NORTH;
             }
             else
             {
-                pos = new Vector3(car.Along, car.Lane, 0);
+                pos = new Vector3(car.Along, lane, 0);
                 facing = (car.Dir > 0) ? Direction.EAST : Direction.WEST;
             }
             car.Group.SetVisualPosition(pos, facing, VM.Context);

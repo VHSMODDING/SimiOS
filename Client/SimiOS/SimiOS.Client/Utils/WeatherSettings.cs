@@ -1,5 +1,6 @@
-using FSO.Client;
+﻿using FSO.Client;
 using FSO.SimAntics;
+using FSO.SimAntics.Utils;
 using System;
 
 namespace SimiOS.Client.Utils
@@ -58,7 +59,32 @@ namespace SimiOS.Client.Utils
                 case "storm": return Rain(intensity, true);
                 case "snow": return Snow(intensity);
                 case "hail": return (short)((1 << 8) | (2 << 9) | intensity);
-                default: return vm == null ? CLEAR : Seasonal(vm, mode);
+                default:
+                    if (vm == null) return CLEAR;
+                    if (SeasonsMod(vm)) return ModWeather(vm);
+                    return Seasonal(vm, mode);
+            }
+        }
+
+        /// <summary>
+        /// "The Sims: Seasons" is installed and its Seasons Controller runs this lot: the controller's season, weather
+        /// plan and ground (globals 38..42, see VMSeasons) replace SimiOS's own calendar, so objects and sky agree.
+        /// </summary>
+        /// <summary>The seasons setting (the host's in multiplayer) is on.</summary>
+        public static bool SeasonsOn(GlobalSettings settings) => ActiveMode(settings) != "off";
+
+        public static bool SeasonsMod(VM vm) => vm != null && VMSeasons.Installed && VMSeasons.ControllerActive(vm);
+
+        private static short ModWeather(VM vm)
+        {
+            var g = vm.GlobalState;
+            int percent = Math.Clamp((int)g[VMSeasons.WeatherIntensity], 0, 100);
+            switch ((int)g[VMSeasons.Weather])
+            {
+                case VMSeasons.WeatherRain: return percent > 0 ? Rain(percent, false) : CLEAR;
+                case VMSeasons.WeatherStorm: return percent > 0 ? Rain(Math.Max(60, percent), true) : CLEAR;
+                case VMSeasons.WeatherSnow: return percent > 0 ? Snow(percent) : CLEAR;
+                default: return CLEAR;
             }
         }
 
@@ -143,6 +169,11 @@ namespace SimiOS.Client.Utils
             if (vm == null || ClimateFor(vm.GetGlobalValue(10)) != Climate.Seasonal) return 0;
             var mode = ActiveMode(settings);
             if (mode == "off") return 0;
+            if (SeasonsMod(vm))
+            {
+                var modSeason = vm.GlobalState[VMSeasons.Season];
+                return modSeason == VMSeasons.SeasonWinter ? 2 : modSeason == VMSeasons.SeasonAutumn ? 1 : 0;
+            }
             if (mode == "snow") return 2;
             var season = Season(Day(vm.Context.Clock), mode);
             return season == 1 ? 1 : season == 2 ? 2 : 0;
@@ -156,6 +187,7 @@ namespace SimiOS.Client.Utils
             var mode = ActiveMode(settings);
             var climate = ClimateFor(vm.GetGlobalValue(10));
             if (climate == Climate.Mountain) return false; // preserve the lot's own terrain
+            if (mode != "off" && SeasonsMod(vm)) return vm.GlobalState[VMSeasons.SnowCover] >= 12;
             if (mode != "auto" && !mode.StartsWith("season-")) return mode == "snow" && (Code(settings, vm) & 255) > 10;
             if (climate != Climate.Seasonal) return false;
             var clock = vm.Context.Clock;

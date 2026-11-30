@@ -230,10 +230,11 @@ namespace FSO.SimAntics
         public void Init()
         {
             PlatformState = (TS1)?(VMAbstractLotState)new VMTS1LotState():new VMTSOLotState();
-            GlobalState = new short[38];
+            GlobalState = new short[Utils.VMSeasons.GlobalCount];
             GlobalState[20] = 255; //Game Edition. Basically, what "expansion packs" are running. Let's just say all of them.
             GlobalState[25] = 4; //as seen in EA-Land edith's simulator globals, this needs to be set for people to do their idle interactions.
             GlobalState[17] = 4; //Runtime Code Version, is this in EA-Land.
+            if (TS1) GlobalState = Utils.VMSeasons.Prepare(GlobalState);
             if (Driver is VMServerDriver) EODHost = new VMEODHost();
             PlatformState.ActivateValidator(this);
         }
@@ -396,6 +397,7 @@ namespace FSO.SimAntics
             {
                 var lastHour = Context.Clock.Hours;
                 Context.Clock.Tick();
+                if (TS1) Utils.VMSeasons.Tick(this);
 
                 if (lastHour != Context.Clock.Hours && Context.Clock.Hours % 6 == 0)
                 {
@@ -928,6 +930,7 @@ namespace FSO.SimAntics
             }
 
             GlobalState = input.GlobalState;
+            if (TS1) GlobalState = Utils.VMSeasons.Prepare(GlobalState); //older saves kept 38 globals
             //(a multiplayer visitor keeps the host's household: it is the lot's, and both sides must agree on it)
             if (TS1 && !(Driver is NetPlay.Drivers.VMClientDriver))
             {

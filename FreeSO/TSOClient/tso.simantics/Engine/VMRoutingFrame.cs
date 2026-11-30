@@ -590,6 +590,15 @@ namespace FSO.SimAntics.Engine
                         }
                     }
 
+                    //"The Sims: Seasons": through a door into the cold or the rain (or back), the Sim changes outfit here, with
+                    //TS1's spin ("Dress in specified outfit"), as part of the walk; the route then goes on from this state
+                    if (State == VMRoutingFrameState.ROOM_PORTAL && Thread.LastStackExitCode == VMPrimitiveExitCode.RETURN_TRUE
+                        && VM.TS1 && FSO.SimAntics.Utils.VMSeasons.TakeDoorOutfit(avatar, out var doorOutfit))
+                    {
+                        Thread.ExecuteSubRoutine(this, 486, new VMSubRoutineOperand(new short[] { doorOutfit, 0, 0, 0 }));
+                        return VMPrimitiveExitCode.CONTINUE;
+                    }
+
                     if (Rooms.Count > 0)
                     { //push portal function of next portal
                         CurrentPortal = Rooms.Pop();

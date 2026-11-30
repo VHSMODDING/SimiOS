@@ -86,6 +86,21 @@ namespace SimiOS.Client.UI.Panels
         /// <summary>Not on the lot (at work, at school...): drawn faded with why, and not clickable.</summary>
         public string Away;
         public VMAvatar Sim;
+        /// <summary>A right click on the head (the camera follows that Sim).</summary>
+        public event Action<UIAvatarSelectButton> OnRightClick;
+        private bool RightWasDown;
+
+        public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
+        {
+            base.Update(state);
+            var down = state.MouseState.RightButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+            if (down && !RightWasDown && Visible && Texture != null)
+            {
+                var m = GetMousePosition(state.MouseState);
+                if (Math.Abs(m.X) <= Texture.Width / 2f && Math.Abs(m.Y) <= Texture.Height / 2f) OnRightClick?.Invoke(this);
+            }
+            RightWasDown = down;
+        }
 
         public UIAvatarSelectButton(Texture2D icon) : base(Content.Get().CustomUI.Get("pswitch_icon_bg.png").Get(GameFacade.GraphicsDevice))
         {
@@ -228,6 +243,7 @@ namespace SimiOS.Client.UI.Panels
                         FSO.HIT.HITVM.Get().PlaySoundEvent(FSO.Client.UI.Model.UISounds.QueueAdd);
                         Game.vm.SendCommand(new VMNetChangeControlCmd() { TargetID = id });
                     };
+                    btn.OnRightClick += (b) => Game.FollowSim(member.Sim);
                 }
                 Add(btn);
             }
@@ -296,6 +312,20 @@ namespace SimiOS.Client.UI.Panels
         private DateTime HiddenUntil;
         /// <summary>Not drawn for a moment (while the new head flies in).</summary>
         public void HideFor(float seconds) => HiddenUntil = DateTime.Now.AddSeconds(seconds);
+
+        private bool RightWasDown;
+        public override void Update(FSO.Common.Rendering.Framework.Model.UpdateState state)
+        {
+            base.Update(state);
+            //a right click on the bubble: the camera follows the controlled Sim
+            var down = state.MouseState.RightButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+            if (down && !RightWasDown && Visible)
+            {
+                var m = GetMousePosition(state.MouseState);
+                if (m.Length() <= 35f && Game.vm != null && Game.vm.Ready && Game.SelectedAvatar != null) Game.FollowSim(Game.SelectedAvatar);
+            }
+            RightWasDown = down;
+        }
 
         public override void Draw(UISpriteBatch batch)
         {

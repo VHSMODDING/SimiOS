@@ -37,7 +37,7 @@ namespace FSO.Files.Formats.IFF.Chunks
                 string magic = io.ReadCString(4);
                 var items = (Version > 0x3F) ? 0x40 : 0x20;
 
-                GlobalData = new short[38];
+                GlobalData = new short[0x40]; //TS1's 64 globals (fan expansions such as Seasons use 38..49)
 
                 for (int i=0; i<items; i++)
                 {

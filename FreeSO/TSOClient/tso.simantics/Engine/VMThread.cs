@@ -772,8 +772,22 @@ namespace FSO.SimAntics.Engine
         /// Add an item to the action queue
         /// </summary>
         /// <param name="invocation"></param>
+        /// <summary>
+        /// SimiOS: a Sim's queue never gets longer than this. An object that pushes the same interaction on every tick
+        /// (a loop in its tree) would otherwise grow it without end, and every push walks the whole queue: the lot
+        /// froze. TS1 shows far fewer actions than this anyway.
+        /// </summary>
+        public const int MaxQueueLength = 64;
+        private static readonly HashSet<string> QueueFullReported = new HashSet<string>();
+
         public void EnqueueAction(VMQueuedAction invocation)
         {
+            if (Queue.Count >= MaxQueueLength)
+            {
+                var what = invocation.Callee?.ToString() + " / " + invocation.Name;
+                if (QueueFullReported.Add(what)) Console.WriteLine("SimiOS: queue full for " + Entity + ", dropped " + what);
+                return;
+            }
             invocation.UID = ActionUID++;
             QueueDirty = true;
             if (!IsCheck && (invocation.Flags & TTABFlags.RunImmediately) > 0)

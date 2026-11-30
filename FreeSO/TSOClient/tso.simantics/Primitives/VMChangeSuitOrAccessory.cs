@@ -46,13 +46,13 @@ namespace FSO.SimAntics.Primitives
                     }
                 } else if (suit is VMOutfitReference)
                 {
-                    avatar.SetPersonData(Model.VMPersonDataVariable.CurrentOutfit, operand.SuitData);
+                    avatar.SetPersonData(Model.VMPersonDataVariable.CurrentOutfit, data); //(data: the outfit read from a temp when UseTemp)
                     avatar.BodyOutfit = (VMOutfitReference)suit;
                 } else if (suit is ulong)
                 {
                     if (outfitType == OutfitType.BODY)
                     {
-                        avatar.SetPersonData(Model.VMPersonDataVariable.CurrentOutfit, operand.SuitData);
+                        avatar.SetPersonData(Model.VMPersonDataVariable.CurrentOutfit, data); //(data: the outfit read from a temp when UseTemp)
                         avatar.BodyOutfit = new VMOutfitReference((ulong)suit);
                     }else if(outfitType == OutfitType.ACCESSORY){
                         if (VM.UseWorld){

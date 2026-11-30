@@ -27,7 +27,8 @@ namespace SimiOS.Client.Utils
         public static void Apply(TS1GameScreen screen)
         {
             if (screen?.vm == null || screen.RemoteVisit || !(screen.Driver is VMServerDriver)) return;
-            screen.vm.SendCommand(new VMNetFreeWillCmd { Enabled = VM.FreeWillEnabled, SlowNeeds = GlobalSettings.Default.TS1SlowNeeds });
+            screen.vm.SendCommand(new VMNetFreeWillCmd { Enabled = VM.FreeWillEnabled, SlowNeeds = GlobalSettings.Default.TS1SlowNeeds,
+                SeasonsOff = GlobalSettings.Default.WeatherMode == "off" });
             TestMode.Log("free will: " + (VM.FreeWillEnabled ? "on" : "off") + " for the lot");
         }
     }

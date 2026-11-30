@@ -1,0 +1,12 @@
+The Sims: Seasons - unofficial fan expansion for The Sims
+https://github.com/SimReMods/Seasons (by SimReMods)
+Engine part: https://github.com/SimReMods/SimsModLoader (mods/seasons)
+
+SimiOS includes the expansion's game files, from release v1.0.0-prerelease5, packed as Content/TS1Extra/
+seasons_objects.far and seasons_objects2.far (its objects), seasons_content.far (outfits, animations, careers, floors, walls) and
+seasons_overrides.far (the trees, shrubs and flowers drawn for every season), and a reimplementation of its engine
+part (tso.simantics/Utils/VMSeasons.cs). The objects were made with mixiate's ts1-compiler and ts1-renderer
+(https://github.com/mixiate/ts1-compiler, https://github.com/mixiate/ts1-renderer).
+
+The original repositories do not state a license; all rights remain with their authors. The Sims is a trademark
+of Electronic Arts Inc. This is an unofficial fan project, not affiliated with or endorsed by Electronic Arts or Maxis.

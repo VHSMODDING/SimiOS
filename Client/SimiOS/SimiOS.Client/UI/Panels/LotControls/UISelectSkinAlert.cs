@@ -39,6 +39,8 @@ namespace SimiOS.Client.UI.Panels.LotControls
         }*/
 
         public event Action<short> OnResult;
+        /// <summary>The last rain gear choice opened (tests).</summary>
+        public static UISelectSkinAlert LastGear;
 
         public UISelectSkinAlert(VMAvatar target, string type, VM vm) : base(true) //(a popup, over the lot)
         {
@@ -46,6 +48,21 @@ namespace SimiOS.Client.UI.Panels.LotControls
             Caption = pet ? SimiOS.Client.Utils.Lang.T("Adopter un animal", "Adopt a Pet") : SimiOS.Client.Utils.Lang.T("Choisir une tenue", "Choose an Outfit");
             SetHeight(600);
             NPanel = new UISelectSkinPanel(target, type, vm);
+            NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
+            NPanel.OnResult += (res) => { OnResult?.Invoke(res); Close(); };
+            Add(NPanel);
+        }
+
+        /// <summary>
+        /// "The Sims: Seasons" rain gear (the clothing dialog with clothing type 6, raincoats, or 7, umbrellas): the
+        /// Sim on the carousel in each raincoat, or in its clothes holding each umbrella. Answers the chosen code.
+        /// </summary>
+        public UISelectSkinAlert(VMAvatar target, VM vm, bool umbrellas) : base(true)
+        {
+            Caption = umbrellas ? SimiOS.Client.Utils.Lang.T("Choisir un parapluie", "Choose an Umbrella") : SimiOS.Client.Utils.Lang.T("Choisir un imperméable", "Choose a Raincoat");
+            SetHeight(600);
+            LastGear = this;
+            NPanel = new UISelectSkinPanel(target, vm, umbrellas);
             NPanel.Position = new Microsoft.Xna.Framework.Vector2((Width - 1030) / 2, 110);
             NPanel.OnResult += (res) => { OnResult?.Invoke(res); Close(); };
             Add(NPanel);
@@ -152,8 +169,57 @@ namespace SimiOS.Client.UI.Panels.LotControls
             AddButtons(GameFacade.Strings.GetString("142", "0"), GameFacade.Strings.GetString("142", "1"));
         }
 
+        /// <summary>The codes answered for each choice (rain gear), instead of the choice's index.</summary>
+        private List<short> ResultCodes;
+        /// <summary>Umbrellas: the accessory each choice holds (the Sims wear their own clothes).</summary>
+        private List<string> Accessories;
+        private Dictionary<VMAvatar, FSO.Vitaboy.Appearance> ShownAccessory = new Dictionary<VMAvatar, FSO.Vitaboy.Appearance>();
+
+        public UISelectSkinPanel(VMAvatar target, VM vm, bool umbrellas)
+        {
+            this.vm = vm;
+            BaseGUID = target.Object.OBJ.GUID;
+            var bodyStrings = target.Object.Resource.Get<FSO.Files.Formats.IFF.Chunks.STR>(target.Object.OBJ.BodyStringID);
+            var simType = bodyStrings.GetString(1).Substring(4);
+            simType = simType.Substring(0, simType.IndexOf('_')); //"mafit"
+            CurrentSkin = bodyStrings.GetString(14).ToLowerInvariant();
+            CurrentCode = simType;
+            InitScene();
+            InitializeLot();
+            var male = target.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.Gender) == 0;
+            var age = target.GetPersonData(FSO.SimAntics.Model.VMPersonDataVariable.PersonsAge);
+            var child = age < 18 && age != 0;
+            ActiveBodies = new List<string>(); ActiveBodyTex = new List<string>(); ResultCodes = new List<short>();
+            if (umbrellas)
+            {
+                //everyday clothes, each umbrella in the hand
+                var daywear = target.DefaultSuits.Daywear?.OftData;
+                Accessories = new List<string>();
+                foreach (var u in FSO.SimAntics.Utils.VMSeasons.UmbrellaChoices())
+                {
+                    ActiveBodies.Add((daywear?.TS1AppearanceID ?? "").Replace(".apr", ""));
+                    ActiveBodyTex.Add(daywear?.TS1TextureID ?? "");
+                    Accessories.Add(u.accessory);
+                    ResultCodes.Add(u.code);
+                }
+            }
+            else
+            {
+                var code = child ? "uchd" : (male ? "m" : "f") + simType.Substring(2);
+                foreach (var c in FSO.SimAntics.Utils.VMSeasons.RainwearChoices(male, child, code, CurrentSkin))
+                {
+                    ActiveBodies.Add(c.body); ActiveBodyTex.Add(c.tex); ResultCodes.Add(c.code);
+                }
+            }
+            if (ActiveBodies.Count == 0) { ActiveBodies.Add(""); ActiveBodyTex.Add(""); ResultCodes.Add(-1); }
+            ActiveHandgroupTex = ActiveBodies.Select(x => CurrentSkin).ToList();
+            BodyPositionLast = 0;
+            PopulateReal();
+            AddButtons(GameFacade.Strings.GetString("142", "0"), GameFacade.Strings.GetString("142", "1"));
+        }
+
         /// <summary>Picks a result as if a button had been pressed (test mode).</summary>
-        public void Answer(short result) => OnResult?.Invoke(result);
+        public void Answer(short result) => OnResult?.Invoke(ResultCodes != null && result >= 0 && result < ResultCodes.Count ? ResultCodes[result] : result);
 
         public UISelectSkinPanel(VM vm, uint baseGUID, string simCode, List<string> heads, List<string> headTex, Outfit body, string okCaption, string cancelCaption)
         {
@@ -187,7 +253,7 @@ namespace SimiOS.Client.UI.Panels.LotControls
             OKButton.Caption = okCaption;
             var buttonY = HeadMode ? SceneH + 20 : 370;
             OKButton.Position = new Microsoft.Xna.Framework.Vector2((515 + 300)-137, buttonY);
-            OKButton.OnButtonClick += (btn) => { OnResult?.Invoke(ResultInd); };
+            OKButton.OnButtonClick += (btn) => { OnResult?.Invoke(ResultCodes != null ? ResultCodes[ResultInd] : ResultInd); };
             OKButton.Width = 275;
             Add(OKButton);
 
@@ -262,6 +328,17 @@ namespace SimiOS.Client.UI.Panels.LotControls
                 else ava.AmbientLight *= 1.1f;
                 ava.Position = pos;
                 ava.Scale = Vector3.One * (Pet ? 1 : 1 / 2f) * MathHelper.Clamp(1.15f - fromMiddle, 0, 1);
+            }
+            //umbrellas held up: the carousel's Sims are out of the world, so nothing else poses them with the carry overlay
+            if (Accessories != null)
+            {
+                foreach (var body in BodyAvatars)
+                {
+                    var carry = body.CarryAnimationState;
+                    if (carry?.Anim == null) continue;
+                    FSO.Vitaboy.Animator.RenderFrame(body.Avatar, carry.Anim, 0, 0f, 1f);
+                    body.Avatar.ReloadSkeleton();
+                }
             }
         }
 
@@ -462,6 +539,20 @@ namespace SimiOS.Client.UI.Panels.LotControls
             }
 
             body.BodyOutfit = new FSO.SimAntics.Model.VMOutfitReference(oft);
+            if (Accessories != null)
+            {
+                if (ShownAccessory.TryGetValue(body, out var old) && old != null) body.Avatar.RemoveAccessory(old);
+                var apr = Content.Get().AvatarAppearances.Get(Accessories[i] + ".apr");
+                ShownAccessory[body] = apr;
+                if (apr != null) body.Avatar.AddAccessory(apr);
+                //held up over the head: TS1's right-arm carry overlay, as the umbrellas are carried in the rain
+                if (body.CarryAnimationState == null)
+                {
+                    var child = CurrentCode != null && CurrentCode.Length > 1 && CurrentCode[1] == 'c';
+                    var carry = Content.Get().AvatarAnimations.Get((child ? "c2o" : "a2o") + "-rarm-carry-loop.anim");
+                    if (carry != null) body.CarryAnimationState = new FSO.SimAntics.Model.VMAnimationState(carry, false);
+                }
+            }
         }
 
         private void PopulateReal()

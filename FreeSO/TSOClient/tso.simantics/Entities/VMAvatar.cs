@@ -63,7 +63,8 @@ namespace FSO.SimAntics
 
         private VMMotiveChange[] MotiveChanges = new VMMotiveChange[16];
         private VMIMotiveDecay MotiveDecay;
-        private const int PersonDataLength = 101;
+        public const int CostumeTrunkOffsetStore = 244;
+        private const int PersonDataLength = 256; //TS1 indexes person data up to 255 ("The Sims: Seasons" keeps the raincoat and umbrella a Sim bought in 240 and 241)
         private short[] PersonData = new short[PersonDataLength];
         private short[] MotiveData = new short[16];
         private float _RadianDirection;
@@ -771,10 +772,14 @@ namespace FSO.SimAntics
 
         public virtual short GetPersonData(VMPersonDataVariable variable)
         {
-            if ((ushort)variable > 100) throw new Exception("Person Data out of bounds!");
+            if ((ushort)variable >= PersonDataLength) throw new Exception("Person Data out of bounds!");
             //SimiOS: TS1 Sims have no TSO state (online jobs, roommates) when objects imported from TSO ask for it
             if (!(TSOState is VMTSOAvatarState) && IsTSOOnlyPersonData(variable))
-                return (short)(variable == VMPersonDataVariable.IsHousemate ? 2 : 0); //(a household member is a full roommate)
+            {
+                //(21 is also TS1's costume try-on: its value when a TS1 object set one, else a full roommate for TSO objects)
+                if (variable == VMPersonDataVariable.IsHousemate) return PersonData[CostumeTrunkOffsetStore] != 0 ? PersonData[CostumeTrunkOffsetStore] : (short)2;
+                return 0;
+            }
             VMTSOJobInfo jobInfo = null;
             switch (variable)
             {
@@ -868,7 +873,21 @@ namespace FSO.SimAntics
 
         public virtual bool SetPersonData(VMPersonDataVariable variable, short value)
         {
-            if ((ushort)variable > 100) throw new Exception("Person Data out of bounds!");
+            if ((ushort)variable >= PersonDataLength) throw new Exception("Person Data out of bounds!");
+            //TS1's person data 21 is the costume being tried on (costume trunk, "The Sims: Seasons" raincoats), which FSO
+            //names IsHousemate and answers for objects imported from TSO: TS1 objects' value is kept in 244 instead
+            if (!(TSOState is VMTSOAvatarState) && variable == VMPersonDataVariable.IsHousemate)
+            {
+                PersonData[CostumeTrunkOffsetStore] = value;
+                RefreshRainwear();
+                return true;
+            }
+            if ((ushort)variable == Utils.VMSeasons.PersonDataRainCoat && PersonData[(ushort)variable] != value)
+            {
+                PersonData[(ushort)variable] = value;
+                RefreshRainwear();
+                return true;
+            }
             if (!(TSOState is VMTSOAvatarState) && IsTSOOnlyPersonData(variable)) return true; //nowhere to keep it in TS1
             if (variable == VMPersonDataVariable.PersonType && DebugPersonType != null) DebugPersonType(this, value);
             VMTSOJobInfo jobInfo;
@@ -975,6 +994,13 @@ namespace FSO.SimAntics
             }
             PersonData[(ushort)variable] = value;
             return true;
+        }
+
+        /// <summary>A Sim in its raincoat (outfit 61) shows the coat tried on or bought just now.</summary>
+        private void RefreshRainwear()
+        {
+            if (Thread?.Context?.VM?.TS1 == true && PersonData[(int)VMPersonDataVariable.CurrentOutfit] == Utils.VMSeasons.OutfitRainwear)
+                BodyOutfit = VMSuitProvider.GetPersonSuitTS1(this, Utils.VMSeasons.OutfitRainwear);
         }
 
         public void InheritNeighbor(Neighbour neigh, FAMI current)

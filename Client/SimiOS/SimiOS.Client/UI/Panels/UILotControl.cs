@@ -331,7 +331,11 @@ namespace SimiOS.Client.UI.Panels
                     var pet = type == VMDialogType.TS1PetChoice;
                     var stackObj = info.Caller.Thread.Stack.Last().StackObject;
                     
-                    var skin = new UISelectSkinAlert(pet?null:(info.Caller as VMAvatar), pet?((stackObj as VMAvatar).IsCat?"cat":"dog"):ts1categories[info.Caller.Thread.TempRegisters[0]], vm);
+                    var clothing = info.Caller.Thread.TempRegisters[0];
+                    //6 raincoats, 7 umbrellas: "The Sims: Seasons" rain gear racks and umbrella stands
+                    var skin = (!pet && (clothing == 6 || clothing == 7) && info.Caller is VMAvatar gearSim)
+                        ? new UISelectSkinAlert(gearSim, vm, clothing == 7)
+                        : new UISelectSkinAlert(pet?null:(info.Caller as VMAvatar), pet?((stackObj as VMAvatar).IsCat?"cat":"dog"):ts1categories[Math.Clamp((int)clothing, 0, ts1categories.Length - 1)], vm);
                     BlockingDialog = skin;
                     UIScreen.GlobalShowDialog(skin, true);
                     skin.OnResult += (result) =>
@@ -525,6 +529,7 @@ namespace SimiOS.Client.UI.Panels
             else if (type == UIMouseEventType.MouseDown)
             {
                 if (TestMode.Enabled) TestMode.Log("lot mouse down at " + state.MouseState.Position + " live=" + LiveMode);
+                World.State.ScrollAnchor = null; //a click elsewhere: the camera stops following a Sim
                 if (!FSOEnvironment.SoftwareKeyboard)
                 {
                     if (!LiveMode)
@@ -1082,7 +1087,8 @@ namespace SimiOS.Client.UI.Panels
                 }
                 if (MouseIsOn)
                 {
-                    if (state.MouseState.RightButton == ButtonState.Pressed)
+                    //(not the right click on a head that just started following a Sim)
+                    if (state.MouseState.RightButton == ButtonState.Pressed && (DateTime.Now - TS1GameScreen.FollowStarted).TotalSeconds > 0.4)
                     {
                         if (RMBScroll == false)
                         {
@@ -1096,6 +1102,8 @@ namespace SimiOS.Client.UI.Panels
                         if (!scrolled && GlobalSettings.Default.EdgeScroll && !state.TouchMode) scrolled = World.TestScroll(state);
                     }
                 }
+
+                if (scrolled) World.State.ScrollAnchor = null; //moving the view by hand stops following a Sim
 
                 if (state.MouseState.RightButton != ButtonState.Pressed)
                 {

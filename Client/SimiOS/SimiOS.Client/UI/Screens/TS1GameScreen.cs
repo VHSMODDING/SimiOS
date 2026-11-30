@@ -203,7 +203,7 @@ namespace SimiOS.Client.UI.Screens
             }
         }
         /// <summary>Skills (cooking..logic) and job performance: what a live visit can change.</summary>
-        private static readonly int[] CarriedPersonData = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 63 };
+        private static readonly int[] CarriedPersonData = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 63, 240, 241 }; //(240, 241: the raincoat and umbrella bought, "The Sims: Seasons")
         public VMAvatar SelectedAvatar
         {
             get
@@ -389,6 +389,8 @@ namespace SimiOS.Client.UI.Screens
             Content.Get().Neighborhood.PreparePersonDataFromObject = PersonGeneratorHelper.PreparePersonDataFromObject;
             PatchFamilies.Import(); //(the expansions' households, once per save)
             Content.Get().Neighborhood.AddMissingNeighbors();
+            PatchFamilies.HotDateTownies(); //(the townie family: Hot Date's townies...)
+            PatchFamilies.AgnesTownie(); //(...and Agnes, whose neighbour entry comes from AddMissingNeighbors)
             TS1NeighPanel = new UINeighborhoodSelectionPanel(neighborhoodMode);
             //the saves screen shows the neighbourhood as it was last seen
             var previewPanel = TS1NeighPanel;
@@ -739,6 +741,37 @@ namespace SimiOS.Client.UI.Screens
             //SaveHouseButton_OnButtonClick(null);
         }
 
+        /// <summary>
+        /// The camera follows this Sim (a right click on its head in the household panel) until the player clicks on the
+        /// lot or moves the view (UILotControl drops the anchor then).
+        /// </summary>
+        public void FollowSim(VMAvatar sim)
+        {
+            if (sim?.WorldUI is FSO.LotView.Components.AvatarComponent comp && World != null)
+            {
+                FollowStarted = DateTime.Now;
+                World.State.ScrollAnchor = comp;
+                World.CenterTo(comp);
+                TestMode.Log("follow " + sim.Name);
+            }
+        }
+        /// <summary>When following started: the right click that started it must not count as moving the view.</summary>
+        public static DateTime FollowStarted;
+
+        private static readonly Dictionary<uint, bool> SeasonalArt = new Dictionary<uint, bool>();
+        /// <summary>The object has its own drawings per season (DGRPs named "... autumn", as "The Sims: Seasons" ships).</summary>
+        private static bool HasSeasonalArt(FSO.SimAntics.VMEntity entity)
+        {
+            var guid = entity.Object.OBJ.GUID;
+            if (!SeasonalArt.TryGetValue(guid, out var own))
+            {
+                var dgrps = entity.Object.Resource?.List<FSO.Files.Formats.IFF.Chunks.DGRP>();
+                own = dgrps != null && dgrps.Any(x => (x.ChunkLabel ?? "").IndexOf(" autumn", StringComparison.OrdinalIgnoreCase) >= 0);
+                SeasonalArt[guid] = own;
+            }
+            return own;
+        }
+
         private void UpdateWeatherEffects()
         {
             // Apply deferred weather state once Blueprint is available
@@ -789,6 +822,8 @@ namespace SimiOS.Client.UI.Screens
             {
                 SnowCheck = 0;
                 var foliageSeason = WeatherSettings.FoliageSeason(GlobalSettings.Default, vm);
+                //with the Seasons controller, the leaves on the ground follow its leaf cover (they fall during autumn)
+                var leafGround = !WeatherSettings.SeasonsMod(vm) || vm.GlobalState[FSO.SimAntics.Utils.VMSeasons.LeafCover] >= 10;
                 terrain.FallenLeafTrees.Clear();
                 foreach (var entity in vm.Entities)
                 {
@@ -798,8 +833,10 @@ namespace SimiOS.Client.UI.Screens
                     var isTree = name.Contains("tree") || name.Contains("arbre") || resource.StartsWith("trees");
                     var evergreen = name.Contains("pine") || name.Contains("fir ") || name.Contains("spruce") ||
                         name.Contains("palm") || name.Contains("cypress") || name.Contains("cedar") || name.Contains("evergreen") || name.Contains("christmas") || name.Contains("snow");
-                    tree.FoliageSeason = isTree && !evergreen ? foliageSeason : 0;
-                    if (foliageSeason == 1 && isTree && !evergreen && tree.Position.X >= 0 && tree.Position.Y >= 0)
+                    //plants drawn for every season ("The Sims: Seasons") change their own look: no tint over that art
+                    var ownArt = HasSeasonalArt(entity);
+                    tree.FoliageSeason = isTree && !evergreen && !ownArt ? foliageSeason : 0;
+                    if (foliageSeason == 1 && leafGround && isTree && !evergreen && tree.Position.X >= 0 && tree.Position.Y >= 0)
                         terrain.FallenLeafTrees.Add(new Vector2(tree.Position.X, tree.Position.Y));
                 }
                 var snowy = WeatherSettings.HasSnow(GlobalSettings.Default, vm);
